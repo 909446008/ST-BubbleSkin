@@ -80,6 +80,10 @@ export function syncFabVisibility() {
     if (!fab) return;
     const s = getSettings();
     fab.classList.toggle('stbs-fab-hidden', !s.fabVisible);
+    fab.classList.toggle('stbs-fab-paused', !s.enabled);
+    fab.title = s.enabled
+        ? 'ST-BubbleSkin 气泡美化设置（可拖拽移动）'
+        : 'ST-BubbleSkin 已暂停（点击打开设置重新启用）';
 }
 
 function applyFabPosition(fab) {
@@ -406,7 +410,10 @@ export function openSettingsModal() {
                     <span>💬 ST-BubbleSkin</span>
                     <span class="stbs-m-ver">v1.0.0</span>
                 </div>
-                <button type="button" class="stbs-m-close" id="stbs-m-close">×</button>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <button type="button" class="stbs-master-toggle" id="stbs-master-toggle" title="一键停用或启用气泡美化，无需在扩展管理里关闭"></button>
+                    <button type="button" class="stbs-m-close" id="stbs-m-close">×</button>
+                </div>
             </div>
             <div class="stbs-m-tabs">
                 <button type="button" class="stbs-m-tab" data-tab="appearance">🎨 外观</button>
@@ -425,6 +432,15 @@ export function openSettingsModal() {
         if (e.target === modalOverlay) closeSettingsModal();
     });
     modalOverlay.querySelector('#stbs-m-close').onclick = closeSettingsModal;
+    modalOverlay.querySelector('#stbs-master-toggle').onclick = () => {
+        const s = getSettings();
+        s.enabled = !s.enabled;
+        saveSettings();
+        syncFabVisibility();
+        onRerenderAll();
+        renderModalContent();
+        notify(s.enabled ? '已开启气泡美化' : '已暂停气泡美化（随时可再打开）');
+    };
     modalOverlay.querySelectorAll('.stbs-m-tab').forEach((btn) => {
         btn.onclick = () => {
             activeTab = btn.dataset.tab;
@@ -450,6 +466,12 @@ function getEffectiveThemeMode() {
 
 function renderModalContent() {
     if (!modalOverlay) return;
+    const s = getSettings();
+    const mt = modalOverlay.querySelector('#stbs-master-toggle');
+    if (mt) {
+        mt.classList.toggle('is-off', !s.enabled);
+        mt.innerHTML = `<span class="stbs-mt-dot"></span><span>${s.enabled ? '已开启' : '已关闭'}</span>`;
+    }
     modalOverlay.querySelectorAll('.stbs-m-tab').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.tab === activeTab);
     });
@@ -497,7 +519,11 @@ function renderAppearanceTab(body) {
     body.appendChild(baseCard);
 
     baseCard.querySelector('#stbs-opt-enabled').onchange = (e) => {
-        s.enabled = e.target.checked; saveSettings(); onRerenderAll();
+        s.enabled = e.target.checked;
+        saveSettings();
+        syncFabVisibility();
+        onRerenderAll();
+        renderModalContent();
     };
     baseCard.querySelector('#stbs-opt-fab').onchange = (e) => {
         s.fabVisible = e.target.checked; saveSettings(); syncFabVisibility();

@@ -87,8 +87,10 @@ function renderLastMessageStreaming() {
 function renderAllVisibleMessages() {
     const settings = getSettings();
     const themeMode = getEffectiveThemeMode();
+    document.documentElement.classList.toggle('stbs-paused', !settings.enabled);
+    if (!settings.enabled) return;
 
-    // 若用户关闭了插件或改了色卡/覆盖设置，需要从酒馆重刷或就地刷新已渲染气泡
+    // 若用户改了色卡/覆盖设置，就地刷新已渲染气泡，或补渲染未处理楼层
     const messages = document.querySelectorAll('#chat .mes');
     messages.forEach((mesEl, idx) => {
         const mesId = mesEl.getAttribute('mesid') || String(idx);
@@ -97,9 +99,9 @@ function renderAllVisibleMessages() {
 
         // 如果已经有气泡，先把样式/主题/覆盖配置即时重算（免刷整楼且不伤生图 <img>）
         const existingBubbles = mesText.querySelectorAll('.stbs-bubble');
-        if (existingBubbles.length > 0 && settings.enabled) {
+        if (existingBubbles.length > 0) {
             refreshExistingBubbles(existingBubbles, themeMode, `mes-${mesId}`);
-        } else if (settings.enabled) {
+        } else {
             renderMessageElement(mesText, {
                 streaming: false,
                 themeMode,
@@ -188,14 +190,17 @@ async function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
 }
 
 /**
- * 如果用户开关了插件或修改了规则分组，尝试让酒馆重新格式化可见楼层，否则热刷新
+ * 如果用户开关了插件或修改了规则分组，即时切换停用态或全量重绘
  */
 function triggerFullRefresh() {
     const ctx = getSTContext();
     const settings = getSettings();
-    if (ctx && typeof ctx.reloadCurrentChat === 'function' && !settings.enabled) {
-        // 禁用插件时通知重新渲染原始文本
-        ctx.reloadCurrentChat();
+    document.documentElement.classList.toggle('stbs-paused', !settings.enabled);
+    if (!settings.enabled) {
+        // 有酒馆重载能力时直接还原原生消息，同时 .stbs-paused 兜底确保零延迟变回纯文本
+        if (ctx && typeof ctx.reloadCurrentChat === 'function') {
+            ctx.reloadCurrentChat();
+        }
         return;
     }
     renderAllVisibleMessages();

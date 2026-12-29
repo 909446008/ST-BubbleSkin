@@ -971,6 +971,84 @@
     padding: 8px 4px;
 }
 
+/* 总开关暂停态兜底：无 reloadCurrentChat 时一秒退回朴素正文显示 */
+html.stbs-paused .stbs-bubble {
+    display: block !important;
+    margin: 6px 0 !important;
+    animation: none !important;
+}
+html.stbs-paused .stbs-avatar,
+html.stbs-paused .stbs-meta,
+html.stbs-paused .stbs-thought-dots,
+html.stbs-paused .stbs-stream-cursor,
+html.stbs-paused .stbs-pending {
+    display: none !important;
+}
+html.stbs-paused .stbs-col,
+html.stbs-paused .stbs-body-wrap {
+    max-width: 100% !important;
+    padding: 0 !important;
+}
+html.stbs-paused .stbs-body {
+    background: transparent !important;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    clip-path: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    color: inherit !important;
+    font-style: inherit !important;
+}
+html.stbs-paused .stbs-body::before,
+html.stbs-paused .stbs-body::after {
+    display: none !important;
+}
+
+/* 悬浮球休眠态（总开关关闭时） */
+#stbs-fab.stbs-fab-paused {
+    background: linear-gradient(135deg, #2b303c 0%, #1c2029 100%);
+    border-color: rgba(148, 163, 184, 0.35);
+    filter: grayscale(0.9);
+    opacity: 0.58;
+}
+
+/* 弹窗顶部显眼总开关 Pill */
+.stbs-master-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(139, 92, 246, 0.55);
+    background: rgba(139, 92, 246, 0.22);
+    color: #ede9fe;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    white-space: nowrap;
+}
+.stbs-master-toggle .stbs-mt-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.75);
+}
+.stbs-master-toggle.is-off {
+    border-color: rgba(148, 163, 184, 0.35);
+    background: rgba(100, 116, 139, 0.18);
+    color: #94a3b8;
+}
+.stbs-master-toggle.is-off .stbs-mt-dot {
+    background: #64748b;
+    box-shadow: none;
+}
+
 /* 手机端快捷弹窗背景遮罩（仅在窄屏下启用底部抽屉时显示） */
 #stbs-quick-backdrop {
     display: none;

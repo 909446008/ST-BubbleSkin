@@ -93,6 +93,8 @@
     const el = document.getElementById('demo-mes-0');
     el.innerHTML = rawHtml;
     const s = getSettings();
+    document.documentElement.classList.toggle('stbs-paused', !s.enabled);
+    if (!s.enabled) return;
     const mode = s.themeMode === 'auto' ? detectHostThemeMode() : s.themeMode;
     renderMessageElement(el, { streaming: false, themeMode: mode, messageSeed: 'demo-0' });
   }
