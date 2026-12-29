@@ -5,11 +5,17 @@
 import { escapeHtml } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
 import {
+    MOOD_SHAPES,
     getMoodBuckets,
+    getEffectiveMoodShape,
     normalizeMood,
     createCustomMoodBucket,
     deleteCustomMoodBucket,
+    saveMoodBucketStyle,
+    resetMoodBucketStyles,
+    synthesizeMoodColorsFromHex,
     classifyMoodsWithAI,
+    designMoodBucketsWithAI,
 } from './palettes.js';
 
 let aiMoodDrafts = [];
@@ -126,35 +132,148 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
         });
     }
 
-    // 2) 情绪色系一览 + 新建自定义情绪色系
+    // 2) 情绪色系样式管理（全局统一 / 按情绪独立 + AI 设计 + 单色系编辑 + 新建）
     const infoCard = document.createElement('div');
     infoCard.className = 'stbs-card';
+    const moodMode = s.moodStyleMode || 'global';
+    const gShape = s.moodGlobalShape || 'pill';
     infoCard.innerHTML = `
         <div class="stbs-card-title">
             <span>情绪色系（${buckets.length}）</span>
-            <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-cmood-open">+ 新建色系</button>
+            <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-cmood-open">+ 新建</button>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-mood-design-open">AI 设计</button>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-mood-style-reset">重置</button>
+            </div>
         </div>
+        <div class="stbs-row">
+            <div class="stbs-pills">
+                <button type="button" class="stbs-pill stbs-msm-pill ${moodMode === 'global' ? 'active' : ''}" data-m="global">全局统一形态</button>
+                <button type="button" class="stbs-pill stbs-msm-pill ${moodMode === 'per_mood' ? 'active' : ''}" data-m="per_mood">按情绪独立</button>
+            </div>
+            <select class="stbs-select" id="stbs-mood-gshape" style="width:auto; min-width:118px; display:${moodMode === 'global' ? 'block' : 'none'};">
+                ${MOOD_SHAPES.map((sh) => `<option value="${sh.id}" ${gShape === sh.id ? 'selected' : ''}>${escapeHtml(sh.name)}</option>`).join('')}
+            </select>
+        </div>
+        <div id="stbs-mood-design-slot"></div>
         <div id="stbs-cmood-slot"></div>
-        <div class="stbs-grid-2">
-            ${buckets.map((b) => {
-                const c = b[mode] || b.dark;
-                return `
-                    <div class="stbs-palette-item">
-                        <div class="stbs-row">
-                            <span class="stbs-mood" style="--stbs-mood-bg:${escapeHtml(c.bg)};--stbs-mood-border:${escapeHtml(c.border)};--stbs-mood-text:${escapeHtml(c.text)};">${escapeHtml(b.name)}</span>
-                            ${!b.isBuiltin ? `<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-cmood-del" data-id="${escapeHtml(b.id)}">删除</button>` : ''}
-                        </div>
-                        <div class="stbs-muted">${escapeHtml((b.keywords || []).slice(0, 8).join('、') || '自定义情绪')}</div>
-                    </div>
-                `;
-            }).join('')}
-        </div>
+        <div id="stbs-mood-edit-slot"></div>
+        <div class="stbs-grid-2" id="stbs-mood-grid"></div>
     `;
     body.appendChild(infoCard);
 
-    infoCard.querySelectorAll('.stbs-cmood-del').forEach((btn) => {
-        btn.onclick = () => { deleteCustomMoodBucket(btn.dataset.id); onRerenderAll(); renderModalContent(); notify('已删除情绪色系'); };
+    infoCard.querySelectorAll('.stbs-msm-pill').forEach((btn) => {
+        btn.onclick = () => { getSettings().moodStyleMode = btn.dataset.m; saveSettings(); onRerenderAll(); renderModalContent(); };
     });
+    infoCard.querySelector('#stbs-mood-gshape').onchange = (e) => {
+        getSettings().moodGlobalShape = e.target.value; saveSettings(); onRerenderAll(); renderModalContent();
+    };
+    infoCard.querySelector('#stbs-mood-style-reset').onclick = () => {
+        resetMoodBucketStyles(); onRerenderAll(); renderModalContent(); notify('已重置情绪样式');
+    };
+
+    const editSlot = infoCard.querySelector('#stbs-mood-edit-slot');
+    const openBucketEditor = (b) => {
+        const c = b[mode] || b.dark;
+        editSlot.innerHTML = `
+            <div class="stbs-rule-item" style="border-color:#8b5cf6; gap:8px;">
+                <div class="stbs-row">
+                    <b>编辑情绪 · ${escapeHtml(b.name)}</b>
+                    <button type="button" class="stbs-btn stbs-btn-sm" id="me-cancel">取消</button>
+                </div>
+                <div class="stbs-grid-2">
+                    <label class="stbs-row" style="font-size:12px;">
+                        <span>形态</span>
+                        <select class="stbs-select" id="me-shape" style="width:auto; min-width:110px;">
+                            ${MOOD_SHAPES.map((sh) => `<option value="${sh.id}" ${b.shape === sh.id ? 'selected' : ''}>${escapeHtml(sh.name)}</option>`).join('')}
+                        </select>
+                    </label>
+                    <label class="stbs-row" style="font-size:12px;">
+                        <span>主题色</span>
+                        <input type="color" id="me-accent" value="${escapeHtml(b.accentHex || '#8b5cf6')}" />
+                    </label>
+                    <label class="stbs-row" style="font-size:12px;">
+                        <span>当前文字色</span>
+                        <input type="color" id="me-text" value="${escapeHtml(/^#[0-9a-f]{6}$/i.test(c.text) ? c.text : (mode === 'dark' ? '#eef2ff' : '#1e293b'))}" />
+                    </label>
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="me-save">保存</button>
+                </div>
+            </div>
+        `;
+        editSlot.querySelector('#me-cancel').onclick = () => { editSlot.innerHTML = ''; };
+        editSlot.querySelector('#me-save').onclick = () => {
+            const shape = editSlot.querySelector('#me-shape').value;
+            const accent = editSlot.querySelector('#me-accent').value;
+            const textCol = editSlot.querySelector('#me-text').value;
+            const synth = synthesizeMoodColorsFromHex(accent);
+            synth[mode].text = textCol;
+            saveMoodBucketStyle(b.id, { shape, dark: synth.dark, light: synth.light });
+            getSettings().moodStyleMode = 'per_mood';
+            saveSettings();
+            editSlot.innerHTML = '';
+            onRerenderAll(); renderModalContent();
+            notify(`已更新「${b.name}」样式`, 'success');
+        };
+    };
+
+    const gridEl = infoCard.querySelector('#stbs-mood-grid');
+    buckets.forEach((b) => {
+        const c = b[mode] || b.dark;
+        const sh = getEffectiveMoodShape(b);
+        const item = document.createElement('div');
+        item.className = 'stbs-palette-item';
+        item.innerHTML = `
+            <div class="stbs-row">
+                <span class="stbs-mood stbs-ms-${escapeHtml(sh)}" style="--stbs-mood-bg:${escapeHtml(c.bg)};--stbs-mood-border:${escapeHtml(c.border)};--stbs-mood-text:${escapeHtml(c.text)};">${escapeHtml(b.name)}</span>
+                <div style="display:flex; gap:4px;">
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-bm-edit">编辑</button>
+                    ${!b.isBuiltin ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-bm-del">删除</button>' : ''}
+                </div>
+            </div>
+            <div class="stbs-muted">${escapeHtml((b.keywords || []).slice(0, 6).join('、') || '自定义情绪')}</div>
+        `;
+        item.querySelector('.stbs-bm-edit').onclick = () => openBucketEditor(b);
+        const dBtn = item.querySelector('.stbs-bm-del');
+        if (dBtn) dBtn.onclick = () => { deleteCustomMoodBucket(b.id); onRerenderAll(); renderModalContent(); notify('已删除情绪色系'); };
+        gridEl.appendChild(item);
+    });
+
+    infoCard.querySelector('#stbs-mood-design-open').onclick = () => {
+        const slot = infoCard.querySelector('#stbs-mood-design-slot');
+        if (slot.innerHTML) { slot.innerHTML = ''; return; }
+        slot.innerHTML = `
+            <div class="stbs-rule-item" style="border-color:#8b5cf6; gap:7px;">
+                <div class="stbs-row">
+                    <b>AI 设计情绪胶囊</b>
+                    <button type="button" class="stbs-btn stbs-btn-sm" id="mdg-close">收起</button>
+                </div>
+                <input class="stbs-input" id="mdg-req" placeholder="期望风格（选填），如：赛博高对比 / 柔和糖果 / 古风印章" />
+                <div class="stbs-row">
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="mdg-run">生成并应用</button>
+                    <span class="stbs-muted" id="mdg-st"></span>
+                </div>
+            </div>
+        `;
+        slot.querySelector('#mdg-close').onclick = () => { slot.innerHTML = ''; };
+        slot.querySelector('#mdg-run').onclick = async (e) => {
+            const btn = e.currentTarget;
+            const stEl = slot.querySelector('#mdg-st');
+            btn.disabled = true; stEl.textContent = '设计中…';
+            try {
+                const items = await designMoodBucketsWithAI(slot.querySelector('#mdg-req').value);
+                items.forEach((it) => saveMoodBucketStyle(it.id, { shape: it.shape, dark: it.dark, light: it.light }));
+                getSettings().moodStyleMode = 'per_mood';
+                saveSettings(); onRerenderAll(); renderModalContent();
+                notify(`已应用 ${items.length} 项情绪样式`, 'success');
+            } catch (err) {
+                stEl.textContent = `失败：${err.message}`;
+            } finally {
+                btn.disabled = false;
+            }
+        };
+    };
     infoCard.querySelector('#stbs-cmood-open').onclick = () => {
         const slot = infoCard.querySelector('#stbs-cmood-slot');
         if (slot.innerHTML) { slot.innerHTML = ''; return; }

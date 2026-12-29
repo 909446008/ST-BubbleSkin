@@ -9,6 +9,7 @@ export const AI_TASK_META = [
     { id: 'palette', label: '生成配色' },
     { id: 'format', label: '生成格式规则' },
     { id: 'mood', label: '心情批量分桶' },
+    { id: 'moodDesign', label: '情绪样式设计' },
     { id: 'avatarPrompt', label: '头像提示词编写' },
     { id: 'gender', label: '性别辅助识别' },
     { id: 'alias', label: '称呼别名识别' },

@@ -18,7 +18,7 @@ import {
     toHalfWidth,
 } from './utils.js';
 import { getSettings, getSTContext } from './settings.js';
-import { resolveCharacterVisual, resolveMoodBucket } from './palettes.js';
+import { resolveCharacterVisual, resolveMoodBucket, getEffectiveMoodShape } from './palettes.js';
 import { resolveGender, scheduleGenderInference } from './gender.js';
 import { resolveBubbleMotion } from './motion.js';
 import { resolveCanonicalName, scheduleAliasInference, resolveAvatarImageUrl } from './aliases.js';
@@ -676,10 +676,11 @@ export function buildBubbleElement({
 
     if (rawMood && rawMood.trim()) {
         const moodEl = document.createElement('span');
-        moodEl.className = 'stbs-mood';
+        const mShape = getEffectiveMoodShape(moodResult?.bucket);
+        moodEl.className = `stbs-mood stbs-ms-${mShape}`;
         moodEl.textContent = rawMood.trim();
         if (moodResult?.bucket?.name) {
-            moodEl.title = `情绪桶：${moodResult.bucket.name}`;
+            moodEl.title = `情绪色系：${moodResult.bucket.name}`;
         }
         meta.appendChild(moodEl);
     }

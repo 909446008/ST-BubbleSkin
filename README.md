@@ -1,109 +1,148 @@
-# ST-BubbleSkin · SillyTavern / Luker 对话气泡美化扩展
+# ST-BubbleSkin
 
-一款克制、高颜值、移动端友好的 SillyTavern / Luker UI 美化扩展：将角色对白与内心独白渲染为独立气泡，**模型只负责输出语义，所有视觉映射（样式、色组、头像、心情色、性别角标）全由插件本地自动计算**。
+面向 SillyTavern 与 Luker 的对话与内心独白气泡扩展。模型仅输出语义标记，外观样式、配色、动效、头像、性别标识与情绪色标均由扩展在前端完成渲染，不修改原始消息文本。
 
----
+## 功能概览
 
-## 核心特性
+- **多格式解析**：内置多行块标记（`[[BUBBLE|...]] ... [[END]]`）、单行对白/心声标记、引号与星号斜体规则、行内混排提取及流式提前成泡；支持快捷模板、正则表达式与自定义多行块规则。
+- **外观与动效**：内置 14 款气泡样式、12 套双模默认配色（支持东方雅色 / Catppuccin / Open Color / Coolors 在线导入）、7 款动效与 3 档排版密度；支持可视化新建样式、点选实时预览与旁白轻样式。
+- **角色与头像**：按当前对话自动隔离角色并支持全局人物跨会话保留；支持本地上传、URL 与 AI 生成主头像及情绪差分多头像（压缩存至 IndexedDB，未配置情绪自动回退主头像）；支持称呼别名自动与 AI 归并。
+- **情绪色标**：内置 10 组情绪色系与 7 款胶囊形态，支持全局统一或按情绪独立配置、新建情绪色系、AI 批量分桶及 AI 设计情绪胶囊。
+- **性能与交互**：默认完整渲染最近 4 层，更早楼层可选轻渲染或不渲染，离屏动效自动挂起；桌面端为可拖拽缩放的非阻断浮窗，移动端为三档吸附底部抽屉，悬浮入口支持贴边半藏与顶栏一键显隐。
+- **AI 助手**：支持多套语言模型方案与按功能独立路由；全部 AI 功能提示词均可在面板内按 `system` / `user` 条目自由编辑或恢复默认。
 
-1. **模型极简输出，绝不劫持原生渲染**
-   - 默认推荐 `[[BUBBLE|type=对白|name=林晚|mood=温柔]] ... [[END]]` 块标记（天然绕开 Markdown / DOMPurify 吞尖括号的问题，同时向下兼容 `<<BUBBLE|...>> ... <<END>>`）。
-   - 采用 **DOM 原位包裹引擎**：完整保留酒馆原生 Markdown（斜体、加粗、引用、换行）、思维链折叠及生图插件（如「手机本地生图」的 `<img data-ld-hash>` 与旁白浮窗），零冲突共存。
-   - 完整支持流式输出：开始行出现即开“进行中”气泡，流式半截标记静默占位不闪源码，流结束未闭合自动截到下一个开始行或文末，不丢正文。
-2. **自定义规则分组（完美兼容历史聊天记录）**
-   - 内置「块级规则」「对白规则组」「心声规则组」，多条规则可同时启用/关闭、自由新增自定义正则，并自带**实时测试预览器**。
-   - 开箱即兼容历史单行格式，如 `【对话|知薇|你回来啦。】`、`【心声|角色姓名|心声内容】`（无心情自动隐藏胶囊、无性别自动查三层记录或显示灰心）。
-3. **样式与色组双维度解耦 + 就地一键重摇**
-   - **9 种独立气泡形态**：圆润泡泡、直角卡片、玻璃拟态（手机轻量 6px 模糊）、双线描边、渐变斜切、邮票齿边，以及原创 **信笺折角**、**霓虹细框**、**云锦卷轴**。
-   - **12 套日/夜双模高对比度默认色组**：样式与色组各自独立确定性哈希（带 `preferredStyles` 软加权，不强制绑定），同一角色跨会话、跨角色卡永远稳定。
-   - **就地重摇与覆盖**：在聊天界面**直接点击任意气泡的头像或姓名**，即可弹出快捷菜单一键 **🎲 重摇外观**、手动锁色组/样式/性别，整页该角色气泡实时换装。
-   - **未知角色防撞脸**：`未知`、`???`、`路人` 等不参与姓名哈希，按单条消息内出现顺序临时错开分配，不落库。
-4. **心声专属差异化设计**
-   - 左侧思考小圆点链（由头像飘向气泡）+ 轻雾半透明底色 + 细虚线描边 + 柔光内晕 + `心声` 徽标 + 右上角 `💭` 浮标 + 柔和斜体，0.1 秒与对白拉开视觉层次。
-5. **情绪胶囊色与角色色组完全解耦**
-   - 路由优先级：**用户手动映射 → 8 大情绪家族中文词根语义匹配 → 陌生词确定性哈希兜底**。既不限制模型自由写 1–6 字心情短词，又不会把“暴怒”撞成治愈绿。
-6. **三层性别优先级 + 轻量交互入口**
-   - 优先级：**手动全局映射 → 角色卡只读元数据 → 会话级缓存（按 `chatId` 隔离）→ 可选异步去重模型补全（默认关，失败静默）→ 未知灰心**。
-   - 圆形首字/字母头像遵循 Slack / Notion 通行规则（CJK 取首字、拉丁单词取首字母、多词取首末词首字母、跳标点、全空显示 `?`）。
-   - **可拖拽贴边悬浮球（可一键隐藏）+ 魔法棒菜单常驻入口**，手机与桌面都能顺手调参；日间/夜间支持 **自动（实测背景亮度）/ 夜间 / 日间** 三档。
+## 安装
 
----
+### 通过 GitHub 安装（推荐）
 
-## 安装方式（SillyTavern / Luker）
-
-### 方式一：通过 GitHub URL 一键安装（推荐，支持一键更新）
-1. 打开 Luker / SillyTavern → 右上角 **扩展（Extensions）** → **安装扩展（Install Extension）**。
-2. 粘贴仓库地址：
+1. 在 SillyTavern / Luker 打开 **扩展（Extensions）→ 安装扩展（Install Extension）**。
+2. 填入仓库地址并安装：
    ```
    https://github.com/909446008/ST-BubbleSkin
    ```
-3. 安装完成后刷新页面，即可在聊天界面右侧看到可拖拽的 `💬` 悬浮球，或在输入框旁 **魔法棒菜单** 中找到 `气泡美化 (BubbleSkin)`。
+3. 刷新页面后，可通过右侧悬浮入口或输入框旁扩展菜单打开 `BubbleSkin`。
 
-### 方式二：手动放入第三方扩展目录
-将本仓库整个文件夹复制到：
+### 手动安装
+
+将本仓库复制到 `public/scripts/extensions/third-party/ST-BubbleSkin/` 目录并刷新页面。
+
+## 快速上手
+
+1. **格式提示词**：进入 **规则 → 提示词** 复制默认格式提示词，粘贴至系统预设或作者注释。
+2. **语言模型**：进入 **AI 助手 → 模型** 新增接口方案，点击 **获取模型** 与 **测试连接**，可按功能分别指定模型。
+3. **正文快捷操作**：直接点击聊天中任意气泡的头像或姓名，可在不打开设置面板的情况下切换外观、定制专属样式、拆开别名或一键生成头像。
+
+## 头像生图配置
+
+进入 **AI 助手 → 生图**，可配置并切换多套生图方案：
+
+- **Metheus-Qing（本地 / 手机穿透）**：原生支持 SSE 进度与自然语言提示词（适配 MOSS 等模型）。
+- **OpenAI 兼容接口**：填写 `/v1/images/generations` 对应地址、密钥与模型。
+- **第三方 NovelAI**：独立填写接口地址与 API Key，自动适配 Tag 标签提示词，支持直接解析 ZIP / PNG / JSON 响应。
+
+每套方案均内置适合正方形头像构图的固定正向头部词与固定反向提示词，支持自由修改或恢复默认。
+
+<details>
+<summary>展开教程：Metheus-Qing 本地配置与云端酒馆 FRP 直连手机生图</summary>
+
+### 相关项目
+
+- **Metheus-Qing（安卓本地生图服务）**：https://github.com/zhanghaiqing123/Metheus
+- **魔改版 tt 柏宝绘（搭配 Metheus-Qing 使用的酒馆生图脚本）**：https://github.com/909446008/tt-metheus-qing
+
+### 场景 A：酒馆与 Metheus-Qing 在同一设备
+
+1. 在手机打开 Metheus-Qing 并启动本地生图服务（默认端口 `8081`）。
+2. 在 **AI 助手 → 生图** 中选择 **Metheus-Qing** 方案，将接口地址设为 `http://127.0.0.1:8081/generate`，鉴权密钥留空，点击 **测试生图**。
+
+### 场景 B：云端部署的酒馆通过 FRP 直连手机 Metheus-Qing
+
+架构链路：`浏览器 → 云服务器 Nginx (HTTPS) → frps → 手机 frpc (WSS) → 手机 127.0.0.1:8081`。
+
+#### 1. 云服务器部署 `frps`
+
+在云服务器启动 `frps`（监听本机端口，禁止将生图映射端口暴露到公网 `0.0.0.0`）：
+
+```toml
+# frps.toml
+bindPort = 7000
+transport.tls.force = false
+auth.method = "token"
+auth.token = "<你的FRP连接密钥>"
+
+# 使用 WebSocket 通道供 Nginx 反代复用 443 端口
+vhostHTTPPort = 0
 ```
-public/scripts/extensions/third-party/ST-BubbleSkin/
-```
-刷新酒馆页面即可生效。
 
----
+若通过 Nginx 443 转发 WSS，可在站点配置中增加路径（例如 `/~frp`）反代至 `frps` 的 WebSocket 端口，同时暴露受鉴权保护的生图代理路径：
 
-## 使用指南
-
-1. **配置模型输出格式**：打开 [`prompts/bubble-format-prompt.md`](./prompts/bubble-format-prompt.md)，将模板贴进你的酒馆预设或作者注释。
-2. **兼容旧聊天记录**：打开设置面板 → **🧩 规则分组**，默认已开启 `【对话|姓名|正文】` 与 `【心声|姓名|正文】` 兼容规则；如果你的旧角色卡用了其他格式，点 **+ 新增对白/心声规则** 填入正则并在下方测试器实时验证。
-3. **重摇或锁定特定角色**：直接点击聊天中该角色的**气泡头像或姓名**，点 **🎲 重摇外观** 或下拉锁定色组/样式/性别。
-4. **隐藏悬浮球**：设置面板 → **🎨 色卡与外观** → 取消勾选「显示可拖拽悬浮按钮」。隐藏后随时可从 **魔法棒菜单** 打开设置。
-
----
-
-## 自定义色卡 JSON 格式与对比度检查
-
-导出的色卡 JSON 可直接再导入，格式如下（导入时会自动执行 WCAG 对比度检查，不足 4.5:1 时发出警告但不阻塞导入）：
-
-```json
-{
-  "schemaVersion": "1.0.0",
-  "format": "ST-BubbleSkin-Palettes",
-  "characterPalettes": [
-    {
-      "id": "my-moonlight",
-      "name": "月光浅蓝",
-      "enabled": true,
-      "preferredStyles": ["glass", "folded"],
-      "dark": {
-        "bg": "#1a2438",
-        "bg2": "#111828",
-        "text": "#ebf2ff",
-        "border": "#4a6fa8",
-        "accent": "#8cb8ff",
-        "avatarBg": "#b8d4ff",
-        "avatarText": "#13233d"
-      },
-      "light": {
-        "bg": "#eef4fc",
-        "bg2": "#dfeafa",
-        "text": "#182942",
-        "border": "#9cb9e3",
-        "accent": "#2d5ea6",
-        "avatarBg": "#c2d8f7",
-        "avatarText": "#14243d"
-      }
+```nginx
+location ^~ /_metheus/img/ {
+    if ($request_method = OPTIONS) {
+        add_header Access-Control-Allow-Origin "$http_origin" always;
+        add_header Access-Control-Allow-Methods "GET, POST, OPTIONS" always;
+        add_header Access-Control-Allow-Headers "Content-Type, Accept, X-Metheus-Token" always;
+        return 204;
     }
-  ]
+    if ($http_x_metheus_token != "<自定义生图鉴权Token>") {
+        return 403;
+    }
+
+    proxy_pass http://127.0.0.1:35121/;
+    proxy_http_version 1.1;
+    proxy_set_header Host 127.0.0.1:8081;
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_read_timeout 600s;
 }
 ```
 
----
+#### 2. 手机端配置 `frpc`
 
-## 数据来源与开源许可证
+在手机端运行 FRP 客户端，将本地 `8081`（生图）与可选 `8082`（LoRA 管理）映射至云服务器回环端口：
 
-内置默认色卡与 8 大情绪家族桶（`palettes/default-palettes.json`）参考并整合了以下开源情绪数据与设计令牌：
+```toml
+serverAddr = "<你的云端酒馆域名>"
+serverPort = 443
+transport.protocol = "wss"
 
-| 来源 | 链接 | 许可证 | 用途说明 |
-| :--- | :--- | :--- | :--- |
-| The Emotion Dictionary | https://emotioninside.org/data/ | CC BY 4.0 | 情绪家族基础色相与色彩语义参考 |
-| emotion-design-tokens | https://github.com/RajKotwal/emotion-design-tokens | MIT | valence / arousal 维度与 UI 语义令牌参考 |
-| KCoEM | https://zenodo.org/records/21131097 | CC BY 4.0 | 跨文化/东亚细粒度情绪聚类参考 |
+auth.method = "token"
+auth.token = "<与服务器一致的FRP连接密钥>"
 
-本扩展代码部分采用 MIT License；`palettes/default-palettes.json` 中的情绪映射数据遵循对应上游数据的 CC BY 4.0 / MIT 许可条款。
+[[proxies]]
+name = "metheus-img-8081"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 8081
+remotePort = 35121
+
+[[proxies]]
+name = "metheus-lora-8082"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 8082
+remotePort = 35122
+```
+
+#### 3. 在 BubbleSkin 中填写
+
+1. 打开 **AI 助手 → 生图 → Metheus-Qing**。
+2. 接口地址填写：`/_metheus/img/generate`（同域部署时无需填域名，自动走 HTTPS 无跨域）。
+3. 密钥栏填写上述 Nginx 配置中的 `<自定义生图鉴权Token>`（请求将自动附带 `X-Metheus-Token` 头）。
+4. 保持提示词风格为 **自然语言**，点击 **测试生图** 验证连通。
+
+</details>
+
+## 数据来源与开源协议
+
+内置情绪色系与配色数据参考以下开源项目：
+
+| 项目 | 地址 | 许可证 |
+| :--- | :--- | :--- |
+| The Emotion Dictionary | https://emotioninside.org/data/ | CC BY 4.0 |
+| emotion-design-tokens | https://github.com/RajKotwal/emotion-design-tokens | MIT |
+| KCoEM | https://zenodo.org/records/21131097 | CC BY 4.0 |
+| Catppuccin Palette | https://github.com/catppuccin/palette | MIT |
+| Open Color | https://github.com/yeun/open-color | MIT |
+
+本扩展代码采用 MIT License。

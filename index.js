@@ -16,7 +16,7 @@ import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.4.0';
+const ASSET_VERSION = '2.5.0';
 
 function syncDisplayRootClasses() {
     const s = getSettings();
@@ -246,7 +246,7 @@ function renderAllVisibleMessages() {
  * （绝不破坏气泡内部的原生 Markdown 节点或生图插件 <img>！）
  */
 async function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
-    const { resolveCharacterVisual, resolveMoodBucket } = await import('./src/palettes.js');
+    const { resolveCharacterVisual, resolveMoodBucket, getEffectiveMoodShape } = await import('./src/palettes.js');
     const { isUnknownName, normalizeName } = await import('./src/utils.js');
     const { resolveGender } = await import('./src/gender.js');
     const { resolveCanonicalName, resolveAvatarImageUrl } = await import('./src/aliases.js');
@@ -331,7 +331,10 @@ async function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
                 bbl.style.setProperty('--stbs-mood-text', mColors.text);
             }
             const moodEl = bbl.querySelector('.stbs-mood');
-            if (moodEl) moodEl.title = `情绪桶：${moodResult.bucket.name}`;
+            if (moodEl) {
+                moodEl.className = `stbs-mood stbs-ms-${getEffectiveMoodShape(moodResult.bucket)}`;
+                moodEl.title = `情绪色系：${moodResult.bucket.name}`;
+            }
         }
 
         const heart = bbl.querySelector('.stbs-heart');
@@ -484,7 +487,7 @@ async function bootstrap() {
         initUI({ rerenderAll: triggerFullRefresh });
         bindHostEvents();
         setTimeout(() => renderAllVisibleMessages(), 350);
-        console.log(MODULE_TAG, '已就绪 (v2.4.0)');
+        console.log(MODULE_TAG, '已就绪 (v2.5.0)');
     } catch (err) {
         console.error(MODULE_TAG, '初始化失败:', err);
     }

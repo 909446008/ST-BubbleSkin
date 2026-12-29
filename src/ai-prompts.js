@@ -11,6 +11,7 @@ export const PROMPT_TASKS = [
     { id: 'palette', label: '生成配色', vars: '{{requirement}} {{count}}' },
     { id: 'format', label: '生成格式', vars: '{{requirement}}' },
     { id: 'mood', label: '心情分桶', vars: '{{buckets}} {{words}}' },
+    { id: 'moodDesign', label: '情绪样式设计', vars: '{{buckets}} {{requirement}}' },
     { id: 'gender', label: '性别识别', vars: '{{name}} {{context}}' },
     { id: 'alias', label: '别名识别', vars: '{{name}} {{known}} {{context}}' },
 ];
@@ -84,6 +85,20 @@ export const DEFAULT_AI_PROMPTS = {
             role: 'user',
             enabled: true,
             content: '可选情绪色系：\n{{buckets}}\n\n请将以下心情词逐一归入最贴切的一个色系 ID：\n{{words}}',
+        },
+    ],
+    moodDesign: [
+        {
+            id: 'mdd-sys-1',
+            role: 'system',
+            enabled: true,
+            content: '你是 UI 视觉与色彩设计师。为给定情绪列表设计高分辨度的双模胶囊配色与形状。严格只输出单个 JSON 对象：{"items":[{"id":"情绪id","shape":"pill|tag|outline|glow|ribbon|stamp|slash","accentHex":"#rrggbb"}]}。不同情绪的形状与色相要尽量拉开区分度。',
+        },
+        {
+            id: 'mdd-usr-1',
+            role: 'user',
+            enabled: true,
+            content: '情绪列表：\n{{buckets}}\n\n风格要求：{{requirement}}\n\n请只输出 JSON 对象。',
         },
     ],
     gender: [

@@ -214,8 +214,11 @@ export function createDefaultSettings() {
         aliases: {},
         aliasSessionCache: {},
         aliasBlocklist: [],
-        /** 自定义情绪色系 */
+        /** 自定义情绪色系与情绪胶囊样式覆盖 */
         customMoodBuckets: [],
+        editedMoodBuckets: {},
+        moodStyleMode: 'global', // global | per_mood
+        moodGlobalShape: 'pill', // pill | tag | outline | glow | ribbon | stamp | slash
         /** 多语言模型方案管理 + 按功能路由（空串=跟随默认模型） */
         aiProfiles: [],
         aiDefaultProfileId: '',

@@ -10,6 +10,11 @@ import { getCurrentChatKey, resolveGender } from './gender.js';
 import { resolveAvatarImageUrl } from './aliases.js';
 import { renderCharacterAvatarSection, mountThumbImg } from './ui-char-avatars.js';
 
+const ICO_EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+const ICO_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/><path d="M10 11v6M14 11v6"/></svg>';
+const ICO_CHEV_DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+const ICO_CHEV_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>';
+
 let charScope = 'chat'; // chat | global | all
 const expandedNorms = new Set();
 
@@ -133,9 +138,10 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
                         </div>
                         <div class="stbs-muted">${escapeHtml(vis.palette?.name || '')} · ${escapeHtml(vis.style?.name || '')}</div>
                     </div>
-                    <div style="display:flex; gap:4px; align-items:center;">
-                        <button type="button" class="stbs-btn stbs-btn-sm ${previewFocusChar === displayName ? 'stbs-btn-primary' : ''} stbs-ch-prev">预览</button>
-                        <button type="button" class="stbs-btn stbs-btn-sm stbs-ch-exp">${isExpanded ? '收起 ▴' : '展开 ▾'}</button>
+                    <div style="display:flex; gap:2px; align-items:center;">
+                        <button type="button" class="stbs-row-ico ${previewFocusChar === displayName ? 'active' : ''} stbs-ch-prev" title="预览">${ICO_EYE}</button>
+                        <button type="button" class="stbs-row-ico danger stbs-ch-del" title="${inChatNorms.has(norm) ? '重置外观配置' : '删除角色'}">${ICO_TRASH}</button>
+                        <button type="button" class="stbs-row-ico stbs-ch-exp" title="${isExpanded ? '收起' : '展开'}">${isExpanded ? ICO_CHEV_UP : ICO_CHEV_DOWN}</button>
                     </div>
                 </div>
                 <div class="stbs-char-detail" style="display:${isExpanded ? 'flex' : 'none'};"></div>
@@ -147,6 +153,16 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
             row.querySelector('.stbs-ch-prev').onclick = (e) => {
                 e.stopPropagation();
                 setPreviewChar(previewFocusChar === displayName ? '' : displayName);
+            };
+            row.querySelector('.stbs-ch-del').onclick = (e) => {
+                e.stopPropagation();
+                const cur = getSettings();
+                delete cur.characterOverrides[norm];
+                if (cur.gender?.sessionCache?.[chatKey]) delete cur.gender.sessionCache[chatKey][norm];
+                expandedNorms.delete(norm);
+                if (previewFocusChar === displayName) setPreviewChar('');
+                saveSettings(); onRerenderAll(); renderModalContent();
+                notify(inChatNorms.has(norm) ? `已重置「${displayName}」` : `已删除「${displayName}」`);
             };
             const toggleExp = () => {
                 if (expandedNorms.has(norm)) expandedNorms.delete(norm); else expandedNorms.add(norm);

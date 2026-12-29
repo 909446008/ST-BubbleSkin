@@ -94,16 +94,126 @@ export function getEnabledPalettes() {
     return enabled.length > 0 ? enabled : all;
 }
 
+export const MOOD_SHAPES = [
+    { id: 'pill', name: '圆润药丸' },
+    { id: 'tag', name: '直角切标' },
+    { id: 'outline', name: '镂空细框' },
+    { id: 'glow', name: '柔光微晕' },
+    { id: 'ribbon', name: '色条徽章' },
+    { id: 'stamp', name: '虚线印章' },
+    { id: 'slash', name: '斜切锐角' },
+];
+
+const DEFAULT_SHAPE_BY_BUCKET = {
+    'warm-gentle': 'pill',
+    'joy-bright': 'glow',
+    'calm-cool': 'tag',
+    'shy-tender': 'glow',
+    'melancholy-grief': 'outline',
+    'anger-fierce': 'slash',
+    'alert-tense': 'tag',
+    'mystic-musing': 'stamp',
+    'firm-resolve': 'ribbon',
+    'obsessive-desire': 'stamp',
+    'dread-despair': 'slash',
+};
+
+export function synthesizeMoodColorsFromHex(accentHex) {
+    const rgb = parseColor(accentHex || '#8b5cf6') || { r: 139, g: 92, b: 246 };
+    const { r, g, b } = rgb;
+    const mix = (a, t, w) => Math.round(a * (1 - w) + t * w);
+    return {
+        dark: {
+            bg: `rgba(${r}, ${g}, ${b}, 0.25)`,
+            border: `rgba(${mix(r, 255, 0.25)}, ${mix(g, 255, 0.25)}, ${mix(b, 255, 0.25)}, 0.58)`,
+            text: `rgb(${mix(r, 255, 0.74)}, ${mix(g, 255, 0.74)}, ${mix(b, 255, 0.74)})`,
+        },
+        light: {
+            bg: `rgba(${r}, ${g}, ${b}, 0.14)`,
+            border: `rgba(${r}, ${g}, ${b}, 0.46)`,
+            text: `rgb(${mix(r, 15, 0.45)}, ${mix(g, 23, 0.45)}, ${mix(b, 42, 0.45)})`,
+        },
+    };
+}
+
 /**
- * 获取所有心情家族桶（内置 10 桶 + 用户自定义情绪色系）
+ * 获取所有心情家族桶（内置 10 桶 + 用户自定义情绪色系 + 单色系样式覆盖）
  */
 export function getMoodBuckets() {
+    const s = getSettings();
+    const edited = s.editedMoodBuckets || {};
     const builtins = (defaultPack && Array.isArray(defaultPack.moodBuckets)) ? defaultPack.moodBuckets : [];
-    const customs = Array.isArray(getSettings().customMoodBuckets) ? getSettings().customMoodBuckets : [];
+    const customs = Array.isArray(s.customMoodBuckets) ? s.customMoodBuckets : [];
+    const mergeOv = (b, isBuiltin) => {
+        const ov = edited[b.id] || {};
+        return {
+            ...b,
+            isBuiltin,
+            shape: ov.shape || b.shape || DEFAULT_SHAPE_BY_BUCKET[b.id] || 'pill',
+            dark: ov.dark ? { ...b.dark, ...ov.dark } : b.dark,
+            light: ov.light ? { ...b.light, ...ov.light } : b.light,
+        };
+    };
     return [
-        ...builtins.map((b) => ({ ...b, isBuiltin: true })),
-        ...customs.map((b) => ({ ...b, isBuiltin: false })),
+        ...builtins.map((b) => mergeOv(b, true)),
+        ...customs.map((b) => mergeOv(b, false)),
     ];
+}
+
+export function getEffectiveMoodShape(bucket) {
+    const s = getSettings();
+    if (s.moodStyleMode === 'per_mood') {
+        return bucket?.shape || 'pill';
+    }
+    return s.moodGlobalShape || 'pill';
+}
+
+export function saveMoodBucketStyle(bucketId, patch) {
+    const s = getSettings();
+    if (!s.editedMoodBuckets) s.editedMoodBuckets = {};
+    const prev = s.editedMoodBuckets[bucketId] || {};
+    s.editedMoodBuckets[bucketId] = {
+        ...prev,
+        ...(patch.shape ? { shape: patch.shape } : {}),
+        ...(patch.dark ? { dark: { ...(prev.dark || {}), ...patch.dark } } : {}),
+        ...(patch.light ? { light: { ...(prev.light || {}), ...patch.light } } : {}),
+    };
+    saveSettings();
+}
+
+export function resetMoodBucketStyles() {
+    const s = getSettings();
+    s.editedMoodBuckets = {};
+    s.moodStyleMode = 'global';
+    s.moodGlobalShape = 'pill';
+    saveSettings();
+}
+
+export async function designMoodBucketsWithAI(requirement = '') {
+    const buckets = getMoodBuckets();
+    const validShapes = new Set(MOOD_SHAPES.map((x) => x.id));
+    const listStr = buckets.map((b) => `- ${b.id}: ${b.name}`).join('\n');
+    const reqText = String(requirement || '').trim() || '高辨识度，不同情绪在色相与形态上有清晰视觉区分';
+    const raw = await requestAiCompletion({
+        task: 'moodDesign',
+        messages: renderTaskMessages('moodDesign', { buckets: listStr, requirement: reqText }),
+        temperature: 0.85,
+        maxTokens: 900,
+    });
+    const m = raw.match(/\{[\s\S]*\}/);
+    if (!m) throw new Error('模型未返回有效设计 JSON');
+    const parsed = JSON.parse(m[0]);
+    const arr = Array.isArray(parsed.items) ? parsed.items : [];
+    const validIds = new Set(buckets.map((b) => b.id));
+    const result = arr
+        .filter((x) => x && validIds.has(x.id))
+        .map((x) => {
+            const shape = validShapes.has(x.shape) ? x.shape : 'pill';
+            const colors = synthesizeMoodColorsFromHex(x.accentHex || '#8b5cf6');
+            return { id: x.id, shape, ...colors };
+        });
+    if (result.length === 0) throw new Error('模型未返回有效情绪样式方案');
+    return result;
 }
 
 /**
