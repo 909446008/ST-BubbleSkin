@@ -108,24 +108,20 @@ function isPartialOpenLine(trimmedText) {
 }
 
 /**
- * 检测某逻辑项是否为 SillyTavern 原生渲染的独立 <q> 对白行（例如 <p><q>你好。</q></p>）
+ * 检测某逻辑项是否为独立 HTML 标签包裹行（如 <q> 对白 或 <em>/<i> 斜体心声）
  */
-function extractStandaloneQText(item) {
+function extractStandaloneTagText(item, tagSet) {
     if (!item) return null;
+    const matchEl = (el) => el && el.nodeType === Node.ELEMENT_NODE && tagSet.has(el.tagName);
     if (item.kind === 'node') {
         const el = item.node;
-        if (el.nodeType !== Node.ELEMENT_NODE) return null;
-        if (el.tagName === 'Q') {
-            const t = (el.textContent || '').trim();
-            return t || null;
-        }
-        if (el.tagName === 'P') {
+        if (matchEl(el)) return (el.textContent || '').trim() || null;
+        if (el.nodeType === Node.ELEMENT_NODE && el.tagName === 'P') {
             const meaningful = Array.from(el.childNodes).filter((n) =>
                 !(n.nodeType === Node.TEXT_NODE && !n.nodeValue.trim()),
             );
-            if (meaningful.length === 1 && meaningful[0].nodeType === Node.ELEMENT_NODE && meaningful[0].tagName === 'Q') {
-                const t = (meaningful[0].textContent || '').trim();
-                return t || null;
+            if (meaningful.length === 1 && matchEl(meaningful[0])) {
+                return (meaningful[0].textContent || '').trim() || null;
             }
         }
         return null;
@@ -134,20 +130,27 @@ function extractStandaloneQText(item) {
         const meaningful = (item.nodes || []).filter((n) =>
             !(n.nodeType === Node.TEXT_NODE && !n.nodeValue.trim()),
         );
-        if (meaningful.length === 1 && meaningful[0].nodeType === Node.ELEMENT_NODE && meaningful[0].tagName === 'Q') {
-            const t = (meaningful[0].textContent || '').trim();
-            return t || null;
+        if (meaningful.length === 1 && matchEl(meaningful[0])) {
+            return (meaningful[0].textContent || '').trim() || null;
         }
     }
     return null;
 }
 
+const Q_TAGS = new Set(['Q']);
+const EM_TAGS = new Set(['EM', 'I']);
+
 /**
  * 快速预检一个 DOM 子树是否可能命中任何启用规则
  */
 function mightContainMarker(text, compiled, containerEl = null) {
-    if (containerEl && compiled.singles.some((s) => s.id === 'builtin-dlg-quote-double')) {
-        if (containerEl.querySelector && containerEl.querySelector('q')) return true;
+    if (containerEl && containerEl.querySelector) {
+        if (compiled.singles.some((s) => s.id === 'builtin-dlg-quote-double') && containerEl.querySelector('q')) {
+            return true;
+        }
+        if (compiled.singles.some((s) => s.id === 'builtin-tht-asterisk') && containerEl.querySelector('em, i')) {
+            return true;
+        }
     }
     if (!text || !text.trim()) return false;
     // 块开始/结束预检
@@ -613,6 +616,7 @@ export function renderMessageElement(mesTextEl, options = {}) {
     const ctx = getSTContext();
     const userName = ctx?.name1 || '';
     const doubleQuoteEnabled = compiled.singles.some((s) => s.id === 'builtin-dlg-quote-double');
+    const asteriskThoughtEnabled = compiled.singles.some((s) => s.id === 'builtin-tht-asterisk');
 
     // 第 1 步：把顶层子节点整理成逻辑项流（未命中标记的节点完整保留原对象！）
     const items = [];
@@ -735,17 +739,30 @@ export function renderMessageElement(mesTextEl, options = {}) {
 
         // 不在块内：检查单行/行内兼容规则（对白组 & 心声组）
         let singleHit = matchSingleRule(trimmed, compiled);
-        // 兼容酒馆原生将 "..." 转为独立 <q>...</q> 标签的情况
+        // 兼容酒馆原生将 "..." 转为 <q> 以及将 *心声* 转为 <em>/<i>
         if (!singleHit && doubleQuoteEnabled) {
-            const qText = extractStandaloneQText(item);
+            const qText = extractStandaloneTagText(item, Q_TAGS);
             if (qText) {
                 singleHit = {
                     ruleId: 'builtin-dlg-quote-double',
-                    ruleName: '老聊天纯双引号 <q>',
+                    ruleName: '双引号 <q>',
                     type: 'dialogue',
                     name: '',
                     mood: '',
                     body: qText,
+                };
+            }
+        }
+        if (!singleHit && asteriskThoughtEnabled) {
+            const emText = extractStandaloneTagText(item, EM_TAGS);
+            if (emText) {
+                singleHit = {
+                    ruleId: 'builtin-tht-asterisk',
+                    ruleName: '星号斜体 <em>',
+                    type: 'thought',
+                    name: '',
+                    mood: '',
+                    body: emText,
                 };
             }
         }

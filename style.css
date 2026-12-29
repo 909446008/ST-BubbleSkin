@@ -201,11 +201,15 @@
 /* ---------- 4. 气泡本体通用排版 ---------- */
 .stbs-body-wrap {
     position: relative;
+    isolation: isolate;
+    z-index: 0;
     max-width: 100%;
+    transform-origin: left center;
 }
 
 .stbs-body {
     position: relative;
+    z-index: 1;
     padding: 10px 14px;
     border-radius: 14px;
     background: var(--stbs-bg);
@@ -919,28 +923,28 @@ html.stbs-motion-int-normal .stbs-m-undercurrent .stbs-body-wrap::before { anima
 html.stbs-motion-int-vivid .stbs-m-undercurrent .stbs-body-wrap::before { animation-name: stbs-k-uc-wave-vivid; }
 
 @keyframes stbs-k-uc-row-soft {
-    0%, 100% { opacity: 0.86; transform: scale(0.996); }
-    28% { opacity: 0.96; transform: scale(1.003); }
-    46% { opacity: 0.89; transform: scale(0.999); }
-    72% { opacity: 1; transform: scale(1.007); }
+    0%, 100% { opacity: 0.82; transform: scale(0.994); }
+    28% { opacity: 0.96; transform: scale(1.005); }
+    46% { opacity: 0.86; transform: scale(0.998); }
+    72% { opacity: 1; transform: scale(1.010); }
 }
 @keyframes stbs-k-uc-row-normal {
-    0%, 100% { opacity: 0.80; transform: scale(0.993); }
-    28% { opacity: 0.94; transform: scale(1.005); }
-    46% { opacity: 0.84; transform: scale(0.998); }
-    72% { opacity: 1; transform: scale(1.012); }
+    0%, 100% { opacity: 0.76; transform: scale(0.991); }
+    28% { opacity: 0.94; transform: scale(1.007); }
+    46% { opacity: 0.82; transform: scale(0.997); }
+    72% { opacity: 1; transform: scale(1.015); }
 }
 @keyframes stbs-k-uc-row-vivid {
-    0%, 100% { opacity: 0.74; transform: scale(0.989); }
-    28% { opacity: 0.92; transform: scale(1.008); }
-    46% { opacity: 0.80; transform: scale(0.997); }
-    72% { opacity: 1; transform: scale(1.018); }
+    0%, 100% { opacity: 0.70; transform: scale(0.986); }
+    28% { opacity: 0.92; transform: scale(1.010); }
+    46% { opacity: 0.78; transform: scale(0.996); }
+    72% { opacity: 1; transform: scale(1.022); }
 }
 @keyframes stbs-k-uc-wave-soft {
-    0%, 100% { opacity: 0.02; transform: scale(0.98); }
-    28% { opacity: 0.10; transform: scale(1.015); }
-    46% { opacity: 0.04; transform: scale(0.995); }
-    72% { opacity: 0.18; transform: scale(1.03); }
+    0%, 100% { opacity: 0.06; transform: scale(0.98); }
+    28% { opacity: 0.20; transform: scale(1.02); }
+    46% { opacity: 0.10; transform: scale(0.995); }
+    72% { opacity: 0.34; transform: scale(1.04); }
 }
 @keyframes stbs-k-uc-wave-normal {
     0%, 100% { opacity: 0.03; transform: scale(0.98); }
@@ -1010,7 +1014,88 @@ html.stbs-motion-int-vivid .stbs-m-ripple .stbs-body-wrap::before { animation-na
 }
 
 /* ==========================================================================
- * 7. 可拖拽贴边悬浮按钮 (FAB)
+ * 6.5 性能层：离屏楼层动效自动挂起 / 旧楼轻渲染 / 单楼层关闭
+ * ========================================================================== */
+.mes.stbs-offscreen .stbs-bubble,
+.mes.stbs-offscreen .stbs-bubble *,
+.mes.stbs-offscreen .stbs-bubble *::before,
+.mes.stbs-offscreen .stbs-bubble *::after {
+    animation-play-state: paused !important;
+}
+
+.mes_text.stbs-floor-lite .stbs-bubble {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 68px;
+    animation: none !important;
+}
+.mes_text.stbs-floor-lite .stbs-bubble *,
+.mes_text.stbs-floor-lite .stbs-bubble *::before,
+.mes_text.stbs-floor-lite .stbs-bubble *::after {
+    animation: none !important;
+}
+.mes_text.stbs-floor-lite .stbs-body-wrap::before,
+.mes_text.stbs-floor-lite .stbs-body-wrap::after,
+.mes_text.stbs-floor-lite .stbs-body::before,
+.mes_text.stbs-floor-lite .stbs-body::after {
+    display: none !important;
+}
+.mes_text.stbs-floor-lite .stbs-body {
+    background: var(--stbs-bg) !important;
+    border: 1px solid var(--stbs-border) !important;
+    border-left: 3px solid var(--stbs-accent) !important;
+    border-radius: 10px !important;
+    box-shadow: none !important;
+    outline: none !important;
+    clip-path: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+.mes_text.stbs-floor-lite .stbs-thought .stbs-body {
+    background: transparent !important;
+    border-style: dashed !important;
+}
+.mes_text.stbs-floor-lite .stbs-avatar {
+    box-shadow: none !important;
+}
+
+.mes_text.stbs-floor-disabled .stbs-bubble {
+    display: block !important;
+    margin: 0.45em 0 !important;
+    gap: 0 !important;
+    animation: none !important;
+}
+.mes_text.stbs-floor-disabled .stbs-avatar,
+.mes_text.stbs-floor-disabled .stbs-meta,
+.mes_text.stbs-floor-disabled .stbs-thought-dots,
+.mes_text.stbs-floor-disabled .stbs-stream-cursor,
+.mes_text.stbs-floor-disabled .stbs-pending {
+    display: none !important;
+}
+.mes_text.stbs-floor-disabled .stbs-col,
+.mes_text.stbs-floor-disabled .stbs-body-wrap {
+    max-width: 100% !important;
+    padding: 0 !important;
+}
+.mes_text.stbs-floor-disabled .stbs-body {
+    background: transparent !important;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    clip-path: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    color: inherit !important;
+    font-style: inherit !important;
+}
+.mes_text.stbs-floor-disabled .stbs-body::before,
+.mes_text.stbs-floor-disabled .stbs-body::after {
+    display: none !important;
+}
+
+/* ==========================================================================
+ * 7. 可拖拽贴边半藏悬浮入口 (FAB)
  * ========================================================================== */
 #stbs-fab {
     position: fixed;
@@ -1024,25 +1109,50 @@ html.stbs-motion-int-vivid .stbs-m-ripple .stbs-body-wrap::before { animation-na
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 19px;
+    font-size: 18px;
     cursor: grab;
     user-select: none;
     touch-action: none;
     box-shadow:
         0 6px 20px rgba(0, 0, 0, 0.42),
         inset 0 1px 0 rgba(255, 255, 255, 0.2);
-    transition: left 0.22s ease, right 0.22s ease, transform 0.16s ease, opacity 0.2s ease;
-    opacity: 0.88;
+    transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+        right 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+        border-radius 0.22s ease,
+        opacity 0.22s ease;
+    opacity: 0.92;
 }
-#stbs-fab:hover {
-    opacity: 1;
-    transform: scale(1.07);
+#stbs-fab.stbs-fab-peek.stbs-fab-side-right:not(.stbs-fab-dragging) {
+    right: 0 !important;
+    left: auto !important;
+    transform: translateX(46%);
+    border-radius: 999px 0 0 999px;
+    opacity: 0.62;
+    padding-right: 12px;
+}
+#stbs-fab.stbs-fab-peek.stbs-fab-side-left:not(.stbs-fab-dragging) {
+    left: 0 !important;
+    right: auto !important;
+    transform: translateX(-46%);
+    border-radius: 0 999px 999px 0;
+    opacity: 0.62;
+    padding-left: 12px;
+}
+#stbs-fab:hover,
+#stbs-fab.stbs-fab-peek:hover {
+    opacity: 1 !important;
+    transform: translateX(0) scale(1.06) !important;
+    border-radius: 50% !important;
+    padding: 0 !important;
 }
 #stbs-fab.stbs-fab-dragging {
     cursor: grabbing;
     transition: none;
-    opacity: 1;
-    transform: scale(1.1);
+    opacity: 1 !important;
+    transform: scale(1.08) !important;
+    border-radius: 50% !important;
+    padding: 0 !important;
 }
 #stbs-fab.stbs-ui-light {
     border-color: rgba(116, 71, 186, 0.55);
@@ -1210,29 +1320,26 @@ html.stbs-motion-int-vivid .stbs-m-ripple .stbs-body-wrap::before { animation-na
 }
 
 /* ==========================================================================
- * 9. 完整配置弹窗 Modal（移动端友好 + 日/夜双主题）
+ * 9. 浮动工作窗（桌面非阻断可拖拽缩放 + 容器查询自适应；手机三档吸附抽屉）
  * ========================================================================== */
 #stbs-modal-overlay {
     position: fixed;
     inset: 0;
     z-index: 100010;
-    background: rgba(6, 8, 15, 0.62);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 12px;
+    background: transparent;
+    pointer-events: none;
     font-family: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-}
-#stbs-modal-overlay.stbs-ui-light {
-    background: rgba(15, 23, 42, 0.36);
 }
 
 #stbs-modal {
-    width: 100%;
-    max-width: 1020px;
-    height: min(88vh, 780px);
+    position: fixed;
+    pointer-events: auto;
+    width: min(980px, calc(100vw - 32px));
+    height: min(82vh, 740px);
+    min-width: 360px;
+    min-height: 440px;
+    max-width: calc(100vw - 12px);
+    max-height: calc(100vh - 12px);
     background: var(--stbs-ui-bg);
     color: var(--stbs-ui-text);
     border: 1px solid var(--stbs-ui-border);
@@ -1242,7 +1349,216 @@ html.stbs-motion-int-vivid .stbs-m-ripple .stbs-body-wrap::before { animation-na
     flex-direction: column;
     overflow: hidden;
     font-size: 13px;
+    container-type: inline-size;
+    container-name: stbs-panel;
     transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+#stbs-modal.stbs-is-moving,
+#stbs-modal.stbs-is-resizing {
+    user-select: none;
+    transition: none;
+}
+
+/* 手机端顶部三档吸附抓手条（桌面隐藏） */
+#stbs-modal .stbs-sheet-grabber {
+    display: none;
+}
+
+/* 桌面端边缘与底角缩放手柄 */
+#stbs-modal .stbs-rz {
+    position: absolute;
+    z-index: 20;
+    touch-action: none;
+}
+#stbs-modal .stbs-rz-e { top: 44px; right: 0; bottom: 16px; width: 6px; cursor: ew-resize; }
+#stbs-modal .stbs-rz-w { top: 44px; left: 0; bottom: 16px; width: 6px; cursor: ew-resize; }
+#stbs-modal .stbs-rz-s { left: 16px; right: 16px; bottom: 0; height: 6px; cursor: ns-resize; }
+#stbs-modal .stbs-rz-se {
+    right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize;
+}
+#stbs-modal .stbs-rz-se::after {
+    content: "";
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    width: 8px;
+    height: 8px;
+    border-right: 2px solid var(--stbs-ui-muted);
+    border-bottom: 2px solid var(--stbs-ui-muted);
+    border-radius: 0 0 2px 0;
+    opacity: 0.45;
+    pointer-events: none;
+}
+#stbs-modal .stbs-rz-sw { left: 0; bottom: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+
+/* 顶栏独立图标按钮（悬浮入口显隐等） */
+#stbs-modal .stbs-icon-btn {
+    appearance: none;
+    -webkit-appearance: none;
+    margin: 0;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid var(--stbs-ui-border);
+    background: var(--stbs-ui-sub);
+    color: var(--stbs-ui-title);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: none;
+    flex: 0 0 auto;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+#stbs-modal .stbs-icon-btn:hover {
+    background: var(--stbs-ui-btn);
+    border-color: #8b5cf6;
+}
+#stbs-modal .stbs-icon-btn.is-dim {
+    color: var(--stbs-ui-muted);
+    opacity: 0.65;
+}
+#stbs-modal .stbs-icon-btn svg {
+    width: 15px;
+    height: 15px;
+    display: block;
+}
+
+/* 快捷档位胶囊（楼层限制 / 配色筛选） */
+#stbs-modal .stbs-pills {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+#stbs-modal .stbs-pill {
+    appearance: none;
+    -webkit-appearance: none;
+    margin: 0;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--stbs-ui-border);
+    background: var(--stbs-ui-sub);
+    color: var(--stbs-ui-muted);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: none;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+#stbs-modal .stbs-pill:hover {
+    color: var(--stbs-ui-title);
+}
+#stbs-modal .stbs-pill.active {
+    background: rgba(139, 92, 246, 0.22);
+    border-color: rgba(139, 92, 246, 0.65);
+    color: var(--stbs-ui-tab-active);
+    font-weight: 700;
+}
+
+/* 样式/配色卡片点击试穿高亮 */
+#stbs-modal .stbs-palette-item.is-clickable {
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+#stbs-modal .stbs-palette-item.is-clickable:hover {
+    border-color: rgba(139, 92, 246, 0.5);
+}
+#stbs-modal .stbs-palette-item.is-previewing {
+    border-color: #8b5cf6;
+    box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.35);
+}
+
+/* 配色搜索筛选栏 & 样式迷你缩略预览 & 预览工具条 */
+#stbs-modal .stbs-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+#stbs-modal .stbs-mini-stage {
+    padding: 7px 8px;
+    border-radius: 8px;
+    background: var(--stbs-ui-preview-bg);
+    border: 1px solid var(--stbs-ui-border-soft);
+    pointer-events: none;
+    overflow: hidden;
+}
+#stbs-modal .stbs-mini-stage .stbs-bubble {
+    margin: 0;
+    gap: 6px;
+}
+#stbs-modal .stbs-mini-stage .stbs-avatar {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
+}
+#stbs-modal .stbs-mini-stage .stbs-heart,
+#stbs-modal .stbs-mini-stage .stbs-mood {
+    display: none;
+}
+#stbs-modal .stbs-mini-stage .stbs-name {
+    font-size: 10.5px;
+}
+#stbs-modal .stbs-mini-stage .stbs-body {
+    padding: 5px 9px;
+    font-size: 11.5px;
+    line-height: 1.4;
+}
+#stbs-modal .stbs-canvas-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--stbs-ui-border-soft);
+    background: var(--stbs-ui-sub);
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+}
+#stbs-modal .stbs-canvas-editor {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--stbs-ui-border-soft);
+    background: var(--stbs-ui-sub);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 0 0 auto;
+}
+
+/* 容器查询：桌面端把浮窗拉窄时，内部自动响应式折叠，不再依赖窗口宽度 */
+@container stbs-panel (max-width: 720px) {
+    #stbs-modal .stbs-m-workspace {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 1fr;
+    }
+    #stbs-modal .stbs-m-canvas {
+        order: -1;
+        border-bottom: 1px solid var(--stbs-ui-border-soft);
+    }
+    #stbs-modal .stbs-canvas-toggle {
+        display: inline-flex;
+    }
+    #stbs-modal .stbs-m-canvas.is-collapsed .stbs-canvas-body {
+        display: none;
+    }
+    #stbs-modal .stbs-m-canvas:not(.is-collapsed) .stbs-canvas-body {
+        max-height: 220px;
+        padding: 8px 12px 10px;
+    }
+    #stbs-modal .stbs-m-left {
+        border-right: none;
+    }
+}
+@container stbs-panel (max-width: 480px) {
+    #stbs-modal .stbs-grid-2 {
+        grid-template-columns: 1fr;
+    }
+    #stbs-modal .stbs-m-ver {
+        display: none;
+    }
 }
 
 /* B+C 混血主工作区：桌面左控右看双栏；手机自动变为底部 4 导航 + 可折叠预览 */
@@ -1429,10 +1745,15 @@ html.stbs-motion-int-vivid .stbs-m-ripple .stbs-body-wrap::before { animation-na
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 18px;
+    padding: 12px 16px;
     background: var(--stbs-ui-head);
     border-bottom: 1px solid var(--stbs-ui-border-soft);
-    gap: 10px;
+    gap: 8px;
+    cursor: grab;
+    user-select: none;
+}
+#stbs-modal.stbs-is-moving .stbs-m-head {
+    cursor: grabbing;
 }
 .stbs-m-title {
     display: flex;
@@ -1803,23 +2124,61 @@ html.stbs-paused .stbs-body::after {
     display: none;
 }
 
-/* ---------- 10. 手机端窄屏与触控深度适配（方案 C 原生 App 形态） ---------- */
+/* ---------- 10. 手机端窄屏：三档吸附底部抽屉 + 底部 4 导航 Dock ---------- */
 @media (max-width: 760px) {
-    /* 弹窗在 <= 760px 切为单列 + 顶部可折叠预览 + 底部 4 导航 Dock */
     #stbs-modal-overlay {
+        pointer-events: auto;
+        background: rgba(6, 8, 15, 0.28);
         padding: 0;
+        display: flex;
         align-items: flex-end;
         overscroll-behavior: contain;
     }
+    #stbs-modal-overlay.stbs-ui-light {
+        background: rgba(15, 23, 42, 0.2);
+    }
     #stbs-modal {
-        width: 100%;
+        position: relative !important;
+        left: auto !important;
+        top: auto !important;
+        width: 100% !important;
+        min-width: 0;
         max-width: 100%;
-        height: 90dvh;
-        height: min(90vh, 90dvh);
+        min-height: 0;
+        max-height: 94dvh;
+        height: 88dvh;
         border-radius: 18px 18px 0 0;
         border-left: none;
         border-right: none;
         border-bottom: none;
+        transition: height 0.24s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+    }
+    #stbs-modal.stbs-sheet-dragging {
+        transition: none;
+    }
+    #stbs-modal .stbs-m-head {
+        cursor: default;
+        padding: 6px 12px 10px;
+    }
+    #stbs-modal .stbs-rz {
+        display: none !important;
+    }
+    #stbs-modal .stbs-sheet-grabber {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 10px 0 4px;
+        background: var(--stbs-ui-head);
+        cursor: grab;
+        touch-action: none;
+        flex: 0 0 auto;
+    }
+    #stbs-modal .stbs-sheet-grabber::before {
+        content: "";
+        width: 40px;
+        height: 4px;
+        border-radius: 999px;
+        background: var(--stbs-ui-border);
     }
     #stbs-modal .stbs-m-tabs {
         display: none;
@@ -1979,26 +2338,23 @@ html.stbs-paused .stbs-body::after {
             -8.5px -3.5px 0 -2px color-mix(in srgb, var(--stbs-accent) 55%, transparent);
     }
 
-    /* 悬浮球：更轻巧，贴边略微半藏不挡文字，避开刘海和底部打字栏 */
+    /* 悬浮球：手机端尺寸略收敛，半藏由 .stbs-fab-peek 统一接管 */
     #stbs-fab {
         width: 40px;
         height: 40px;
-        font-size: 17px;
-        opacity: 0.78;
-    }
-    #stbs-fab.stbs-fab-side-right:not(.stbs-fab-dragging) {
-        transform: translateX(8px);
-    }
-    #stbs-fab.stbs-fab-side-left:not(.stbs-fab-dragging) {
-        transform: translateX(-8px);
+        font-size: 16px;
     }
 
-    /* 完整设置弹窗头部与内容触控微调 */
-    .stbs-m-head {
-        padding: 10px 12px;
-    }
+    /* 极窄屏顶栏单行防拥挤 */
     .stbs-m-ver {
         display: none;
+    }
+    #stbs-modal .stbs-m-title {
+        font-size: 14px;
+    }
+    #stbs-modal .stbs-master-toggle {
+        padding: 5px 8px;
+        font-size: 11.5px;
     }
     .stbs-m-close {
         min-width: 34px;

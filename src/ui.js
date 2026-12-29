@@ -59,8 +59,20 @@ import {
     buildBubbleElement,
     compileHumanTemplateToRule,
 } from './parser.js';
+import { bindPanelGestures } from './panel-gestures.js';
+import { renderVisualStyleEditor } from './style-editor.js';
 
-const APP_VERSION = 'v2.0.1';
+const APP_VERSION = 'v2.1.0';
+const DEFAULT_PREVIEW_SAMPLE = `酒馆的木门被推开，风铃轻响了一声。
+[[BUBBLE|type=对白|name=林晚|mood=温柔]]
+外面雨这么大，快进来烤烤火吧。
+[[END]]
+[[BUBBLE|type=心声|name=沈砚|mood=警觉]]
+门外的脚步声停在第三级台阶，不是熟客。
+[[END]]
+[[BUBBLE|type=对白|name=苏念|mood=欣喜]]
+书我带来了，还温着一壶姜茶。
+[[END]]`;
 
 const MAIN_TABS = [
     {
@@ -122,12 +134,24 @@ let quickPop = null;
 let quickBackdrop = null;
 let prevBodyOverflow = '';
 let mobileCanvasCollapsed = true;
+let cleanupGestures = null;
+let fabPeekTimer = null;
 
 let aiStyleDraft = null;
+let manualStyleDraft = null;
 let aiStylePreviewPaletteIdx = 0;
 let aiPaletteDrafts = [];
 let aiFormatDraft = null;
 let lastAiTestResult = null;
+
+let previewFilter = 'all'; // all | dialogue | thought
+let previewEditorOpen = false;
+let previewFocusStyleId = '';
+let previewFocusPaletteId = '';
+let previewFocusMotionId = '';
+let previewFocusChar = '';
+let paletteSearch = '';
+let paletteFilter = 'all'; // all | enabled | custom
 
 function notify(msg, type = 'info') {
     try {
@@ -211,6 +235,17 @@ function applyFabPosition(fab) {
     }
 }
 
+function scheduleFabPeek(fab, delay = 1500) {
+    if (!fab) return;
+    if (fabPeekTimer) clearTimeout(fabPeekTimer);
+    fab.classList.remove('stbs-fab-peek');
+    fabPeekTimer = setTimeout(() => {
+        if (!fab.classList.contains('stbs-fab-dragging')) {
+            fab.classList.add('stbs-fab-peek');
+        }
+    }, delay);
+}
+
 function mountFab() {
     if (document.getElementById('stbs-fab')) return;
     const fab = document.createElement('button');
@@ -221,6 +256,7 @@ function mountFab() {
     document.body.appendChild(fab);
     applyFabPosition(fab);
     syncFabVisibility();
+    scheduleFabPeek(fab, 1500);
 
     let dragging = false;
     let moved = false;
@@ -233,6 +269,8 @@ function mountFab() {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
         dragging = true;
         moved = false;
+        if (fabPeekTimer) clearTimeout(fabPeekTimer);
+        fab.classList.remove('stbs-fab-peek');
         startX = e.clientX;
         startY = e.clientY;
         const rect = fab.getBoundingClientRect();
@@ -273,6 +311,7 @@ function mountFab() {
         } else {
             openSettingsModal();
         }
+        scheduleFabPeek(fab, 1500);
     };
 
     fab.addEventListener('pointerup', endDrag);
@@ -515,6 +554,13 @@ function getSunMoonSvg(effMode) {
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/></svg>';
 }
 
+function getFabToggleSvg(visible) {
+    if (visible) {
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7" stroke-dasharray="3 2.5"/><path d="M4.5 4.5l15 15"/></svg>';
+}
+
 export function openSettingsModal() {
     closeQuickPopover();
     if (modalOverlay) {
@@ -526,12 +572,14 @@ export function openSettingsModal() {
     modalOverlay.id = 'stbs-modal-overlay';
     modalOverlay.innerHTML = `
         <div id="stbs-modal" role="dialog" aria-label="BubbleSkin 设置">
+            <div class="stbs-sheet-grabber" title="上下拖动调整高度"></div>
             <div class="stbs-m-head">
                 <div class="stbs-m-title">
                     <span>BubbleSkin</span>
                     <span class="stbs-m-ver">${APP_VERSION}</span>
                 </div>
-                <div style="display:flex; align-items:center; gap:8px;">
+                <div style="display:flex; align-items:center; gap:6px;">
+                    <button type="button" class="stbs-icon-btn" id="stbs-fab-toggle" title="显示或隐藏悬浮入口"></button>
                     <div class="stbs-theme-group" role="group" aria-label="外观模式">
                         <button type="button" class="stbs-auto-btn" id="stbs-theme-auto" title="跟随系统外观">自动</button>
                         <button type="button" class="stbs-theme-cycle" id="stbs-theme-manual" title="切换浅色与深色"></button>
@@ -555,9 +603,25 @@ export function openSettingsModal() {
                 <aside class="stbs-m-canvas ${mobileCanvasCollapsed ? 'is-collapsed' : ''}" id="stbs-m-canvas">
                     <div class="stbs-canvas-head">
                         <span id="stbs-canvas-title">预览</span>
-                        <div style="display:flex; align-items:center; gap:6px;">
+                        <div style="display:flex; align-items:center; gap:5px;">
+                            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-canvas-reset-focus" style="display:none;">恢复</button>
                             <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-canvas-swap-pal" style="display:none;">换配色</button>
                             <button type="button" class="stbs-btn stbs-btn-sm stbs-canvas-toggle" id="stbs-canvas-toggle">${mobileCanvasCollapsed ? '展开 ▾' : '收起 ▴'}</button>
+                        </div>
+                    </div>
+                    <div class="stbs-canvas-bar">
+                        <div class="stbs-pills" id="stbs-canvas-filter">
+                            <button type="button" class="stbs-pill" data-f="all">全部</button>
+                            <button type="button" class="stbs-pill" data-f="dialogue">对白</button>
+                            <button type="button" class="stbs-pill" data-f="thought">心声</button>
+                        </div>
+                        <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-canvas-edit-btn">编辑样例</button>
+                    </div>
+                    <div class="stbs-canvas-editor" id="stbs-canvas-editor" style="display:none;">
+                        <textarea class="stbs-textarea" id="stbs-canvas-ta" style="min-height:92px;"></textarea>
+                        <div class="stbs-row">
+                            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-canvas-sample-reset">恢复默认样例</button>
+                            <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-canvas-sample-done">完成</button>
                         </div>
                     </div>
                     <div class="stbs-canvas-body" id="stbs-canvas-body"></div>
@@ -567,17 +631,35 @@ export function openSettingsModal() {
             <div class="stbs-m-dock" id="stbs-m-dock">
                 ${MAIN_TABS.map((t) => `<button type="button" data-main="${t.id}"><span>${t.icon}</span><span>${t.label}</span></button>`).join('')}
             </div>
+
+            <div class="stbs-rz stbs-rz-e" data-dir="e"></div>
+            <div class="stbs-rz stbs-rz-w" data-dir="w"></div>
+            <div class="stbs-rz stbs-rz-s" data-dir="s"></div>
+            <div class="stbs-rz stbs-rz-se" data-dir="se"></div>
+            <div class="stbs-rz stbs-rz-sw" data-dir="sw"></div>
         </div>
     `;
 
     prevBodyOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    if (window.innerWidth <= 760) document.body.style.overflow = 'hidden';
     document.body.appendChild(modalOverlay);
 
+    const modalEl = modalOverlay.querySelector('#stbs-modal');
+    cleanupGestures = bindPanelGestures(modalOverlay, modalEl, { onClose: closeSettingsModal });
+
     modalOverlay.addEventListener('click', (e) => {
-        if (e.target === modalOverlay) closeSettingsModal();
+        if (e.target === modalOverlay && window.innerWidth <= 760) closeSettingsModal();
     });
     modalOverlay.querySelector('#stbs-m-close').onclick = closeSettingsModal;
+
+    modalOverlay.querySelector('#stbs-fab-toggle').onclick = () => {
+        const s = getSettings();
+        s.fabVisible = !s.fabVisible;
+        saveSettings();
+        syncFabVisibility();
+        renderModalContent();
+        notify(s.fabVisible ? '已显示悬浮入口' : '已隐藏悬浮入口');
+    };
 
     modalOverlay.querySelector('#stbs-theme-auto').onclick = () => {
         const s = getSettings();
@@ -649,15 +731,57 @@ export function openSettingsModal() {
         aiStylePreviewPaletteIdx++;
         renderLiveCanvas();
     };
+    modalOverlay.querySelector('#stbs-canvas-reset-focus').onclick = () => {
+        previewFocusStyleId = '';
+        previewFocusPaletteId = '';
+        previewFocusMotionId = '';
+        previewFocusChar = '';
+        renderModalContent();
+    };
+    modalOverlay.querySelectorAll('#stbs-canvas-filter .stbs-pill').forEach((btn) => {
+        btn.onclick = () => {
+            previewFilter = btn.dataset.f;
+            renderLiveCanvas();
+        };
+    });
+    const editorBox = modalOverlay.querySelector('#stbs-canvas-editor');
+    const editorTa = modalOverlay.querySelector('#stbs-canvas-ta');
+    modalOverlay.querySelector('#stbs-canvas-edit-btn').onclick = () => {
+        previewEditorOpen = !previewEditorOpen;
+        editorBox.style.display = previewEditorOpen ? 'flex' : 'none';
+        if (previewEditorOpen) {
+            editorTa.value = getSettings().previewSampleText || DEFAULT_PREVIEW_SAMPLE;
+        }
+    };
+    editorTa.oninput = () => {
+        getSettings().previewSampleText = editorTa.value;
+        saveSettings();
+        renderLiveCanvas();
+    };
+    modalOverlay.querySelector('#stbs-canvas-sample-reset').onclick = () => {
+        getSettings().previewSampleText = '';
+        saveSettings();
+        editorTa.value = DEFAULT_PREVIEW_SAMPLE;
+        renderLiveCanvas();
+    };
+    modalOverlay.querySelector('#stbs-canvas-sample-done').onclick = () => {
+        previewEditorOpen = false;
+        editorBox.style.display = 'none';
+    };
 
     renderModalContent({ resetScroll: true });
 }
 
 export function closeSettingsModal() {
+    if (cleanupGestures) {
+        cleanupGestures();
+        cleanupGestures = null;
+    }
     if (modalOverlay) {
         modalOverlay.remove();
         modalOverlay = null;
         document.body.style.overflow = prevBodyOverflow;
+        manualStyleDraft = null;
         injectCustomStylesCss();
     }
 }
@@ -670,6 +794,13 @@ function renderModalContent({ resetScroll = false } = {}) {
     const s = getSettings();
     const isAuto = (s.themeMode || 'auto') === 'auto';
     const eff = getEffectiveThemeMode();
+
+    const fabBtn = modalOverlay.querySelector('#stbs-fab-toggle');
+    if (fabBtn) {
+        fabBtn.innerHTML = getFabToggleSvg(s.fabVisible !== false);
+        fabBtn.classList.toggle('is-dim', s.fabVisible === false);
+        fabBtn.title = s.fabVisible !== false ? '隐藏悬浮入口' : '显示悬浮入口';
+    }
 
     const autoBtn = modalOverlay.querySelector('#stbs-theme-auto');
     if (autoBtn) {
@@ -741,79 +872,145 @@ function renderModalContent({ resetScroll = false } = {}) {
 /* ==========================================================================
  * 5. 右侧实时预览
  * ========================================================================== */
+function applyPreviewOverrides(el, { styleId = '', palette = null, motionId = '', effMode = 'dark' }) {
+    if (styleId) {
+        el.className = el.className.replace(/stbs-style-[^\s]+/, `stbs-style-${styleId}`);
+    }
+    if (motionId) {
+        el.className = el.className.replace(/stbs-m-[^\s]+/, `stbs-m-${motionId}`);
+    }
+    if (palette) {
+        const c = palette[effMode] || palette.dark;
+        if (c) {
+            el.style.setProperty('--stbs-bg', c.bg);
+            el.style.setProperty('--stbs-bg2', c.bg2 || c.bg);
+            el.style.setProperty('--stbs-text', c.text);
+            el.style.setProperty('--stbs-border', c.border);
+            el.style.setProperty('--stbs-accent', c.accent);
+            el.style.setProperty('--stbs-av-bg', c.avatarBg);
+            el.style.setProperty('--stbs-av-text', c.avatarText || '#1e1e2e');
+        }
+    }
+}
+
 function renderLiveCanvas() {
     if (!modalOverlay) return;
     const body = modalOverlay.querySelector('#stbs-canvas-body');
     const titleEl = modalOverlay.querySelector('#stbs-canvas-title');
     const swapBtn = modalOverlay.querySelector('#stbs-canvas-swap-pal');
+    const resetBtn = modalOverlay.querySelector('#stbs-canvas-reset-focus');
     if (!body) return;
+
+    modalOverlay.querySelectorAll('#stbs-canvas-filter .stbs-pill').forEach((b) => {
+        b.classList.toggle('active', b.dataset.f === previewFilter);
+    });
 
     const s = getSettings();
     const effMode = getEffectiveThemeMode();
-    const isAiStylePreview = activeMainTab === 'ai' && activeSubByMain.ai === 'style' && Boolean(aiStyleDraft);
+    const allPalettes = getAllPalettes();
+    const allStyles = getAllStyles();
+    const allMotions = getAllMotions();
+
+    const activeDraft = (activeMainTab === 'ai' && activeSubByMain.ai === 'style' && aiStyleDraft)
+        ? aiStyleDraft
+        : (activeMainTab === 'visual' && activeSubByMain.visual === 'styles' ? manualStyleDraft : null);
 
     body.innerHTML = '';
 
-    if (isAiStylePreview) {
-        injectCustomStylesCss(aiStyleDraft);
-        titleEl.textContent = `预览 · ${aiStyleDraft.name}`;
-        swapBtn.style.display = 'inline-flex';
-        const allPalettes = getAllPalettes();
+    if (activeDraft) {
+        injectCustomStylesCss(activeDraft);
         const pal = allPalettes[aiStylePreviewPaletteIdx % Math.max(1, allPalettes.length)];
-        const makeTryOn = (type, name, mood, text) => {
-            const el = buildBubbleElement({ type, rawName: name, rawMood: mood, bodyText: text, themeMode: effMode });
-            el.className = el.className.replace(/stbs-style-[^\s]+/, 'stbs-style-__preview__');
-            if (pal) {
-                const c = pal[effMode] || pal.dark;
-                el.style.setProperty('--stbs-bg', c.bg);
-                el.style.setProperty('--stbs-bg2', c.bg2 || c.bg);
-                el.style.setProperty('--stbs-text', c.text);
-                el.style.setProperty('--stbs-border', c.border);
-                el.style.setProperty('--stbs-accent', c.accent);
-                el.style.setProperty('--stbs-av-bg', c.avatarBg);
-                el.style.setProperty('--stbs-av-text', c.avatarText || '#1e1e2e');
-            }
-            return el;
-        };
+        titleEl.textContent = `预览 · ${activeDraft.name}`;
+        swapBtn.style.display = 'inline-flex';
+        resetBtn.style.display = 'none';
         const tip = document.createElement('div');
         tip.className = 'stbs-canvas-narr';
         tip.textContent = `配色：${pal?.name || '默认'}`;
         body.appendChild(tip);
-        body.appendChild(makeTryOn('dialogue', '林晚', '温柔', '雨还没停，进来坐会儿再走吧。'));
-        body.appendChild(makeTryOn('thought', '沈砚', '警觉', '门外的脚步声停在第三级台阶，不是熟客。'));
+        const items = [
+            { type: 'dialogue', name: '林晚', mood: '温柔', text: '雨还没停，进来坐会儿再走吧。' },
+            { type: 'thought', name: '沈砚', mood: '警觉', text: '门外的脚步声停在第三级台阶，不是熟客。' },
+        ];
+        items.forEach((it) => {
+            if (previewFilter !== 'all' && it.type !== previewFilter) return;
+            const el = buildBubbleElement({ type: it.type, rawName: it.name, rawMood: it.mood, bodyText: it.text, themeMode: effMode });
+            applyPreviewOverrides(el, { styleId: '__preview__', palette: pal, effMode });
+            body.appendChild(el);
+        });
         return;
     }
 
     injectCustomStylesCss();
-    titleEl.textContent = s.enabled ? `预览 · ${effMode === 'dark' ? '深色' : '浅色'}` : '预览（已停用）';
     swapBtn.style.display = 'none';
 
-    const narr = document.createElement('div');
-    narr.className = 'stbs-canvas-narr';
-    narr.textContent = '酒馆的木门被推开，风铃轻响了一声。';
-    body.appendChild(narr);
+    const focusPal = previewFocusPaletteId ? allPalettes.find((p) => p.id === previewFocusPaletteId) : null;
+    const focusStyle = previewFocusStyleId ? allStyles.find((st) => st.id === previewFocusStyleId) : null;
+    const focusMotion = previewFocusMotionId ? allMotions.find((mt) => mt.id === previewFocusMotionId) : null;
+    const hasFocus = Boolean(focusPal || focusStyle || focusMotion || previewFocusChar);
+    resetBtn.style.display = hasFocus ? 'inline-flex' : 'none';
 
-    body.appendChild(buildBubbleElement({
-        type: 'dialogue',
-        rawName: '林晚',
-        rawMood: '温柔',
-        bodyText: '外面雨这么大，快进来烤烤火吧。',
-        themeMode: effMode,
-    }));
-    body.appendChild(buildBubbleElement({
-        type: 'thought',
-        rawName: '沈砚',
-        rawMood: '警觉',
-        bodyText: '门外的脚步声停在第三级台阶，不是熟客。',
-        themeMode: effMode,
-    }));
-    body.appendChild(buildBubbleElement({
-        type: 'dialogue',
-        rawName: '苏念',
-        rawMood: '欣喜',
-        bodyText: '书我带来了，还温着一壶姜茶。',
-        themeMode: effMode,
-    }));
+    const tags = [
+        previewFocusChar || '',
+        focusStyle ? focusStyle.name : '',
+        focusPal ? focusPal.name : '',
+        focusMotion ? focusMotion.name : '',
+    ].filter(Boolean);
+    titleEl.textContent = tags.length > 0
+        ? `预览 · ${tags.join(' / ')}`
+        : (s.enabled ? `预览 · ${effMode === 'dark' ? '深色' : '浅色'}` : '预览（已停用）');
+
+    if (previewFocusChar) {
+        const samples = [
+            { type: 'dialogue', mood: '温柔', text: '雨声小了些，我们出发吧。' },
+            { type: 'thought', mood: '警觉', text: '前面那盏灯，刚才分明还是灭着的。' },
+        ];
+        samples.forEach((it) => {
+            if (previewFilter !== 'all' && it.type !== previewFilter) return;
+            const el = buildBubbleElement({
+                type: it.type,
+                rawName: previewFocusChar,
+                rawMood: it.mood,
+                bodyText: it.text,
+                themeMode: effMode,
+            });
+            applyPreviewOverrides(el, {
+                styleId: previewFocusStyleId,
+                palette: focusPal,
+                motionId: previewFocusMotionId,
+                effMode,
+            });
+            body.appendChild(el);
+        });
+        return;
+    }
+
+    const rawSample = (s.previewSampleText && s.previewSampleText.trim()) ? s.previewSampleText : DEFAULT_PREVIEW_SAMPLE;
+    const parsed = testParseText(rawSample, s.ruleGroups);
+    parsed.forEach((item) => {
+        if (item.kind === 'narration') {
+            if (previewFilter !== 'all') return;
+            const p = document.createElement('div');
+            p.className = 'stbs-canvas-narr';
+            p.textContent = item.body;
+            body.appendChild(p);
+            return;
+        }
+        if (previewFilter !== 'all' && item.type !== previewFilter) return;
+        const el = buildBubbleElement({
+            type: item.type,
+            rawName: item.name || '林晚',
+            rawMood: item.mood,
+            bodyText: item.body,
+            themeMode: effMode,
+        });
+        applyPreviewOverrides(el, {
+            styleId: previewFocusStyleId,
+            palette: focusPal,
+            motionId: previewFocusMotionId,
+            effMode,
+        });
+        body.appendChild(el);
+    });
 }
 
 function createAiStatusBanner() {
@@ -905,11 +1102,50 @@ function renderVisualBaseSub(body) {
         inp.click();
     };
 
+    const curLimit = Number(s.renderLimit);
+    const limitVal = Number.isFinite(curLimit) && curLimit >= 0 ? curLimit : 4;
+    const perfCard = document.createElement('div');
+    perfCard.className = 'stbs-card';
+    perfCard.innerHTML = `
+        <div class="stbs-card-title"><span>渲染性能</span></div>
+        <div class="stbs-row">
+            <span style="font-size:12px; color:var(--stbs-ui-muted);">完整渲染最近楼层</span>
+            <div class="stbs-pills">
+                ${[2, 4, 8, 16, 0].map((n) => `<button type="button" class="stbs-pill stbs-lim-pill ${limitVal === n ? 'active' : ''}" data-n="${n}">${n === 0 ? '不限' : `${n} 层`}</button>`).join('')}
+                <input type="number" min="0" max="500" class="stbs-input" id="stbs-opt-limit-num" value="${limitVal}" style="width:66px; padding:4px 6px; text-align:center;" title="0 表示不限" />
+            </div>
+        </div>
+        <div class="stbs-row" style="display:${limitVal === 0 ? 'none' : 'flex'};">
+            <span style="font-size:12px; color:var(--stbs-ui-muted);">更早楼层处理</span>
+            <div class="stbs-pills">
+                <button type="button" class="stbs-pill stbs-older-pill ${s.olderFloorMode !== 'none' ? 'active' : ''}" data-m="lite">轻渲染</button>
+                <button type="button" class="stbs-pill stbs-older-pill ${s.olderFloorMode === 'none' ? 'active' : ''}" data-m="none">不渲染</button>
+            </div>
+        </div>
+    `;
+    body.appendChild(perfCard);
+
+    const setLimit = (n) => {
+        const v = Math.max(0, Math.min(500, Math.floor(Number(n) || 0)));
+        getSettings().renderLimit = v;
+        saveSettings(); onRerenderAll(); renderModalContent();
+    };
+    perfCard.querySelectorAll('.stbs-lim-pill').forEach((btn) => {
+        btn.onclick = () => setLimit(btn.dataset.n);
+    });
+    perfCard.querySelector('#stbs-opt-limit-num').onchange = (e) => setLimit(e.target.value);
+    perfCard.querySelectorAll('.stbs-older-pill').forEach((btn) => {
+        btn.onclick = () => {
+            getSettings().olderFloorMode = btn.dataset.m;
+            saveSettings(); onRerenderAll(); renderModalContent();
+        };
+    });
+
     const SCENE_PRESETS = [
-        { id: 'omni', name: '全部风格', desc: '启用全部样式与配色', enableStyles: null, dlgMotion: 'breathe', thtMotion: 'undercurrent' },
-        { id: 'sujian', name: '清光素笺', desc: '圆润、书简、素线与柔光呼吸', enableStyles: ['pill', 'letter-center', 'edge-rider', 'folded', 'minimal-line', 'glass'], dlgMotion: 'breathe', thtMotion: 'mist' },
-        { id: 'yelan', name: '夜色浮光', desc: '霓虹、玻璃、渐变与斜向掠光', enableStyles: ['neon', 'glass', 'card', 'gradient', 'edge-rider', 'terminal-cli', 'chamfer-cut'], dlgMotion: 'sheen', thtMotion: 'undercurrent' },
-        { id: 'gujuan', name: '古卷印笺', desc: '古卷、竖排、折角与边缘涟漪', enableStyles: ['scroll-ornate', 'scroll', 'rail-left', 'letter-center', 'folded', 'stamp', 'xuan-seal'], dlgMotion: 'halo', thtMotion: 'ripple' },
+        { id: 'omni', name: '全部风格', desc: '启用全部样式与配色', enableStyles: null, sampleStyle: '', dlgMotion: 'breathe', thtMotion: 'undercurrent' },
+        { id: 'sujian', name: '清光素笺', desc: '书简、素线、折角与轻柔呼吸', enableStyles: ['pill', 'letter-center', 'edge-rider', 'folded', 'minimal-line', 'glass'], sampleStyle: 'letter-center', dlgMotion: 'breathe', thtMotion: 'mist' },
+        { id: 'yelan', name: '夜色浮光', desc: '霓虹、玻璃、渐变与斜向掠光', enableStyles: ['neon', 'glass', 'card', 'gradient', 'edge-rider', 'terminal-cli', 'chamfer-cut'], sampleStyle: 'neon', dlgMotion: 'sheen', thtMotion: 'undercurrent' },
+        { id: 'gujuan', name: '古卷印笺', desc: '古卷宋体、竖排、折角与涟漪', enableStyles: ['scroll-ornate', 'scroll', 'rail-left', 'letter-center', 'folded', 'stamp', 'xuan-seal'], sampleStyle: 'scroll-ornate', dlgMotion: 'halo', thtMotion: 'ripple' },
     ];
     const sceneCard = document.createElement('div');
     sceneCard.className = 'stbs-card';
@@ -944,6 +1180,8 @@ function renderVisualBaseSub(body) {
             cur.motion.thoughtMode = 'global';
             cur.motion.dialogueMotion = sc.dlgMotion;
             cur.motion.thoughtMotion = sc.thtMotion;
+            previewFocusStyleId = sc.sampleStyle || '';
+            previewFocusMotionId = '';
             saveSettings(); syncMotionRootClasses(); onRerenderAll(); renderModalContent();
             notify(`已应用预设：${sc.name}`);
         };
@@ -1016,10 +1254,10 @@ function renderVisualMotionSub(body) {
     const guideCard = document.createElement('div');
     guideCard.className = 'stbs-card';
     guideCard.innerHTML = `
-        <div class="stbs-card-title"><span>动效一览</span></div>
+        <div class="stbs-card-title"><span>动效一览（点击预览）</span></div>
         <div class="stbs-grid-2">
             ${motions.map((mt) => `
-                <div class="stbs-palette-item">
+                <div class="stbs-palette-item is-clickable ${previewFocusMotionId === mt.id ? 'is-previewing' : ''}" data-mid="${escapeHtml(mt.id)}" data-grp="${mt.group}">
                     <div class="stbs-row">
                         <b>${escapeHtml(mt.name)}</b>
                         <span class="stbs-muted">${mt.group === 'thought' ? '心声' : '对白'}</span>
@@ -1030,11 +1268,26 @@ function renderVisualMotionSub(body) {
         </div>
     `;
     body.appendChild(guideCard);
+    guideCard.querySelectorAll('[data-mid]').forEach((item) => {
+        item.onclick = () => {
+            const id = item.dataset.mid;
+            previewFocusMotionId = previewFocusMotionId === id ? '' : id;
+            if (previewFocusMotionId && item.dataset.grp === 'thought' && previewFilter === 'dialogue') {
+                previewFilter = 'all';
+            }
+            renderModalContent();
+        };
+    });
 }
 
 function renderVisualStylesSub(body) {
     const s = getSettings();
     const styles = getAllStyles();
+    const palettes = getAllPalettes();
+    const effMode = getEffectiveThemeMode();
+    const samplePal = (previewFocusPaletteId && palettes.find((p) => p.id === previewFocusPaletteId))
+        || palettes.find((p) => p.enabled)
+        || palettes[0];
     const disabledStyles = new Set(s.disabledStyles || []);
 
     const styleCard = document.createElement('div');
@@ -1043,46 +1296,89 @@ function renderVisualStylesSub(body) {
         <div class="stbs-card-title">
             <span>气泡样式（${styles.length}）</span>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-go-ai-style">AI 生成</button>
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-style-new">+ 新建</button>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-go-ai-style">AI 生成</button>
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-open-style-hub">样式库</button>
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-style-export">导出</button>
             </div>
         </div>
+        <div id="stbs-style-editor-slot"></div>
         <div id="stbs-style-hub-slot"></div>
-        <div class="stbs-grid-2">
-            ${styles.map((st) => `
-                <div class="stbs-palette-item ${disabledStyles.has(st.id) ? 'disabled' : ''}">
-                    <div class="stbs-row">
-                        <label class="stbs-switch" style="font-weight:700; flex:1;">
-                            <input type="checkbox" class="stbs-style-toggle" data-id="${escapeHtml(st.id)}" ${!disabledStyles.has(st.id) ? 'checked' : ''} />
-                            <span>${escapeHtml(st.name)}</span>
-                        </label>
-                        ${st.isCustom ? `<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-style-del" data-id="${escapeHtml(st.id)}">删除</button>` : ''}
-                    </div>
-                    <div class="stbs-muted">${escapeHtml(st.badge)} · ${escapeHtml(st.desc)}</div>
-                </div>
-            `).join('')}
-        </div>
+        <div class="stbs-grid-2" id="stbs-style-grid"></div>
     `;
     body.appendChild(styleCard);
 
-    styleCard.querySelector('#stbs-go-ai-style').onclick = () => navigateTo('ai', 'style');
-    styleCard.querySelectorAll('.stbs-style-toggle').forEach((chk) => {
-        chk.onchange = () => {
+    const editorSlot = styleCard.querySelector('#stbs-style-editor-slot');
+    const openStyleEditor = (existing = null) => {
+        renderVisualStyleEditor(editorSlot, {
+            existing,
+            notify,
+            onPreview: (draft) => { manualStyleDraft = draft; renderLiveCanvas(); },
+            onCancel: () => { manualStyleDraft = null; injectCustomStylesCss(); renderLiveCanvas(); },
+            onSaved: (saved) => {
+                manualStyleDraft = null;
+                previewFocusStyleId = saved.id;
+                onRerenderAll(); renderModalContent();
+                notify(`已保存样式：${saved.name}`, 'success');
+            },
+        });
+    };
+
+    const grid = styleCard.querySelector('#stbs-style-grid');
+    styles.forEach((st) => {
+        const card = document.createElement('div');
+        card.className = `stbs-palette-item is-clickable ${disabledStyles.has(st.id) ? 'disabled' : ''} ${previewFocusStyleId === st.id ? 'is-previewing' : ''}`;
+        card.innerHTML = `
+            <div class="stbs-row">
+                <label class="stbs-switch" style="font-weight:700; flex:1;">
+                    <input type="checkbox" class="stbs-style-toggle" data-id="${escapeHtml(st.id)}" ${!disabledStyles.has(st.id) ? 'checked' : ''} />
+                    <span>${escapeHtml(st.name)}</span>
+                </label>
+                ${st.isCustom ? `<div style="display:flex; gap:4px;"><button type="button" class="stbs-btn stbs-btn-sm stbs-style-edit">编辑</button><button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-style-del">删除</button></div>` : `<span class="stbs-muted">${escapeHtml(st.badge)}</span>`}
+            </div>
+            <div class="stbs-mini-stage"></div>
+        `;
+        const mini = buildBubbleElement({
+            type: 'dialogue',
+            rawName: st.name.slice(0, 4),
+            rawMood: '',
+            bodyText: st.desc || st.name,
+            themeMode: effMode,
+        });
+        applyPreviewOverrides(mini, { styleId: st.id, palette: samplePal, motionId: 'none', effMode });
+        card.querySelector('.stbs-mini-stage').appendChild(mini);
+
+        card.onclick = (e) => {
+            if (e.target.closest('input, label, button')) return;
+            previewFocusStyleId = previewFocusStyleId === st.id ? '' : st.id;
+            renderModalContent();
+        };
+        card.querySelector('.stbs-style-toggle').onchange = (e) => {
             const cur = getSettings();
             const set = new Set(cur.disabledStyles || []);
-            if (chk.checked) set.delete(chk.dataset.id); else set.add(chk.dataset.id);
+            if (e.target.checked) set.delete(st.id); else set.add(st.id);
             cur.disabledStyles = Array.from(set);
             saveSettings(); onRerenderAll(); renderModalContent();
         };
+        const editBtn = card.querySelector('.stbs-style-edit');
+        if (editBtn) editBtn.onclick = () => openStyleEditor(st);
+        const delBtn = card.querySelector('.stbs-style-del');
+        if (delBtn) {
+            delBtn.onclick = () => {
+                deleteCustomStyleRecipe(st.id);
+                if (previewFocusStyleId === st.id) previewFocusStyleId = '';
+                onRerenderAll(); renderModalContent();
+                notify('已删除样式');
+            };
+        }
+        grid.appendChild(card);
     });
-    styleCard.querySelectorAll('.stbs-style-del').forEach((btn) => {
-        btn.onclick = () => {
-            deleteCustomStyleRecipe(btn.dataset.id);
-            onRerenderAll(); renderModalContent();
-            notify('已删除样式');
-        };
-    });
+
+    styleCard.querySelector('#stbs-style-new').onclick = () => {
+        if (editorSlot.innerHTML) { editorSlot.innerHTML = ''; manualStyleDraft = null; renderLiveCanvas(); return; }
+        openStyleEditor(null);
+    };
+    styleCard.querySelector('#stbs-go-ai-style').onclick = () => navigateTo('ai', 'style');
     styleCard.querySelector('#stbs-style-export').onclick = () => {
         const cur = getSettings();
         if (!cur.customStyles || cur.customStyles.length === 0) return notify('暂无自定义样式', 'warning');
@@ -1115,6 +1411,14 @@ function renderVisualPalettesSub(body) {
             </div>
         </div>
         <div id="stbs-pal-hub-slot"></div>
+        <div class="stbs-filter-bar">
+            <input class="stbs-input" id="stbs-pal-search" placeholder="搜索配色" value="${escapeHtml(paletteSearch)}" style="flex:1; min-width:120px;" />
+            <div class="stbs-pills">
+                <button type="button" class="stbs-pill stbs-pf-btn ${paletteFilter === 'all' ? 'active' : ''}" data-pf="all">全部</button>
+                <button type="button" class="stbs-pill stbs-pf-btn ${paletteFilter === 'enabled' ? 'active' : ''}" data-pf="enabled">已启用</button>
+                <button type="button" class="stbs-pill stbs-pf-btn ${paletteFilter === 'custom' ? 'active' : ''}" data-pf="custom">自定义</button>
+            </div>
+        </div>
         <div id="stbs-pal-warn"></div>
         <div class="stbs-grid-2" id="stbs-pal-list"></div>
     `;
@@ -1128,44 +1432,74 @@ function renderVisualPalettesSub(body) {
     };
 
     const listEl = palCard.querySelector('#stbs-pal-list');
-    palettes.forEach((p) => {
-        const c = p[effMode] || p.dark;
-        const item = document.createElement('div');
-        item.className = `stbs-palette-item ${p.enabled ? '' : 'disabled'}`;
-        item.innerHTML = `
-            <div class="stbs-row">
-                <span style="font-weight:700;">${escapeHtml(p.name)}</span>
-                <div style="display:flex; gap:5px; align-items:center;">
-                    <button type="button" class="stbs-btn stbs-btn-sm stbs-pal-edit">编辑</button>
-                    ${!p.isBuiltin ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-pal-del">删除</button>' : ''}
-                    <input type="checkbox" class="stbs-pal-toggle" ${p.enabled ? 'checked' : ''} aria-label="启用" />
+    const paintPalList = () => {
+        const q = paletteSearch.trim().toLowerCase();
+        const filtered = palettes.filter((p) => {
+            if (paletteFilter === 'enabled' && !p.enabled) return false;
+            if (paletteFilter === 'custom' && p.isBuiltin) return false;
+            if (q && !`${p.name} ${p.id}`.toLowerCase().includes(q)) return false;
+            return true;
+        });
+        listEl.innerHTML = '';
+        if (filtered.length === 0) {
+            listEl.innerHTML = '<div class="stbs-muted">无匹配配色</div>';
+            return;
+        }
+        filtered.forEach((p) => {
+            const c = p[effMode] || p.dark;
+            const item = document.createElement('div');
+            item.className = `stbs-palette-item is-clickable ${p.enabled ? '' : 'disabled'} ${previewFocusPaletteId === p.id ? 'is-previewing' : ''}`;
+            item.innerHTML = `
+                <div class="stbs-row">
+                    <span style="font-weight:700;">${escapeHtml(p.name)}</span>
+                    <div style="display:flex; gap:5px; align-items:center;">
+                        <button type="button" class="stbs-btn stbs-btn-sm stbs-pal-edit">编辑</button>
+                        ${!p.isBuiltin ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-pal-del">删除</button>' : ''}
+                        <input type="checkbox" class="stbs-pal-toggle" ${p.enabled ? 'checked' : ''} aria-label="启用" />
+                    </div>
                 </div>
-            </div>
-            <div class="stbs-swatches">
-                <span class="stbs-swatch" style="background:${escapeHtml(c.bg)}" title="${escapeHtml(c.bg)}"></span>
-                <span class="stbs-swatch" style="background:${escapeHtml(c.text)}" title="${escapeHtml(c.text)}"></span>
-                <span class="stbs-swatch" style="background:${escapeHtml(c.border)}" title="${escapeHtml(c.border)}"></span>
-                <span class="stbs-swatch" style="background:${escapeHtml(c.accent)}" title="${escapeHtml(c.accent)}"></span>
-                <span class="stbs-swatch" style="background:${escapeHtml(c.avatarBg)}" title="${escapeHtml(c.avatarBg)}"></span>
-            </div>
-        `;
-        item.querySelector('.stbs-pal-toggle').onchange = (ev) => {
-            const cur = getSettings();
-            const set = new Set(cur.disabledPalettes || []);
-            if (ev.target.checked) set.delete(p.id); else set.add(p.id);
-            cur.disabledPalettes = Array.from(set);
-            saveSettings(); onRerenderAll(); renderModalContent();
-        };
-        item.querySelector('.stbs-pal-edit').onclick = () => openPaletteEditor(p, effMode);
-        const delBtn = item.querySelector('.stbs-pal-del');
-        if (delBtn) {
-            delBtn.onclick = () => {
+                <div class="stbs-swatches">
+                    <span class="stbs-swatch" style="background:${escapeHtml(c.bg)}" title="${escapeHtml(c.bg)}"></span>
+                    <span class="stbs-swatch" style="background:${escapeHtml(c.text)}" title="${escapeHtml(c.text)}"></span>
+                    <span class="stbs-swatch" style="background:${escapeHtml(c.border)}" title="${escapeHtml(c.border)}"></span>
+                    <span class="stbs-swatch" style="background:${escapeHtml(c.accent)}" title="${escapeHtml(c.accent)}"></span>
+                    <span class="stbs-swatch" style="background:${escapeHtml(c.avatarBg)}" title="${escapeHtml(c.avatarBg)}"></span>
+                </div>
+            `;
+            item.onclick = (e) => {
+                if (e.target.closest('input, button')) return;
+                previewFocusPaletteId = previewFocusPaletteId === p.id ? '' : p.id;
+                paintPalList();
+                renderLiveCanvas();
+            };
+            item.querySelector('.stbs-pal-toggle').onchange = (ev) => {
                 const cur = getSettings();
-                cur.customPalettes = (cur.customPalettes || []).filter((x) => x.id !== p.id);
+                const set = new Set(cur.disabledPalettes || []);
+                if (ev.target.checked) set.delete(p.id); else set.add(p.id);
+                cur.disabledPalettes = Array.from(set);
                 saveSettings(); onRerenderAll(); renderModalContent();
             };
-        }
-        listEl.appendChild(item);
+            item.querySelector('.stbs-pal-edit').onclick = () => openPaletteEditor(p, effMode);
+            const delBtn = item.querySelector('.stbs-pal-del');
+            if (delBtn) {
+                delBtn.onclick = () => {
+                    const cur = getSettings();
+                    cur.customPalettes = (cur.customPalettes || []).filter((x) => x.id !== p.id);
+                    if (previewFocusPaletteId === p.id) previewFocusPaletteId = '';
+                    saveSettings(); onRerenderAll(); renderModalContent();
+                };
+            }
+            listEl.appendChild(item);
+        });
+    };
+    paintPalList();
+    palCard.querySelector('#stbs-pal-search').oninput = (e) => { paletteSearch = e.target.value; paintPalList(); };
+    palCard.querySelectorAll('.stbs-pf-btn').forEach((btn) => {
+        btn.onclick = () => {
+            paletteFilter = btn.dataset.pf;
+            palCard.querySelectorAll('.stbs-pf-btn').forEach((b) => b.classList.toggle('active', b === btn));
+            paintPalList();
+        };
     });
 
     palCard.querySelector('#stbs-pal-export').onclick = () => {
@@ -1514,7 +1848,7 @@ function renderRulesSingleGroupSub(body, title, groupKey, badge) {
             <div class="stbs-code-line">${escapeHtml(r.pattern)}</div>
             <div class="stbs-muted">姓名 #${r.nameGroup || 0} · 心情 #${r.moodGroup || 0} · 正文 #${r.bodyGroup || 0}</div>
         `;
-        el.querySelector('input').onchange = (e) => { r.enabled = e.target.checked; triggerRuleReparse(); };
+        el.querySelector('input').onchange = (e) => { r.enabled = e.target.checked; triggerRuleReparse(); renderLiveCanvas(); };
         const delBtn = el.querySelector('.stbs-del-rule');
         if (delBtn) {
             delBtn.onclick = () => {
@@ -1608,8 +1942,12 @@ function renderRulesBlockAndTestSub(body) {
     blockCard.innerHTML = `
         <div class="stbs-card-title">
             <span>多行块规则</span>
-            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-rules-reset">恢复默认</button>
+            <div style="display:flex; gap:6px;">
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-add-block">+ 添加块规则</button>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-rules-reset">恢复默认</button>
+            </div>
         </div>
+        <div class="stbs-muted">用于跨多行书写的对白或心声（由“开始行”与“结束行”包裹）。</div>
     `;
     (rg.blockRules || []).forEach((r) => {
         const el = document.createElement('div');
@@ -1617,13 +1955,55 @@ function renderRulesBlockAndTestSub(body) {
         el.innerHTML = `
             <div class="stbs-row">
                 <label class="stbs-switch"><input type="checkbox" ${r.enabled ? 'checked' : ''} /> <b>${escapeHtml(r.name)}</b></label>
+                ${!r.builtin ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-del-blk">删除</button>' : '<span class="stbs-muted">内置</span>'}
             </div>
             <div class="stbs-code-line">开始: ${escapeHtml(r.openPattern)}</div>
             <div class="stbs-code-line">结束: ${escapeHtml(r.closePattern)}</div>
         `;
-        el.querySelector('input').onchange = (e) => { r.enabled = e.target.checked; triggerRuleReparse(); };
+        el.querySelector('input').onchange = (e) => { r.enabled = e.target.checked; triggerRuleReparse(); renderLiveCanvas(); };
+        const delBtn = el.querySelector('.stbs-del-blk');
+        if (delBtn) {
+            delBtn.onclick = () => {
+                rg.blockRules = rg.blockRules.filter((x) => x.id !== r.id);
+                saveSettings(); onRerenderAll(); renderModalContent();
+            };
+        }
         blockCard.appendChild(el);
     });
+
+    blockCard.querySelector('#stbs-add-block').onclick = () => {
+        if (blockCard.querySelector('#stbs-add-blk-form')) return;
+        const form = document.createElement('div');
+        form.id = 'stbs-add-blk-form';
+        form.className = 'stbs-rule-item';
+        form.style.borderColor = '#8b5cf6';
+        form.innerHTML = `
+            <b>添加多行块规则</b>
+            <input class="stbs-input" id="b-name" placeholder="规则名称" />
+            <input class="stbs-input" id="b-open" placeholder="开始行正则，如：^\\s*\\[\\[SAY\\|([^\\]]+)\\]\\]\\s*$" />
+            <input class="stbs-input" id="b-close" placeholder="结束行正则，如：^\\s*\\[\\[/SAY\\]\\]\\s*$" />
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="stbs-btn stbs-btn-primary stbs-btn-sm" id="b-save">保存</button>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="b-cancel">取消</button>
+            </div>
+        `;
+        blockCard.insertBefore(form, blockCard.children[2] || null);
+        form.querySelector('#b-cancel').onclick = () => form.remove();
+        form.querySelector('#b-save').onclick = () => {
+            const name = form.querySelector('#b-name').value.trim();
+            const openPattern = form.querySelector('#b-open').value.trim();
+            const closePattern = form.querySelector('#b-close').value.trim();
+            if (!name || !openPattern || !closePattern) return notify('请填写完整名称与开始/结束正则', 'warning');
+            try { new RegExp(openPattern, 'u'); new RegExp(closePattern, 'u'); } catch (err) { return notify(`正则无效：${err.message}`, 'error'); }
+            rg.blockRules.push({
+                id: `custom-blk-${Date.now().toString(36)}`,
+                name, enabled: true, builtin: false, openPattern, closePattern, desc: '自定义块规则',
+            });
+            saveSettings(); onRerenderAll(); renderModalContent();
+            notify('已添加块规则', 'success');
+        };
+    };
+
     blockCard.querySelector('#stbs-rules-reset').onclick = () => {
         getSettings().ruleGroups = createDefaultRuleGroups();
         saveSettings(); onRerenderAll(); renderModalContent();
@@ -1636,41 +2016,32 @@ function renderRulesBlockAndTestSub(body) {
     testCard.innerHTML = `
         <div class="stbs-card-title">
             <span>解析测试</span>
-            <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-run-test">测试</button>
+            <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-open-canvas-edit">在预览区编辑测试</button>
         </div>
-        <textarea class="stbs-textarea" id="stbs-test-input">酒馆的木门被推开，雨声灌了进来。
-[[BUBBLE|type=对白|name=林晚|mood=温柔]]
-这么大的雨，怎么还站在门口？
-[[END]]
-【心声|沈砚|她应该还没翻到最后一页。】
-【对话|知薇|你回来啦。】
-「茶刚沏好，趁热喝吧。」</textarea>
-        <div id="stbs-test-out"></div>
+        <div class="stbs-muted">右侧预览画布已实时使用当前全部规则解析，可随时点击「编辑样例」贴入任意文本验证。</div>
     `;
     body.appendChild(testCard);
-
-    const runTest = () => {
-        const raw = testCard.querySelector('#stbs-test-input').value;
-        const parsed = testParseText(raw, getSettings().ruleGroups);
-        const out = testCard.querySelector('#stbs-test-out');
-        out.innerHTML = '';
-        const mode = getEffectiveThemeMode();
-        parsed.forEach((item) => {
-            if (item.kind === 'narration') {
-                const p = document.createElement('div');
-                p.className = 'stbs-muted';
-                p.style.padding = '4px 8px';
-                p.textContent = item.body;
-                out.appendChild(p);
-            } else {
-                out.appendChild(buildBubbleElement({
-                    type: item.type, rawName: item.name, rawMood: item.mood, bodyText: item.body, themeMode: mode,
-                }));
-            }
-        });
+    testCard.querySelector('#stbs-open-canvas-edit').onclick = () => {
+        previewFocusChar = '';
+        previewFocusStyleId = '';
+        previewFocusPaletteId = '';
+        previewFocusMotionId = '';
+        previewEditorOpen = true;
+        if (mobileCanvasCollapsed) {
+            mobileCanvasCollapsed = false;
+            modalOverlay?.querySelector('#stbs-m-canvas')?.classList.remove('is-collapsed');
+            const tBtn = modalOverlay?.querySelector('#stbs-canvas-toggle');
+            if (tBtn) tBtn.textContent = '收起 ▴';
+        }
+        const box = modalOverlay?.querySelector('#stbs-canvas-editor');
+        const ta = modalOverlay?.querySelector('#stbs-canvas-ta');
+        if (box && ta) {
+            box.style.display = 'flex';
+            ta.value = getSettings().previewSampleText || DEFAULT_PREVIEW_SAMPLE;
+            ta.focus();
+        }
+        renderLiveCanvas();
     };
-    testCard.querySelector('#stbs-run-test').onclick = runTest;
-    runTest();
 }
 
 /* ==========================================================================
@@ -1684,11 +2055,15 @@ function renderCharsListSub(body) {
     const overrides = s.characterOverrides || {};
 
     const discoveredNames = new Map();
+    const inChatNorms = new Set();
     try {
         document.querySelectorAll('#chat .stbs-bubble[data-stbs-norm]').forEach((el) => {
             const norm = el.dataset.stbsNorm || '';
             const disp = el.dataset.stbsName || norm;
-            if (norm && disp !== '未知' && !discoveredNames.has(norm)) discoveredNames.set(norm, disp);
+            if (norm && disp !== '未知') {
+                inChatNorms.add(norm);
+                if (!discoveredNames.has(norm)) discoveredNames.set(norm, disp);
+            }
         });
     } catch { /* ignore */ }
     Object.keys(overrides).forEach((norm) => {
@@ -1742,6 +2117,7 @@ function renderCharsListSub(body) {
 
     discoveredNames.forEach((displayName, norm) => {
         const ov = overrides[norm] || {};
+        const isManualOnly = !inChatNorms.has(norm);
         const vis = resolveCharacterVisual({ rawName: displayName, isUnknown: false });
         const ensureOv = () => {
             const cur = getSettings();
@@ -1749,7 +2125,7 @@ function renderCharsListSub(body) {
             return cur.characterOverrides[norm];
         };
         const row = document.createElement('div');
-        row.className = 'stbs-rule-item';
+        row.className = `stbs-rule-item ${previewFocusChar === displayName ? 'is-previewing' : ''}`;
         row.innerHTML = `
             <div class="stbs-row">
                 <span>
@@ -1757,8 +2133,9 @@ function renderCharsListSub(body) {
                     <span class="stbs-muted"> · ${escapeHtml(vis.palette?.name || '')} · ${escapeHtml(vis.style?.name || '')}</span>
                 </span>
                 <div style="display:flex; gap:5px;">
-                    <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary stbs-ov-reroll">随机</button>
-                    ${overrides[norm] ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-ov-del">重置</button>' : ''}
+                    <button type="button" class="stbs-btn stbs-btn-sm ${previewFocusChar === displayName ? 'stbs-btn-primary' : ''} stbs-ov-preview">${previewFocusChar === displayName ? '预览中' : '预览'}</button>
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-ov-reroll">随机</button>
+                    ${overrides[norm] ? `<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-ov-del">${isManualOnly ? '删除' : '重置'}</button>` : ''}
                 </div>
             </div>
             <div class="stbs-grid-2">
@@ -1783,19 +2160,31 @@ function renderCharsListSub(body) {
                 </select>
             </div>
         `;
-        row.querySelector('.stbs-ov-pal').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.paletteId = e.target.value; else delete t.paletteId; saveSettings(); onRerenderAll(); renderModalContent(); };
-        row.querySelector('.stbs-ov-sty').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.styleId = e.target.value; else delete t.styleId; saveSettings(); onRerenderAll(); renderModalContent(); };
-        row.querySelector('.stbs-ov-mot').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.dialogueMotion = e.target.value; else delete t.dialogueMotion; saveSettings(); onRerenderAll(); renderModalContent(); };
-        row.querySelector('.stbs-ov-gen').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.gender = e.target.value; else delete t.gender; saveSettings(); onRerenderAll(); renderModalContent(); };
+        row.querySelector('.stbs-ov-preview').onclick = () => {
+            previewFocusChar = previewFocusChar === displayName ? '' : displayName;
+            previewFocusStyleId = '';
+            previewFocusPaletteId = '';
+            previewFocusMotionId = '';
+            renderModalContent();
+        };
+        row.querySelector('.stbs-ov-pal').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.paletteId = e.target.value; else delete t.paletteId; previewFocusChar = displayName; saveSettings(); onRerenderAll(); renderModalContent(); };
+        row.querySelector('.stbs-ov-sty').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.styleId = e.target.value; else delete t.styleId; previewFocusChar = displayName; saveSettings(); onRerenderAll(); renderModalContent(); };
+        row.querySelector('.stbs-ov-mot').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.dialogueMotion = e.target.value; else delete t.dialogueMotion; previewFocusChar = displayName; saveSettings(); onRerenderAll(); renderModalContent(); };
+        row.querySelector('.stbs-ov-gen').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.gender = e.target.value; else delete t.gender; previewFocusChar = displayName; saveSettings(); onRerenderAll(); renderModalContent(); };
         row.querySelector('.stbs-ov-reroll').onclick = () => {
             const t = ensureOv();
             delete t.paletteId; delete t.styleId; delete t.dialogueMotion; delete t.thoughtMotion;
             t.rerollSalt = (Number(t.rerollSalt) || 0) + 1;
+            previewFocusChar = displayName;
             saveSettings(); onRerenderAll(); renderModalContent();
         };
         const delBtn = row.querySelector('.stbs-ov-del');
         if (delBtn) {
-            delBtn.onclick = () => { delete getSettings().characterOverrides[norm]; saveSettings(); onRerenderAll(); renderModalContent(); };
+            delBtn.onclick = () => {
+                delete getSettings().characterOverrides[norm];
+                if (previewFocusChar === displayName) previewFocusChar = '';
+                saveSettings(); onRerenderAll(); renderModalContent();
+            };
         }
         listEl.appendChild(row);
     });

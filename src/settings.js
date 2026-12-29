@@ -93,14 +93,14 @@ export function createDefaultRuleGroups() {
             },
             {
                 id: 'builtin-dlg-quote-double',
-                name: '双引号 “…” / "…"',
+                name: '双引号 “…” / ““…”” / "…"',
                 enabled: true,
                 builtin: true,
-                pattern: '^\\s*[“"]([^”"]+)[”"]\\s*$',
+                pattern: '^\\s*[“"]{1,2}([^”"]+)[”"]{1,2}[。！？!?…]?\\s*$',
                 nameGroup: 0,
                 moodGroup: 0,
                 bodyGroup: 1,
-                desc: '独占行无署名对白，自动归属当前角色',
+                desc: '独占行双引号或双层引号对白，自动归属当前角色',
             },
         ],
         /** 心声组单行/行内兼容规则 */
@@ -138,6 +138,28 @@ export function createDefaultRuleGroups() {
                 bodyGroup: 2,
                 desc: '示例：<心声|沈砚|她应该还没发现。>',
             },
+            {
+                id: 'builtin-tht-asterisk',
+                name: '星号斜体 *心声*',
+                enabled: false,
+                builtin: true,
+                pattern: '^\\s*\\*([^*\\r\\n]+)\\*\\s*$',
+                nameGroup: 0,
+                moodGroup: 0,
+                bodyGroup: 1,
+                desc: '独占行 *内容* 或斜体心声，自动归属当前角色',
+            },
+            {
+                id: 'builtin-tht-paren',
+                name: '括号心理 （心声）/ (心声)',
+                enabled: false,
+                builtin: true,
+                pattern: '^\\s*[（(]([^）)\\r\\n]+)[）)]\\s*$',
+                nameGroup: 0,
+                moodGroup: 0,
+                bodyGroup: 1,
+                desc: '独占行括号心声，自动归属当前角色',
+            },
         ],
     };
 }
@@ -171,6 +193,13 @@ export function createDefaultSettings() {
         /** 悬浮球按钮显示与位置 */
         fabVisible: true,
         fabPos: { side: 'right', topPercent: 68 },
+        /** 完整渲染最近 N 层（0 表示不限）与更早楼层策略（lite 轻渲染 | none 不渲染） */
+        renderLimit: 4,
+        olderFloorMode: 'lite',
+        /** 桌面端浮动面板记忆位置与尺寸（null 表示默认居中） */
+        modalRect: null,
+        /** 右侧预览区自定义样例文本（为空则使用内置剧情样例） */
+        previewSampleText: '',
         /** 样式启用状态与自定义/AI 生成样式池 */
         disabledStyles: [],
         customStyles: [],

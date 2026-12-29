@@ -16,7 +16,7 @@ import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.0.1';
+const ASSET_VERSION = '2.1.0';
 
 /**
  * 强制加载带版本号的 style.css，彻底绕过 Safari / 浏览器对无 query 样式表的陈旧缓存
@@ -47,6 +47,44 @@ function ensureFreshStylesheet() {
 
 let streamTimer = null;
 let isInitialized = false;
+let viewportObserver = null;
+
+/**
+ * 离屏楼层动效自动挂起观察器（离开可视区暂停 GPU 动画，滚回立即恢复）
+ */
+function ensureViewportObserver() {
+    if (viewportObserver || typeof IntersectionObserver === 'undefined') return viewportObserver;
+    viewportObserver = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+            entry.target.classList.toggle('stbs-offscreen', !entry.isIntersecting);
+        }
+    }, { rootMargin: '140px 0px' });
+    return viewportObserver;
+}
+
+function observeMessageFloor(mesEl) {
+    if (!mesEl || mesEl.dataset.stbsObserved === '1') return;
+    const obs = ensureViewportObserver();
+    if (!obs) return;
+    mesEl.dataset.stbsObserved = '1';
+    obs.observe(mesEl);
+}
+
+/**
+ * 计算单楼层渲染级别：full（完整） | lite（轻渲染） | skip（不渲染）
+ */
+function getFloorRenderTier(indexFromEnd, settings) {
+    const limit = Number(settings.renderLimit);
+    if (!Number.isFinite(limit) || limit <= 0) return 'full';
+    if (indexFromEnd < limit) return 'full';
+    return settings.olderFloorMode === 'none' ? 'skip' : 'lite';
+}
+
+function applyFloorTierClasses(mesText, tier) {
+    if (!mesText) return;
+    mesText.classList.toggle('stbs-floor-lite', tier === 'lite');
+    mesText.classList.toggle('stbs-floor-disabled', tier === 'skip');
+}
 
 /**
  * 解析当前生效的明暗模式
@@ -93,10 +131,19 @@ function getMessageSpeakerName(mesEl) {
  */
 function renderMessageById(mesId, { streaming = false } = {}) {
     if (mesId === undefined || mesId === null) return;
-    const mesEl = document.querySelector(`#chat .mes[mesid="${mesId}"]`);
+    const settings = getSettings();
+    if (!settings.enabled) return;
+    const messages = Array.from(document.querySelectorAll('#chat .mes'));
+    const idx = messages.findIndex((el) => el.getAttribute('mesid') === String(mesId));
+    const mesEl = idx >= 0 ? messages[idx] : document.querySelector(`#chat .mes[mesid="${mesId}"]`);
     if (!mesEl) return;
     const mesText = mesEl.querySelector('.mes_text');
     if (!mesText) return;
+    observeMessageFloor(mesEl);
+    const indexFromEnd = idx >= 0 ? (messages.length - 1 - idx) : 0;
+    const tier = streaming ? 'full' : getFloorRenderTier(indexFromEnd, settings);
+    applyFloorTierClasses(mesText, tier);
+    if (tier === 'skip') return;
     renderMessageElement(mesText, {
         streaming,
         themeMode: getEffectiveThemeMode(),
@@ -104,6 +151,22 @@ function renderMessageById(mesId, { streaming = false } = {}) {
         fallbackSpeaker: getMessageSpeakerName(mesEl),
         onGenderUpdated: applyGenderUpdateToDom,
     });
+    // 新楼层落盘后顺带将超出最近 N 层的旧楼降级为轻渲染/跳过
+    if (!streaming && Number(settings.renderLimit) > 0 && messages.length > Number(settings.renderLimit)) {
+        syncAllFloorTiers(messages, settings);
+    }
+}
+
+function syncAllFloorTiers(messages, settings) {
+    const len = messages.length;
+    for (let i = 0; i < len; i++) {
+        const el = messages[i];
+        const mt = el.querySelector('.mes_text');
+        if (!mt) continue;
+        observeMessageFloor(el);
+        const tier = getFloorRenderTier(len - 1 - i, settings);
+        applyFloorTierClasses(mt, tier);
+    }
 }
 
 /**
@@ -136,14 +199,19 @@ function renderAllVisibleMessages() {
     document.documentElement.classList.toggle('stbs-paused', !settings.enabled);
     if (!settings.enabled) return;
 
-    // 若用户改了色卡/覆盖设置，就地刷新已渲染气泡，或补渲染未处理楼层
-    const messages = document.querySelectorAll('#chat .mes');
+    // 按楼层位置决定完整渲染 / 轻渲染 / 跳过，原地切换不跳滚动条
+    const messages = Array.from(document.querySelectorAll('#chat .mes'));
+    const total = messages.length;
     messages.forEach((mesEl, idx) => {
         const mesId = mesEl.getAttribute('mesid') || String(idx);
         const mesText = mesEl.querySelector('.mes_text');
         if (!mesText) return;
 
-        // 如果已经有气泡，先把样式/主题/覆盖配置即时重算（免刷整楼且不伤生图 <img>）
+        observeMessageFloor(mesEl);
+        const tier = getFloorRenderTier(total - 1 - idx, settings);
+        applyFloorTierClasses(mesText, tier);
+        if (tier === 'skip') return;
+
         const existingBubbles = mesText.querySelectorAll('.stbs-bubble');
         if (existingBubbles.length > 0) {
             refreshExistingBubbles(existingBubbles, themeMode, `mes-${mesId}`);
@@ -364,7 +432,7 @@ async function bootstrap() {
         initUI({ rerenderAll: triggerFullRefresh });
         bindHostEvents();
         setTimeout(() => renderAllVisibleMessages(), 350);
-        console.log(MODULE_TAG, '已就绪 (v2.0.1)');
+        console.log(MODULE_TAG, '已就绪 (v2.1.0)');
     } catch (err) {
         console.error(MODULE_TAG, '初始化失败:', err);
     }
