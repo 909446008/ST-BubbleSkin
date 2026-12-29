@@ -129,8 +129,9 @@ export async function batchGenerateMoodPortraits({ norm, profileId, appearance, 
             const ref = await saveAvatarBlob(`mood_${norm}_${tpl.id}_${Date.now().toString(36)}`, blob);
             if (autoPlace) {
                 const s = getSettings();
-                if (!s.characterOverrides[norm]) s.characterOverrides[norm] = {};
-                const ov = s.characterOverrides[norm];
+                const ov = norm === '__stbs_demo__'
+                    ? (s.demoProfile || (s.demoProfile = {}))
+                    : (s.characterOverrides[norm] || (s.characterOverrides[norm] = {}));
                 if (!ov.moodAvatars) ov.moodAvatars = {};
                 ov.moodAvatars[tpl.id] = ref;
                 if (tpl.id === 'warm-affection' || !ov.avatarUrl) ov.avatarUrl = ref;

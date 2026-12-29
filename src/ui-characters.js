@@ -3,7 +3,7 @@
  */
 
 import { escapeHtml, normalizeName, getAvatarGlyph } from './utils.js';
-import { getSettings, saveSettings, DEMO_CHAR_NAME } from './settings.js';
+import { getSettings, saveSettings, DEMO_CHAR_KEY, DEMO_CHAR_NAME, createDemoCharacterOverride } from './settings.js';
 import { getAllPalettes, getAllStyles, resolveCharacterVisual } from './palettes.js';
 import { getAllMotions } from './motion.js';
 import { getCurrentChatKey, resolveGender } from './gender.js';
@@ -19,6 +19,7 @@ const ICO_CHEV_DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 const ICO_CHEV_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>';
 const ICO_GEAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>';
 const ICO_SPARK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>';
+const ICO_RESET = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
 
 let charScope = 'chat'; // chat | global | all
 let showDetectOpts = false;
@@ -78,10 +79,14 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
     const visibleList = Array.from(displayMap.entries()).filter(([norm]) => {
         const ov = overrides[norm];
         const isGlobal = Boolean(ov?.isGlobal);
-        if (charScope === 'chat') return inChatNorms.has(norm) || (norm === DEMO_CHAR_NAME && !s.demoCharDismissed && Boolean(ov));
+        if (charScope === 'chat') return inChatNorms.has(norm);
         if (charScope === 'global') return isGlobal;
         return true;
     });
+    const renderItems = [
+        ...visibleList.map(([norm, displayName]) => ({ norm, displayName, isDemo: false })),
+        { norm: DEMO_CHAR_KEY, displayName: s.demoProfile?.displayName || DEMO_CHAR_NAME, isDemo: true },
+    ];
 
     // 顶部筛选 + 识别设置齿轮 + 添加角色 + 全员随机
     const card = document.createElement('div');
@@ -148,157 +153,182 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
 
     const listEl = card.querySelector('#stbs-ch-list');
     if (visibleList.length === 0) {
-        listEl.innerHTML = `<div class="stbs-muted">${charScope === 'global' ? '暂无全局人物，点击角色右侧星标即可跨对话保留' : '当前对话暂无已识别角色'}</div>`;
-    } else {
-        visibleList.forEach(([norm, displayName]) => {
-            const ov = overrides[norm] || {};
-            const isGlobal = Boolean(ov.isGlobal);
-            const isExpanded = expandedNorms.has(norm);
-            const vis = resolveCharacterVisual({ rawName: displayName, isUnknown: false });
-            const gInfo = resolveGender(displayName, false);
-            const moodCount = Object.keys(ov.moodAvatars || {}).length;
-            const ensureOv = () => {
-                const cur = getSettings();
-                if (!cur.characterOverrides[norm]) cur.characterOverrides[norm] = { seenChats: [chatKey] };
-                return cur.characterOverrides[norm];
-            };
+        const emptyHint = document.createElement('div');
+        emptyHint.className = 'stbs-muted';
+        emptyHint.textContent = charScope === 'global' ? '暂无全局人物，点击角色右侧星标即可跨对话保留' : '当前对话暂无已识别角色';
+        listEl.appendChild(emptyHint);
+    }
+    renderItems.forEach(({ norm, displayName, isDemo }) => {
+        const ov = isDemo ? (s.demoProfile || {}) : (overrides[norm] || {});
+        const isGlobal = Boolean(ov.isGlobal);
+        const isExpanded = expandedNorms.has(norm);
+        const vis = resolveCharacterVisual({ rawName: isDemo ? DEMO_CHAR_KEY : displayName, isUnknown: false });
+        const gInfo = resolveGender(isDemo ? DEMO_CHAR_KEY : displayName, false);
+        const moodCount = Object.keys(ov.moodAvatars || {}).length;
+        const ensureOv = () => {
+            const cur = getSettings();
+            if (isDemo) {
+                if (!cur.demoProfile) cur.demoProfile = createDemoCharacterOverride();
+                return cur.demoProfile;
+            }
+            if (!cur.characterOverrides[norm]) cur.characterOverrides[norm] = { seenChats: [chatKey] };
+            return cur.characterOverrides[norm];
+        };
 
-            const myAliases = Object.entries(s.aliases || {}).filter(([, target]) => target === norm).map(([al]) => al);
-            const curTab = activeCharTab.get(norm) || 'look';
+        const myAliases = isDemo ? [] : Object.entries(s.aliases || {}).filter(([, target]) => target === norm).map(([al]) => al);
+        const curTab = activeCharTab.get(norm) || 'look';
+        const previewTarget = isDemo ? DEMO_CHAR_KEY : displayName;
+        const isPreviewing = isDemo ? (!previewFocusChar || previewFocusChar === DEMO_CHAR_KEY) : (previewFocusChar === displayName);
 
-            const row = document.createElement('div');
-            row.className = `stbs-char-card ${previewFocusChar === displayName ? 'is-previewing' : ''}`;
-            const gColor = gInfo.gender === 'female' ? '#e94b6a' : (gInfo.gender === 'male' ? '#3b8ef0' : '#7b8494');
-            row.innerHTML = `
-                <div class="stbs-char-head">
-                    <div class="stbs-char-thumb"><span>${escapeHtml(getAvatarGlyph(displayName))}</span><i style="background:${gColor};"></i></div>
-                    <div class="stbs-char-meta">
-                        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                            <b>${escapeHtml(displayName)}</b>
-                            ${moodCount > 0 ? `<span class="stbs-muted">${moodCount}图</span>` : ''}
-                            ${myAliases.length > 0 ? `<span class="stbs-muted">${myAliases.length}别称</span>` : ''}
-                        </div>
-                        <div class="stbs-muted">${escapeHtml(vis.palette?.name || '')} · ${escapeHtml(vis.style?.name || '')}</div>
+        const row = document.createElement('div');
+        row.className = `stbs-char-card ${isPreviewing ? 'is-previewing' : ''}`;
+        const gColor = gInfo.gender === 'female' ? '#e94b6a' : (gInfo.gender === 'male' ? '#3b8ef0' : '#7b8494');
+        row.innerHTML = `
+            <div class="stbs-char-head">
+                <div class="stbs-char-thumb"><span>${escapeHtml(getAvatarGlyph(displayName))}</span><i style="background:${gColor};"></i></div>
+                <div class="stbs-char-meta">
+                    <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                        <b>${escapeHtml(displayName)}</b>
+                        ${isDemo ? '<span class="stbs-demo-tag">演示</span>' : ''}
+                        ${moodCount > 0 ? `<span class="stbs-muted">${moodCount}图</span>` : ''}
+                        ${myAliases.length > 0 ? `<span class="stbs-muted">${myAliases.length}别称</span>` : ''}
                     </div>
-                    <div style="display:flex; gap:2px; align-items:center;">
-                        <button type="button" class="stbs-row-ico ${isGlobal ? 'star-on' : ''} stbs-ch-star" title="${isGlobal ? '取消全局收藏' : '设为全局人物'}">${isGlobal ? ICO_STAR_ON : ICO_STAR_OFF}</button>
-                        <button type="button" class="stbs-row-ico ${previewFocusChar === displayName ? 'active' : ''} stbs-ch-prev" title="预览">${ICO_EYE}</button>
-                        <button type="button" class="stbs-row-ico danger stbs-ch-del" title="${inChatNorms.has(norm) ? '重置外观配置' : '删除角色'}">${ICO_TRASH}</button>
-                        <button type="button" class="stbs-row-ico stbs-ch-exp" title="${isExpanded ? '收起' : '展开'}">${isExpanded ? ICO_CHEV_UP : ICO_CHEV_DOWN}</button>
-                    </div>
+                    <div class="stbs-muted">${escapeHtml(vis.palette?.name || '')} · ${escapeHtml(vis.style?.name || '')}</div>
                 </div>
-                <div class="stbs-char-detail" style="display:${isExpanded ? 'flex' : 'none'};"></div>
-            `;
+                <div style="display:flex; gap:2px; align-items:center;">
+                    ${!isDemo ? `<button type="button" class="stbs-row-ico ${isGlobal ? 'star-on' : ''} stbs-ch-star" title="${isGlobal ? '取消全局收藏' : '设为全局人物'}">${isGlobal ? ICO_STAR_ON : ICO_STAR_OFF}</button>` : ''}
+                    <button type="button" class="stbs-row-ico ${isPreviewing ? 'active' : ''} stbs-ch-prev" title="预览">${ICO_EYE}</button>
+                    ${isDemo
+                        ? `<button type="button" class="stbs-row-ico stbs-ch-demo-reset" title="恢复演示默认">${ICO_RESET}</button>`
+                        : `<button type="button" class="stbs-row-ico danger stbs-ch-del" title="${inChatNorms.has(norm) ? '重置外观配置' : '删除角色'}">${ICO_TRASH}</button>`}
+                    <button type="button" class="stbs-row-ico stbs-ch-exp" title="${isExpanded ? '收起' : '展开'}">${isExpanded ? ICO_CHEV_UP : ICO_CHEV_DOWN}</button>
+                </div>
+            </div>
+            <div class="stbs-char-detail" style="display:${isExpanded ? 'flex' : 'none'};"></div>
+        `;
 
-            const avRef = resolveAvatarImageUrl(norm, displayName, '');
-            if (avRef) mountThumbImg(row.querySelector('.stbs-char-thumb'), avRef);
+        const avRef = resolveAvatarImageUrl(norm, displayName, '');
+        if (avRef) mountThumbImg(row.querySelector('.stbs-char-thumb'), avRef);
 
-            row.querySelector('.stbs-ch-star').onclick = (e) => {
+        const starBtn = row.querySelector('.stbs-ch-star');
+        if (starBtn) {
+            starBtn.onclick = (e) => {
                 e.stopPropagation();
                 const t = ensureOv();
                 t.isGlobal = !t.isGlobal;
                 if (t.isGlobal && !t.gender && gInfo.gender !== 'unknown') t.gender = gInfo.gender;
                 saveSettings(); onRerenderAll(); renderModalContent();
-                notify(t.isGlobal ? `已收藏为全局人物：${displayName}` : `已取消全局：${displayName}`);
             };
-            row.querySelector('.stbs-ch-prev').onclick = (e) => {
+        }
+        row.querySelector('.stbs-ch-prev').onclick = (e) => {
+            e.stopPropagation();
+            setPreviewChar(previewFocusChar === previewTarget ? '' : previewTarget);
+        };
+        const removeCharacter = () => {
+            const cur = getSettings();
+            delete cur.characterOverrides[norm];
+            if (cur.gender?.sessionCache?.[chatKey]) delete cur.gender.sessionCache[chatKey][norm];
+            expandedNorms.delete(norm);
+            if (previewFocusChar === displayName) setPreviewChar('');
+            saveSettings(); onRerenderAll(); renderModalContent();
+        };
+        const delHeadBtn = row.querySelector('.stbs-ch-del');
+        if (delHeadBtn) delHeadBtn.onclick = (e) => { e.stopPropagation(); removeCharacter(); };
+        const demoResetBtn = row.querySelector('.stbs-ch-demo-reset');
+        if (demoResetBtn) {
+            demoResetBtn.onclick = (e) => {
                 e.stopPropagation();
-                setPreviewChar(previewFocusChar === displayName ? '' : displayName);
+                getSettings().demoProfile = createDemoCharacterOverride();
+                saveSettings(); renderModalContent();
             };
-            const removeCharacter = () => {
-                const cur = getSettings();
-                delete cur.characterOverrides[norm];
-                if (norm === DEMO_CHAR_NAME) cur.demoCharDismissed = true;
-                if (cur.gender?.sessionCache?.[chatKey]) delete cur.gender.sessionCache[chatKey][norm];
+        }
+        const toggleExp = () => {
+            if (expandedNorms.has(norm)) {
                 expandedNorms.delete(norm);
-                if (previewFocusChar === displayName) setPreviewChar('');
-                saveSettings(); onRerenderAll(); renderModalContent();
-                notify(inChatNorms.has(norm) ? `已重置「${displayName}」` : `已删除「${displayName}」`);
-            };
-            row.querySelector('.stbs-ch-del').onclick = (e) => {
-                e.stopPropagation();
-                removeCharacter();
-            };
-            const toggleExp = () => {
-                if (expandedNorms.has(norm)) {
-                    expandedNorms.delete(norm);
-                    renderModalContent();
-                } else {
-                    expandedNorms.add(norm);
-                    // 展开某角色时自动将右侧预览切换至该角色，做到所见即所得
-                    if (previewFocusChar !== displayName) setPreviewChar(displayName);
-                    else renderModalContent();
-                }
-            };
-            row.querySelector('.stbs-ch-exp').onclick = (e) => { e.stopPropagation(); toggleExp(); };
-            row.querySelector('.stbs-char-head').onclick = (e) => { if (!e.target.closest('button')) toggleExp(); };
+                renderModalContent();
+            } else {
+                expandedNorms.add(norm);
+                if (previewFocusChar !== previewTarget) setPreviewChar(previewTarget);
+                else renderModalContent();
+            }
+        };
+        row.querySelector('.stbs-ch-exp').onclick = (e) => { e.stopPropagation(); toggleExp(); };
+        row.querySelector('.stbs-char-head').onclick = (e) => { if (!e.target.closest('button')) toggleExp(); };
 
-            if (isExpanded) {
-                const detail = row.querySelector('.stbs-char-detail');
-                detail.innerHTML = `
-                    <div class="stbs-char-tabs">
-                        <button type="button" class="stbs-char-tab ${curTab === 'look' ? 'active' : ''}" data-ct="look">外观</button>
-                        <button type="button" class="stbs-char-tab ${curTab === 'avatar' ? 'active' : ''}" data-ct="avatar">头像${moodCount > 0 ? ` (${moodCount})` : ''}</button>
-                        <button type="button" class="stbs-char-tab ${curTab === 'alias' ? 'active' : ''}" data-ct="alias">别称${myAliases.length > 0 ? ` (${myAliases.length})` : ''}</button>
+        if (isExpanded) {
+            const detail = row.querySelector('.stbs-char-detail');
+            detail.innerHTML = `
+                <div class="stbs-char-tabs">
+                    <button type="button" class="stbs-char-tab ${curTab === 'look' ? 'active' : ''}" data-ct="look">外观</button>
+                    <button type="button" class="stbs-char-tab ${curTab === 'avatar' ? 'active' : ''}" data-ct="avatar">头像${moodCount > 0 ? ` (${moodCount})` : ''}</button>
+                    ${!isDemo ? `<button type="button" class="stbs-char-tab ${curTab === 'alias' ? 'active' : ''}" data-ct="alias">别称${myAliases.length > 0 ? ` (${myAliases.length})` : ''}</button>` : ''}
+                </div>
+                <div class="stbs-char-pane"></div>
+            `;
+            detail.querySelectorAll('.stbs-char-tab').forEach((tb) => {
+                tb.onclick = () => { activeCharTab.set(norm, tb.dataset.ct); renderModalContent(); };
+            });
+
+            const pane = detail.querySelector('.stbs-char-pane');
+            if (curTab === 'look') {
+                pane.innerHTML = `
+                    ${isDemo ? `<div class="stbs-row" style="gap:6px; margin-bottom:6px;"><span class="stbs-muted" style="font-size:12px;">演示名称</span><input class="stbs-input stbs-demo-name" value="${escapeHtml(displayName)}" style="flex:1;" /></div>` : ''}
+                    <div class="stbs-grid-2">
+                        <select class="stbs-select stbs-ov-pal">
+                            <option value="">配色：自动</option>
+                            ${palettes.map((p) => `<option value="${escapeHtml(p.id)}" ${ov.paletteId === p.id ? 'selected' : ''}>配色：${escapeHtml(p.name)}</option>`).join('')}
+                        </select>
+                        <select class="stbs-select stbs-ov-sty">
+                            <option value="">样式：自动</option>
+                            ${styles.map((st) => `<option value="${escapeHtml(st.id)}" ${ov.styleId === st.id ? 'selected' : ''}>样式：${escapeHtml(st.name)}</option>`).join('')}
+                        </select>
+                        <select class="stbs-select stbs-ov-mot">
+                            <option value="">动效：跟随全局</option>
+                            <option value="none" ${ov.dialogueMotion === 'none' ? 'selected' : ''}>动效：关闭</option>
+                            ${motions.map((mt) => `<option value="${escapeHtml(mt.id)}" ${ov.dialogueMotion === mt.id ? 'selected' : ''}>动效：${escapeHtml(mt.name)}</option>`).join('')}
+                        </select>
+                        <select class="stbs-select stbs-ov-gen">
+                            <option value="">性别：自动（当前 ${gInfo.gender === 'female' ? '女' : gInfo.gender === 'male' ? '男' : '未知'}）</option>
+                            <option value="female" ${ov.gender === 'female' ? 'selected' : ''}>性别：女</option>
+                            <option value="male" ${ov.gender === 'male' ? 'selected' : ''}>性别：男</option>
+                            <option value="unknown" ${ov.gender === 'unknown' ? 'selected' : ''}>性别：未知</option>
+                        </select>
                     </div>
-                    <div class="stbs-char-pane"></div>
+                    <div class="stbs-row" style="justify-content:flex-end; gap:6px; margin-top:6px;">
+                        <button type="button" class="stbs-btn stbs-btn-sm stbs-ov-reroll">随机外观</button>
+                        ${!isDemo && overrides[norm] ? `<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-ov-del">${inChatNorms.has(norm) ? '重置' : '删除'}</button>` : ''}
+                    </div>
                 `;
-                detail.querySelectorAll('.stbs-char-tab').forEach((tb) => {
-                    tb.onclick = () => { activeCharTab.set(norm, tb.dataset.ct); renderModalContent(); };
-                });
-
-                const pane = detail.querySelector('.stbs-char-pane');
-                if (curTab === 'look') {
-                    pane.innerHTML = `
-                        <div class="stbs-grid-2">
-                            <select class="stbs-select stbs-ov-pal">
-                                <option value="">配色：自动</option>
-                                ${palettes.map((p) => `<option value="${escapeHtml(p.id)}" ${ov.paletteId === p.id ? 'selected' : ''}>配色：${escapeHtml(p.name)}</option>`).join('')}
-                            </select>
-                            <select class="stbs-select stbs-ov-sty">
-                                <option value="">样式：自动</option>
-                                ${styles.map((st) => `<option value="${escapeHtml(st.id)}" ${ov.styleId === st.id ? 'selected' : ''}>样式：${escapeHtml(st.name)}</option>`).join('')}
-                            </select>
-                            <select class="stbs-select stbs-ov-mot">
-                                <option value="">动效：跟随全局</option>
-                                <option value="none" ${ov.dialogueMotion === 'none' ? 'selected' : ''}>动效：关闭</option>
-                                ${motions.map((mt) => `<option value="${escapeHtml(mt.id)}" ${ov.dialogueMotion === mt.id ? 'selected' : ''}>动效：${escapeHtml(mt.name)}</option>`).join('')}
-                            </select>
-                            <select class="stbs-select stbs-ov-gen">
-                                <option value="">性别：自动（当前 ${gInfo.gender === 'female' ? '女' : gInfo.gender === 'male' ? '男' : '未知'}）</option>
-                                <option value="female" ${ov.gender === 'female' ? 'selected' : ''}>性别：女</option>
-                                <option value="male" ${ov.gender === 'male' ? 'selected' : ''}>性别：男</option>
-                                <option value="unknown" ${ov.gender === 'unknown' ? 'selected' : ''}>性别：未知</option>
-                            </select>
-                        </div>
-                        <div class="stbs-row" style="justify-content:flex-end; gap:6px; margin-top:6px;">
-                            <button type="button" class="stbs-btn stbs-btn-sm stbs-ov-reroll">随机外观</button>
-                            ${overrides[norm] ? `<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-ov-del">${inChatNorms.has(norm) ? '重置' : '删除'}</button>` : ''}
-                        </div>
-                    `;
-                    pane.querySelector('.stbs-ov-pal').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.paletteId = e.target.value; else delete t.paletteId; saveSettings(); onRerenderAll(); setPreviewChar(displayName); };
-                    pane.querySelector('.stbs-ov-sty').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.styleId = e.target.value; else delete t.styleId; saveSettings(); onRerenderAll(); setPreviewChar(displayName); };
-                    pane.querySelector('.stbs-ov-mot').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.dialogueMotion = e.target.value; else delete t.dialogueMotion; saveSettings(); onRerenderAll(); setPreviewChar(displayName); };
-                    pane.querySelector('.stbs-ov-gen').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.gender = e.target.value; else delete t.gender; saveSettings(); onRerenderAll(); setPreviewChar(displayName); };
-                    pane.querySelector('.stbs-ov-reroll').onclick = () => {
-                        const t = ensureOv();
-                        delete t.paletteId; delete t.styleId; delete t.dialogueMotion; delete t.thoughtMotion;
-                        t.rerollSalt = (Number(t.rerollSalt) || 0) + 1;
-                        saveSettings(); onRerenderAll(); setPreviewChar(displayName);
+                const demoNameInp = pane.querySelector('.stbs-demo-name');
+                if (demoNameInp) {
+                    demoNameInp.onchange = () => {
+                        ensureOv().displayName = demoNameInp.value.trim() || DEMO_CHAR_NAME;
+                        saveSettings(); renderModalContent();
                     };
-                    const delBtn = pane.querySelector('.stbs-ov-del');
-                    if (delBtn) delBtn.onclick = removeCharacter;
-                } else if (curTab === 'avatar') {
-                    renderMoodPortraitPanel(pane, {
-                        norm, displayName, ensureOv, notify,
-                        genderText: (ov.gender || gInfo.gender) === 'female' ? '女性' : ((ov.gender || gInfo.gender) === 'male' ? '男性' : '未知'),
-                        onChanged: (rerender) => { if (rerender) onRerenderAll(); renderModalContent(); },
-                    });
-                    renderCharacterAvatarSection(pane, {
-                        norm, displayName, ensureOv, notify,
-                        onChanged: () => { onRerenderAll(); renderModalContent(); },
-                    });
-                } else {
+                }
+                pane.querySelector('.stbs-ov-pal').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.paletteId = e.target.value; else delete t.paletteId; saveSettings(); if (!isDemo) onRerenderAll(); setPreviewChar(previewTarget); };
+                pane.querySelector('.stbs-ov-sty').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.styleId = e.target.value; else delete t.styleId; saveSettings(); if (!isDemo) onRerenderAll(); setPreviewChar(previewTarget); };
+                pane.querySelector('.stbs-ov-mot').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.dialogueMotion = e.target.value; else delete t.dialogueMotion; saveSettings(); if (!isDemo) onRerenderAll(); setPreviewChar(previewTarget); };
+                pane.querySelector('.stbs-ov-gen').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.gender = e.target.value; else delete t.gender; saveSettings(); if (!isDemo) onRerenderAll(); setPreviewChar(previewTarget); };
+                pane.querySelector('.stbs-ov-reroll').onclick = () => {
+                    const t = ensureOv();
+                    delete t.paletteId; delete t.styleId; delete t.dialogueMotion; delete t.thoughtMotion;
+                    t.rerollSalt = (Number(t.rerollSalt) || 0) + 1;
+                    saveSettings(); if (!isDemo) onRerenderAll(); setPreviewChar(previewTarget);
+                };
+                const delBtn = pane.querySelector('.stbs-ov-del');
+                if (delBtn) delBtn.onclick = removeCharacter;
+            } else if (curTab === 'avatar') {
+                renderMoodPortraitPanel(pane, {
+                    norm, displayName, ensureOv, notify,
+                    genderText: (ov.gender || gInfo.gender) === 'female' ? '女性' : ((ov.gender || gInfo.gender) === 'male' ? '男性' : '未知'),
+                    onChanged: (rerender) => { if (rerender && !isDemo) onRerenderAll(); renderModalContent(); },
+                });
+                renderCharacterAvatarSection(pane, {
+                    norm, displayName, ensureOv, notify,
+                    onChanged: () => { if (!isDemo) onRerenderAll(); renderModalContent(); },
+                });
+            } else {
                     pane.innerHTML = `
                         <div class="stbs-row" style="gap:6px;">
                             <input class="stbs-input stbs-al-in" placeholder="输入别称（逗号、顿号或空格隔开可填多个）" style="flex:1;" />
@@ -353,5 +383,4 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
             }
             listEl.appendChild(row);
         });
-    }
 }

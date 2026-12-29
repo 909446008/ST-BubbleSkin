@@ -81,6 +81,11 @@ export function resolveGender(rawName, isUnknown = false) {
     const norm = normalizeName(rawName);
     if (!norm) return { gender: 'unknown', source: 'unknown' };
 
+    if (norm === '__stbs_demo__') {
+        const dg = settings.demoProfile?.gender;
+        return { gender: (dg === 'female' || dg === 'male' || dg === 'unknown') ? dg : 'female', source: 'manual' };
+    }
+
     // 1. 手动全局映射
     const manual = settings.characterOverrides?.[norm]?.gender;
     if (manual === 'female' || manual === 'male' || manual === 'unknown') {

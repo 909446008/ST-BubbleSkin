@@ -23,7 +23,7 @@ let editTemplates = false;
 export function renderMoodPortraitPanel(container, { norm, displayName, genderText, ensureOv, notify, onChanged }) {
     const mp = getPortraitConfig();
     const s = getSettings();
-    const ov = s.characterOverrides?.[norm] || {};
+    const ov = norm === '__stbs_demo__' ? (s.demoProfile || {}) : (s.characterOverrides?.[norm] || {});
     const appearance = { ...(ov.appearance || {}) };
     const isOpen = openNorms.has(norm);
     const profiles = getImageProfiles();

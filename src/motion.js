@@ -115,7 +115,9 @@ export function resolveBubbleMotion({
     const m = s.motion || {};
     const isThought = type === 'thought';
     const norm = isUnknown ? '' : normalizeName(rawName);
-    const ov = (!isUnknown && norm && s.characterOverrides?.[norm]) ? s.characterOverrides[norm] : {};
+    const ov = (!isUnknown && norm)
+        ? (norm === '__stbs_demo__' ? (s.demoProfile || {}) : (s.characterOverrides?.[norm] || {}))
+        : {};
 
     const mode = isThought ? (m.thoughtMode || 'global') : (m.dialogueMode || 'global');
     const globalPick = isThought ? (m.thoughtMotion || 'undercurrent') : (m.dialogueMotion || 'breathe');

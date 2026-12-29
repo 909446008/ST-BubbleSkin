@@ -9,6 +9,8 @@ import {
     createDefaultRuleGroups,
     exportSettingsBundle,
     importSettingsBundle,
+    DEMO_CHAR_KEY,
+    DEMO_CHAR_NAME,
 } from './settings.js';
 import {
     getAllPalettes,
@@ -66,38 +68,27 @@ import { buildAvatarPromptWithAI, generateAvatarImage } from './image-gen.js';
 import { saveAvatarBlob, deleteAvatarBlob, isIdbRef, idbRefToKey, collectUsedAvatarRefs, resolveIdbAvatarUrl } from './avatar-store.js';
 import { openAvatarLightbox, openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
 
-const APP_VERSION = 'v2.10.0';
+const APP_VERSION = 'v2.11.0';
 const DEFAULT_PREVIEW_SAMPLE = `窗外细雨敲打着玻璃，壁炉里的木柴发出轻微的噼啪声。
-[[BUBBLE|type=对白|name=林晚|mood=温柔]]
+[[BUBBLE|type=对白|mood=温柔]]
 雨这么大，快进来烤烤火吧，茶还温着。
 [[END]]
-[[BUBBLE|type=心声|name=林晚|mood=警觉]]
+[[BUBBLE|type=心声|mood=警觉]]
 门外的脚步声停在第三级台阶，并不是熟客。
 [[END]]
-[[BUBBLE|type=对白|name=林晚|mood=欣喜]]
+[[BUBBLE|type=对白|mood=欣喜]]
 太好了，你把那本旧笔记完整带回来了！
 [[END]]
-[[BUBBLE|type=心声|name=林晚|mood=思索]]
-夹页里的日期被撕去了一角，他究竟隐瞒了什么？
-[[END]]
-[[BUBBLE|type=对白|name=林晚|mood=冷静]]
-先别声张，把门锁好，我们从头梳理一遍。
-[[END]]
-[[BUBBLE|type=心声|name=林晚|mood=委屈]]
+[[BUBBLE|type=心声|mood=委屈]]
 明明说过不会再一个人涉险的……
 [[END]]
-[[BUBBLE|type=对白|name=林晚|mood=愤怒]]
+[[BUBBLE|type=对白|mood=愤怒]]
 谁允许你擅自动那份封存档案的？
 [[END]]
-[[BUBBLE|type=对白|name=林晚|mood=坚定]]
-既然已经走到这一步，就没有退缩的理由。
-[[END]]
-[[BUBBLE|type=心声|name=林晚|mood=偏执]]
+[[BUBBLE|type=心声|mood=偏执]]
 哪怕全世界都背过身去，你也只能留在我视线之内。
 [[END]]
-[[BUBBLE|type=心声|name=林晚|mood=惊恐]]
-不对……那道影子刚才明明还在窗外！
-[[END]]`;
+「如果开启了引号规则，连不写标签的普通对话也会自动成泡。」`;
 
 const MAIN_TABS = [
     {
@@ -767,7 +758,10 @@ export function openSettingsModal() {
                             <button type="button" class="stbs-pill" data-f="dialogue">对白</button>
                             <button type="button" class="stbs-pill" data-f="thought">心声</button>
                         </div>
-                        <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-canvas-edit-btn">编辑样例</button>
+                        <div style="display:flex; gap:5px; align-items:center;">
+                            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-canvas-host-bg" title="切换是否继承当前酒馆聊天区背景与字体">酒馆底色</button>
+                            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-canvas-edit-btn">编辑样例</button>
+                        </div>
                     </div>
                     <div class="stbs-canvas-editor" id="stbs-canvas-editor" style="display:none;">
                         <textarea class="stbs-textarea" id="stbs-canvas-ta" style="min-height:92px;"></textarea>
@@ -896,6 +890,12 @@ export function openSettingsModal() {
             renderLiveCanvas();
         };
     });
+    modalOverlay.querySelector('#stbs-canvas-host-bg').onclick = () => {
+        const cur = getSettings();
+        cur.previewFollowHostTheme = cur.previewFollowHostTheme === false;
+        saveSettings();
+        renderLiveCanvas();
+    };
     const editorBox = modalOverlay.querySelector('#stbs-canvas-editor');
     const editorTa = modalOverlay.querySelector('#stbs-canvas-ta');
     modalOverlay.querySelector('#stbs-canvas-edit-btn').onclick = () => {
@@ -1061,6 +1061,50 @@ function applyPreviewOverrides(el, { styleId = '', palette = null, motionId = ''
     }
 }
 
+function syncPreviewCanvasHostTheme(canvasBody, effMode) {
+    const s = getSettings();
+    const follow = s.previewFollowHostTheme !== false;
+    const hostBtn = modalOverlay?.querySelector('#stbs-canvas-host-bg');
+    if (hostBtn) hostBtn.classList.toggle('stbs-btn-primary', follow);
+
+    canvasBody.style.background = '';
+    canvasBody.style.backgroundImage = '';
+    canvasBody.style.backgroundSize = '';
+    canvasBody.style.color = '';
+    canvasBody.style.fontFamily = '';
+    canvasBody.style.fontSize = '';
+    if (!follow || typeof getComputedStyle !== 'function') return;
+
+    try {
+        const chatEl = document.querySelector('#chat');
+        const mesTextEl = document.querySelector('#chat .mes_text');
+        const bgHost = document.querySelector('#bg1') || document.body;
+        const rootStyle = getComputedStyle(document.documentElement);
+        const chatStyle = chatEl ? getComputedStyle(chatEl) : null;
+        const textStyle = mesTextEl ? getComputedStyle(mesTextEl) : chatStyle;
+        const bgStyle = bgHost ? getComputedStyle(bgHost) : null;
+
+        const blurTint = rootStyle.getPropertyValue('--SmartThemeBlurTintColor').trim();
+        const bodyCol = rootStyle.getPropertyValue('--SmartThemeBodyColor').trim();
+        const chatBg = chatStyle?.backgroundColor || '';
+        const hostBgImg = bgStyle?.backgroundImage && bgStyle.backgroundImage !== 'none' ? bgStyle.backgroundImage : '';
+
+        if (hostBgImg) {
+            const tint = blurTint || (effMode === 'light' ? 'rgba(246, 247, 251, 0.78)' : 'rgba(14, 16, 24, 0.78)');
+            canvasBody.style.backgroundImage = `linear-gradient(${tint}, ${tint}), ${hostBgImg}`;
+            canvasBody.style.backgroundSize = 'cover';
+        } else if (blurTint) {
+            canvasBody.style.background = blurTint;
+        } else if (chatBg && chatBg !== 'rgba(0, 0, 0, 0)' && chatBg !== 'transparent') {
+            canvasBody.style.background = chatBg;
+        }
+        if (bodyCol) canvasBody.style.color = bodyCol;
+        else if (textStyle?.color) canvasBody.style.color = textStyle.color;
+        if (textStyle?.fontFamily) canvasBody.style.fontFamily = textStyle.fontFamily;
+        if (textStyle?.fontSize) canvasBody.style.fontSize = textStyle.fontSize;
+    } catch { /* ignore */ }
+}
+
 function renderLiveCanvas() {
     if (!modalOverlay) return;
     const body = modalOverlay.querySelector('#stbs-canvas-body');
@@ -1078,6 +1122,9 @@ function renderLiveCanvas() {
     const allPalettes = getAllPalettes();
     const allStyles = getAllStyles();
     const allMotions = getAllMotions();
+    const demoDisplay = s.demoProfile?.displayName || DEMO_CHAR_NAME;
+
+    syncPreviewCanvasHostTheme(body, effMode);
 
     const activeDraft = (activeMainTab === 'ai' && activeSubByMain.ai === 'style' && aiStyleDraft)
         ? aiStyleDraft
@@ -1092,16 +1139,19 @@ function renderLiveCanvas() {
         swapBtn.style.display = 'inline-flex';
         resetBtn.style.display = 'none';
         const tip = document.createElement('div');
-        tip.className = 'stbs-canvas-narr';
+        tip.className = 'stbs-canvas-narr stbs-narration';
         tip.textContent = `配色：${pal?.name || '默认'}`;
         body.appendChild(tip);
         const items = [
-            { type: 'dialogue', name: '林晚', mood: '温柔', text: '雨还没停，进来坐会儿再走吧。' },
-            { type: 'thought', name: '林晚', mood: '警觉', text: '门外的脚步声停在第三级台阶，不是熟客。' },
+            { type: 'dialogue', mood: '温柔', text: '雨还没停，进来坐会儿再走吧。' },
+            { type: 'thought', mood: '警觉', text: '门外的脚步声停在第三级台阶，不是熟客。' },
         ];
         items.forEach((it) => {
             if (previewFilter !== 'all' && it.type !== previewFilter) return;
-            const el = buildBubbleElement({ type: it.type, rawName: it.name, rawMood: it.mood, bodyText: it.text, themeMode: effMode, isPreview: true });
+            const el = buildBubbleElement({
+                type: it.type, rawName: demoDisplay, overrideKey: DEMO_CHAR_KEY,
+                rawMood: it.mood, bodyText: it.text, themeMode: effMode, isPreview: true,
+            });
             applyPreviewOverrides(el, { styleId: '__preview__', palette: pal, effMode });
             body.appendChild(el);
         });
@@ -1111,14 +1161,16 @@ function renderLiveCanvas() {
     injectCustomStylesCss();
     swapBtn.style.display = 'none';
 
+    const isDemoFocus = !previewFocusChar || previewFocusChar === DEMO_CHAR_KEY;
+    const focusCharLabel = previewFocusChar === DEMO_CHAR_KEY ? demoDisplay : previewFocusChar;
     const focusPal = previewFocusPaletteId ? allPalettes.find((p) => p.id === previewFocusPaletteId) : null;
     const focusStyle = previewFocusStyleId ? allStyles.find((st) => st.id === previewFocusStyleId) : null;
     const focusMotion = previewFocusMotionId ? allMotions.find((mt) => mt.id === previewFocusMotionId) : null;
-    const hasFocus = Boolean(focusPal || focusStyle || focusMotion || previewFocusChar);
+    const hasFocus = Boolean(focusPal || focusStyle || focusMotion || (previewFocusChar && previewFocusChar !== DEMO_CHAR_KEY));
     resetBtn.style.display = hasFocus ? 'inline-flex' : 'none';
 
     const tags = [
-        previewFocusChar || '',
+        focusCharLabel || '',
         focusStyle ? focusStyle.name : '',
         focusPal ? focusPal.name : '',
         focusMotion ? focusMotion.name : '',
@@ -1127,51 +1179,27 @@ function renderLiveCanvas() {
         ? `预览 · ${tags.join(' / ')}`
         : (s.enabled ? `预览 · ${effMode === 'dark' ? '深色' : '浅色'}` : '预览（已停用）');
 
-    if (previewFocusChar) {
-        const samples = [
-            { type: 'dialogue', mood: '温柔', text: '雨声小了些，先喝口热茶吧。' },
-            { type: 'thought', mood: '警觉', text: '前面那盏灯，刚才分明还是灭着的。' },
-            { type: 'dialogue', mood: '欣喜', text: '太好了，你把那本笔记带回来了！' },
-            { type: 'thought', mood: '委屈', text: '明明说过不会再一个人涉险的……' },
-            { type: 'dialogue', mood: '愤怒', text: '谁允许你擅自动那份档案的？' },
-            { type: 'thought', mood: '偏执', text: '不管发生什么，你都不能离开我视线。' },
-        ];
-        samples.forEach((it) => {
-            if (previewFilter !== 'all' && it.type !== previewFilter) return;
-            const el = buildBubbleElement({
-                type: it.type,
-                rawName: previewFocusChar,
-                rawMood: it.mood,
-                bodyText: it.text,
-                themeMode: effMode,
-                isPreview: true,
-            });
-            applyPreviewOverrides(el, {
-                styleId: previewFocusStyleId,
-                palette: focusPal,
-                motionId: previewFocusMotionId,
-                effMode,
-            });
-            body.appendChild(el);
-        });
-        return;
-    }
-
+    // 统一走真实规则解析器：编辑样例实时生效，选中谁就由谁来演整套样例
     const rawSample = (s.previewSampleText && s.previewSampleText.trim()) ? s.previewSampleText : DEFAULT_PREVIEW_SAMPLE;
     const parsed = testParseText(rawSample, s.ruleGroups);
     parsed.forEach((item) => {
         if (item.kind === 'narration') {
             if (previewFilter !== 'all') return;
             const p = document.createElement('div');
-            p.className = 'stbs-canvas-narr';
+            p.className = 'stbs-canvas-narr stbs-narration';
             p.textContent = item.body;
             body.appendChild(p);
             return;
         }
         if (previewFilter !== 'all' && item.type !== previewFilter) return;
+        const explicitName = (item.name && item.name !== '未知') ? item.name : '';
+        const useRealFocus = !isDemoFocus;
+        const actorName = useRealFocus ? previewFocusChar : (explicitName || demoDisplay);
+        const actorKey = useRealFocus ? '' : (explicitName ? '' : DEMO_CHAR_KEY);
         const el = buildBubbleElement({
             type: item.type,
-            rawName: item.name || '林晚',
+            rawName: actorName,
+            overrideKey: actorKey,
             rawMood: item.mood,
             bodyText: item.body,
             themeMode: effMode,
@@ -2404,6 +2432,7 @@ function renderAiPaletteSub(body) {
                 rawMood: '温柔',
                 bodyText: '窗外起风了，把灯再拨亮一点吧。',
                 themeMode: effMode,
+                isPreview: true,
             });
             sample.style.setProperty('--stbs-bg', c.bg);
             sample.style.setProperty('--stbs-bg2', c.bg2 || c.bg);
@@ -2526,7 +2555,7 @@ function renderAiFormatSub(body) {
             } else {
                 hitBubbles++;
                 bubblePreview.appendChild(buildBubbleElement({
-                    type: item.type, rawName: item.name, rawMood: item.mood, bodyText: item.body, themeMode: effMode,
+                    type: item.type, rawName: item.name, rawMood: item.mood, bodyText: item.body, themeMode: effMode, isPreview: true,
                 }));
             }
         });

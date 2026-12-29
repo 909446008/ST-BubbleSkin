@@ -245,8 +245,10 @@ export function createDefaultSettings() {
         imageAutoReadContext: true,
         /** IndexedDB 头像库中锁定保护不被清理的 key 列表 */
         lockedAvatarKeys: [],
-        /** 是否已主动删除内置示例角色「林晚」（删除后不再自动恢复） */
-        demoCharDismissed: false,
+        /** 右侧预览画布是否继承当前酒馆 UI 主题底色与字体 */
+        previewFollowHostTheme: true,
+        /** 独立隔离的演示人物档案（不与真实聊天角色冲突，支持改名与重置） */
+        demoProfile: createDemoCharacterOverride(),
         /** 样式启用状态与自定义/AI 生成样式池 */
         disabledStyles: [],
         customStyles: [],
@@ -350,11 +352,12 @@ function ensureBuiltinRulesMigrated(settings) {
     }
 }
 
-export const DEMO_CHAR_NAME = '林晚';
+export const DEMO_CHAR_KEY = '__stbs_demo__';
+export const DEMO_CHAR_NAME = '林晚（示例）';
 
 export function createDemoCharacterOverride() {
     return {
-        isGlobal: true,
+        displayName: DEMO_CHAR_NAME,
         gender: 'female',
         appearance: {
             identity: '22岁东亚年轻女性',
@@ -380,20 +383,23 @@ export function createDemoCharacterOverride() {
 }
 
 function ensureDemoCharacterSeeded(settings) {
-    if (settings.demoCharDismissed) return;
-    if (!settings.characterOverrides || typeof settings.characterOverrides !== 'object') {
-        settings.characterOverrides = {};
+    if (!settings.demoProfile || typeof settings.demoProfile !== 'object') {
+        settings.demoProfile = createDemoCharacterOverride();
+    } else {
+        if (!settings.demoProfile.displayName) settings.demoProfile.displayName = DEMO_CHAR_NAME;
+        if (!settings.demoProfile.moodAvatars || typeof settings.demoProfile.moodAvatars !== 'object') {
+            settings.demoProfile.moodAvatars = createDemoCharacterOverride().moodAvatars;
+        }
+        if (!settings.demoProfile.appearance) {
+            settings.demoProfile.appearance = createDemoCharacterOverride().appearance;
+        }
     }
-    const existing = settings.characterOverrides[DEMO_CHAR_NAME];
-    const isLegacyEmptyStub = existing
-        && !existing.avatarUrl
-        && (!existing.moodAvatars || Object.keys(existing.moodAvatars).length === 0)
-        && !existing.paletteId
-        && !existing.styleId;
-    if (!existing || isLegacyEmptyStub) {
-        settings.characterOverrides[DEMO_CHAR_NAME] = createDemoCharacterOverride();
-    } else if (!existing.appearance && String(existing.avatarUrl || '').startsWith('assets/demo')) {
-        existing.appearance = createDemoCharacterOverride().appearance;
+    // 清理早期版本写入 characterOverrides['林晚'] 的自动演示壳，彻底与真实正文角色隔离
+    const legacy = settings.characterOverrides?.['林晚'];
+    if (legacy) {
+        const isAutoDemo = String(legacy.avatarUrl || '').startsWith('assets/demo/')
+            || (!legacy.avatarUrl && (!legacy.moodAvatars || Object.keys(legacy.moodAvatars).length === 0) && !legacy.paletteId && !legacy.styleId);
+        if (isAutoDemo) delete settings.characterOverrides['林晚'];
     }
 }
 

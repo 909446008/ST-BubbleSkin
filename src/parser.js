@@ -523,6 +523,7 @@ export function buildBubbleElement({
     bodyText,
     streaming = false,
     isPreview = false,
+    overrideKey = '',
     themeMode = 'dark',
     unknownIndex = 0,
     messageSeed = '',
@@ -533,10 +534,10 @@ export function buildBubbleElement({
     onGenderUpdated = null,
     onAliasMapped = null,
 }) {
-    const unknown = isUnknownName(rawName);
+    const unknown = !overrideKey && isUnknownName(rawName);
     const displayName = cleanDisplayName(rawName);
     const rawNorm = normalizeName(displayName);
-    const norm = unknown ? '' : (resolveCanonicalName(displayName, knownNames) || rawNorm);
+    const norm = overrideKey || (unknown ? '' : (resolveCanonicalName(displayName, knownNames) || rawNorm));
     const visualKey = norm || displayName;
     const glyph = getAvatarGlyph(displayName);
 

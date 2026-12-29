@@ -346,7 +346,9 @@ export function resolveCharacterVisual({ rawName, isUnknown, unknownIndex = 0, m
     }
 
     const norm = normalizeName(rawName);
-    const override = (settings.characterOverrides && settings.characterOverrides[norm]) || {};
+    const override = norm === '__stbs_demo__'
+        ? (settings.demoProfile || {})
+        : ((settings.characterOverrides && settings.characterOverrides[norm]) || {});
     const globalSalt = settings.globalSeedSalt ? `::g${settings.globalSeedSalt}` : '';
     const salt = `${globalSalt}${override.rerollSalt ? `::r${override.rerollSalt}` : ''}`;
 

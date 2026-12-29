@@ -52,7 +52,8 @@ export function mountThumbImg(boxEl, ref) {
 }
 
 export function renderCharacterAvatarSection(container, { norm, displayName, ensureOv, onChanged, notify }) {
-    const ov = getSettings().characterOverrides?.[norm] || {};
+    const s = getSettings();
+    const ov = norm === '__stbs_demo__' ? (s.demoProfile || {}) : (s.characterOverrides?.[norm] || {});
     const buckets = getMoodBuckets();
     const moodMap = ov.moodAvatars || {};
     const mainRef = ov.avatarUrl || '';

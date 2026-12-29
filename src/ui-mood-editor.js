@@ -104,17 +104,34 @@ export function openMoodBucketEditorModal({ bucket, mode = 'dark', onSaved, noti
             wordsBox.innerHTML = '<span class="stbs-muted" style="font-size:11.5px;">暂无细分词，可在下方添加</span>';
             return;
         }
+        const customSet = new Set(customWords);
         allWords.forEach((w) => {
             const nk = normalizeIconMoodKey(w);
             const hasOv = Boolean(s.moodWordIcons?.[nk]);
-            const chip = document.createElement('button');
-            chip.type = 'button';
+            const isUserWord = customSet.has(w);
+            const chip = document.createElement('span');
             chip.className = `stbs-mw-chip ${hasOv ? 'is-custom' : ''}`;
-            chip.title = `设置「${w}」专属图标`;
+            chip.title = `点击设置「${w}」专属图标`;
             chip.appendChild(createMoodIconElement(resolveMoodIcon(w, bucket.id), w));
             const sp = document.createElement('span');
             sp.textContent = w;
             chip.appendChild(sp);
+            if (isUserWord) {
+                const del = document.createElement('button');
+                del.type = 'button';
+                del.className = 'stbs-mw-del';
+                del.title = `删除「${w}」`;
+                del.textContent = '×';
+                del.onclick = (e) => {
+                    e.stopPropagation();
+                    const cur = getSettings();
+                    if (cur.moodOverrides) delete cur.moodOverrides[w];
+                    if (cur.moodWordIcons) delete cur.moodWordIcons[nk];
+                    saveSettings(); paintWords();
+                    if (typeof onSaved === 'function') onSaved();
+                };
+                chip.appendChild(del);
+            }
             chip.onclick = () => openMoodIconPicker({
                 currentIcon: s.moodWordIcons?.[nk] || '',
                 title: `细分词图标 · ${w}`,

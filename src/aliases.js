@@ -217,7 +217,7 @@ export function resolveAvatarImageUrl(canonicalNorm, rawName = '', moodBucketId 
     const norm = canonicalNorm || normalizeName(rawName);
     if (!norm) return '';
 
-    const ov = s.characterOverrides?.[norm];
+    const ov = norm === '__stbs_demo__' ? s.demoProfile : s.characterOverrides?.[norm];
     if (ov) {
         if (moodBucketId && ov.moodAvatars && typeof ov.moodAvatars[moodBucketId] === 'string' && ov.moodAvatars[moodBucketId].trim()) {
             return resolveAssetOrAvatarUrl(ov.moodAvatars[moodBucketId]);
@@ -226,6 +226,7 @@ export function resolveAvatarImageUrl(canonicalNorm, rawName = '', moodBucketId 
             return resolveAssetOrAvatarUrl(ov.avatarUrl);
         }
     }
+    if (norm === '__stbs_demo__') return '';
 
     if (s.avatarMode !== 'auto_card') return '';
     const ctx = getSTContext();
