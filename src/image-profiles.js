@@ -1,6 +1,6 @@
 /**
  * ST-BubbleSkin · 多生图引擎方案配置管理
- * 预置三类方案：Metheus-Qing（手机本地/柏宝绘）、OpenAI 兼容、第三方 NovelAI
+ * 预置五类方案：Metheus-Qing、OpenAI 兼容、第三方 NovelAI、原版柏宝绘（桥接）、智绘姬（桥接）
  */
 
 import { getSettings, saveSettings } from './settings.js';
@@ -58,6 +58,37 @@ export function createBuiltinImageProfiles() {
             headPrompt: DEFAULT_HEAD_TAGS,
             negativePrompt: DEFAULT_NEG_TAGS,
         },
+        {
+            id: 'img-baibai',
+            name: '原版柏宝绘',
+            engine: 'baibai',
+            apiUrl: '',
+            apiKey: '',
+            model: '',
+            width: 832,
+            height: 832,
+            steps: 28,
+            cfg: 5.5,
+            promptStyle: 'tags',
+            headPrompt: '',
+            negativePrompt: '',
+            saveToHostGallery: false,
+        },
+        {
+            id: 'img-zhihuiji',
+            name: '智绘姬',
+            engine: 'zhihuiji',
+            apiUrl: '',
+            apiKey: '',
+            model: '',
+            width: 832,
+            height: 832,
+            steps: 28,
+            cfg: 5.5,
+            promptStyle: 'tags',
+            headPrompt: '',
+            negativePrompt: '',
+        },
     ];
 }
 
@@ -70,6 +101,16 @@ export function ensureImageProfiles() {
     if (!s.metheusSteps4Migrated) {
         s.imageProfiles.forEach((p) => { if (p.engine === 'metheus' && Number(p.steps) === 20) p.steps = 4; });
         s.metheusSteps4Migrated = true;
+    }
+    if (!s.bridgeImageProfilesMigrated) {
+        const builtins = createBuiltinImageProfiles();
+        for (const eng of ['baibai', 'zhihuiji']) {
+            if (!s.imageProfiles.some((p) => p && p.engine === eng)) {
+                const tpl = builtins.find((b) => b.engine === eng);
+                if (tpl) s.imageProfiles.push(tpl);
+            }
+        }
+        s.bridgeImageProfilesMigrated = true;
     }
     s.imageProfiles.forEach((p) => {
         if (p && p.name === 'Metheus-Qing（手机/柏宝绘）') p.name = 'Metheus-Qing（直连/柏宝绘）';
@@ -91,22 +132,24 @@ export function getImageProfileById(id) {
 
 export function createImageProfile(engine = 'metheus') {
     const list = ensureImageProfiles();
-    const isTags = engine === 'nai';
-    const labelMap = { metheus: 'Metheus 方案', openai: 'OpenAI 生图', nai: 'NovelAI 方案' };
+    const isBridge = engine === 'baibai' || engine === 'zhihuiji';
+    const isTags = engine === 'nai' || isBridge;
+    const labelMap = { metheus: 'Metheus 方案', openai: 'OpenAI 生图', nai: 'NovelAI 方案', baibai: '原版柏宝绘', zhihuiji: '智绘姬' };
     const item = {
         id: `img-${Date.now().toString(36)}`,
         name: `${labelMap[engine] || '生图方案'} ${list.length + 1}`,
         engine,
         apiUrl: engine === 'metheus' ? '/_metheus/img/generate' : '',
         apiKey: '',
-        model: engine === 'nai' ? 'nai-diffusion-4-curated-preview' : (engine === 'openai' ? 'gpt-image-1' : 'MOSS'),
+        model: engine === 'nai' ? 'nai-diffusion-4-curated-preview' : (engine === 'openai' ? 'gpt-image-1' : (engine === 'metheus' ? 'MOSS' : '')),
         width: engine === 'metheus' ? 512 : 832,
         height: engine === 'metheus' ? 512 : 832,
         steps: engine === 'nai' ? 28 : (engine === 'metheus' ? 4 : 20),
         cfg: 5.5,
         promptStyle: isTags ? 'tags' : 'natural',
-        headPrompt: isTags ? DEFAULT_HEAD_TAGS : DEFAULT_HEAD_NATURAL,
-        negativePrompt: isTags ? DEFAULT_NEG_TAGS : DEFAULT_NEG_NATURAL,
+        headPrompt: isBridge ? '' : (isTags ? DEFAULT_HEAD_TAGS : DEFAULT_HEAD_NATURAL),
+        negativePrompt: isBridge ? '' : (isTags ? DEFAULT_NEG_TAGS : DEFAULT_NEG_NATURAL),
+        ...(engine === 'baibai' ? { saveToHostGallery: false } : {}),
     };
     list.push(item);
     saveSettings();

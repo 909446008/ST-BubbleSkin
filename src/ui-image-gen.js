@@ -1,5 +1,6 @@
 /**
- * ST-BubbleSkin · AI 助手 -> 生图引擎（Metheus-Qing / OpenAI 兼容 / 第三方 NovelAI）
+ * ST-BubbleSkin · AI 助手 -> 生图引擎
+ * 支持：Metheus-Qing / 原版柏宝绘（桥接） / 智绘姬（桥接） / OpenAI 兼容 / 第三方 NovelAI
  */
 
 import { escapeHtml, bindSoftConfirm } from './utils.js';
@@ -13,7 +14,7 @@ import {
     createImageProfile,
     deleteImageProfile,
 } from './image-profiles.js';
-import { generateAvatarImage } from './image-gen.js';
+import { generateAvatarImage, detectBaibaiStatus, detectZhihuijiStatus } from './image-gen.js';
 
 let editingImgId = '';
 
@@ -24,15 +25,17 @@ export function renderAiImageEngineSub(body, { notify, renderModalContent }) {
         editingImgId = s.imageDefaultProfileId || profiles[0].id;
     }
     const cur = profiles.find((p) => p.id === editingImgId) || profiles[0];
+    const isBaibai = cur.engine === 'baibai';
+    const isZhihuiji = cur.engine === 'zhihuiji';
+    const isBridge = isBaibai || isZhihuiji;
+    const bridgeStatus = isBaibai ? detectBaibaiStatus() : (isZhihuiji ? detectZhihuijiStatus() : null);
 
     const card = document.createElement('div');
     card.className = 'stbs-card';
     card.innerHTML = `
         <div class="stbs-card-title">
             <span>生图引擎（${profiles.length}）</span>
-            <div style="display:flex; gap:5px; flex-wrap:wrap;">
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-img-add">+ 新增方案</button>
-            </div>
+            <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-img-add">+ 新增方案</button>
         </div>
         <label class="stbs-switch">
             <input type="checkbox" id="stbs-img-autoread" ${s.imageAutoReadContext !== false ? 'checked' : ''} />
@@ -56,6 +59,8 @@ export function renderAiImageEngineSub(body, { notify, renderModalContent }) {
                     <span class="stbs-muted">引擎协议</span>
                     <select class="stbs-select" id="stbs-ig-eng">
                         <option value="metheus" ${cur.engine === 'metheus' ? 'selected' : ''}>Metheus-Qing（直连/柏宝绘）</option>
+                        <option value="baibai" ${isBaibai ? 'selected' : ''}>原版柏宝绘（复用扩展）</option>
+                        <option value="zhihuiji" ${isZhihuiji ? 'selected' : ''}>智绘姬（复用扩展）</option>
                         <option value="openai" ${cur.engine === 'openai' ? 'selected' : ''}>OpenAI 兼容生图</option>
                         <option value="nai" ${cur.engine === 'nai' ? 'selected' : ''}>第三方 NovelAI</option>
                     </select>
@@ -69,35 +74,56 @@ export function renderAiImageEngineSub(body, { notify, renderModalContent }) {
                 </label>
             </div>
 
-            <input class="stbs-input" id="stbs-ig-url" placeholder="${cur.engine === 'metheus' ? '/_metheus/img/generate' : '完整生图接口地址'}" value="${escapeHtml(cur.apiUrl || '')}" />
-            <div class="stbs-row">
-                <input class="stbs-input" id="stbs-ig-key" type="password" placeholder="${cur.engine === 'metheus' ? 'X-Metheus-Token（鉴权密钥）' : (cur.engine === 'nai' ? '第三方 NovelAI API Key' : 'API Key')}" value="${escapeHtml(cur.apiKey || '')}" style="flex:1;" />
-                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ig-eye">显示</button>
-            </div>
-
-            <div class="stbs-grid-2">
-                <input class="stbs-input" id="stbs-ig-model" placeholder="模型名（如 MOSS / nai-diffusion-4）" value="${escapeHtml(cur.model || '')}" />
-                <div style="display:flex; gap:5px; align-items:center;">
-                    <input type="number" class="stbs-input" id="stbs-ig-w" value="${Number(cur.width) || 512}" title="宽度" />
-                    <span class="stbs-muted">×</span>
-                    <input type="number" class="stbs-input" id="stbs-ig-h" value="${Number(cur.height) || 512}" title="高度" />
+            ${isBridge ? `
+                <div class="stbs-ai-banner" style="padding:8px 10px;">
+                    <div style="display:flex; flex-direction:column; gap:2px; min-width:0;">
+                        <span class="${bridgeStatus.ready ? 'stbs-status-ok' : 'stbs-status-err'}">● ${escapeHtml(bridgeStatus.label)}</span>
+                        <span class="stbs-muted">${escapeHtml(bridgeStatus.detail)}</span>
+                    </div>
+                    <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ig-recheck">刷新状态</button>
                 </div>
-                <label class="stbs-row" style="font-size:12px;"><span class="stbs-muted">步数</span><input type="number" class="stbs-input" id="stbs-ig-steps" value="${Number(cur.steps) || 20}" style="width:82px;" /></label>
-                <label class="stbs-row" style="font-size:12px;"><span class="stbs-muted">CFG</span><input type="number" step="0.5" class="stbs-input" id="stbs-ig-cfg" value="${Number(cur.cfg) || 5}" style="width:82px;" /></label>
-            </div>
+                ${isBaibai ? `<label class="stbs-switch"><input type="checkbox" id="stbs-ig-save-host" ${cur.saveToHostGallery ? 'checked' : ''} /> 同步存入柏宝绘图库</label>` : `
+                    <div class="stbs-row">
+                        <span class="stbs-muted" style="font-size:12px;">目标尺寸</span>
+                        <div style="display:flex; gap:5px; align-items:center;">
+                            <input type="number" class="stbs-input" id="stbs-ig-w" value="${Number(cur.width) || 832}" style="width:76px;" title="宽度" />
+                            <span class="stbs-muted">×</span>
+                            <input type="number" class="stbs-input" id="stbs-ig-h" value="${Number(cur.height) || 832}" style="width:76px;" title="高度" />
+                        </div>
+                    </div>
+                `}
+            ` : `
+                <input class="stbs-input" id="stbs-ig-url" placeholder="${cur.engine === 'metheus' ? '/_metheus/img/generate' : '完整生图接口地址'}" value="${escapeHtml(cur.apiUrl || '')}" />
+                <div class="stbs-row">
+                    <input class="stbs-input" id="stbs-ig-key" type="password" placeholder="${cur.engine === 'metheus' ? 'X-Metheus-Token（鉴权密钥）' : (cur.engine === 'nai' ? '第三方 NovelAI API Key' : 'API Key')}" value="${escapeHtml(cur.apiKey || '')}" style="flex:1;" />
+                    <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ig-eye">显示</button>
+                </div>
+                <div class="stbs-grid-2">
+                    <input class="stbs-input" id="stbs-ig-model" placeholder="模型名（如 MOSS / nai-diffusion-4）" value="${escapeHtml(cur.model || '')}" />
+                    <div style="display:flex; gap:5px; align-items:center;">
+                        <input type="number" class="stbs-input" id="stbs-ig-w" value="${Number(cur.width) || 512}" title="宽度" />
+                        <span class="stbs-muted">×</span>
+                        <input type="number" class="stbs-input" id="stbs-ig-h" value="${Number(cur.height) || 512}" title="高度" />
+                    </div>
+                    <label class="stbs-row" style="font-size:12px;"><span class="stbs-muted">步数</span><input type="number" class="stbs-input" id="stbs-ig-steps" value="${Number(cur.steps) || 20}" style="width:82px;" /></label>
+                    <label class="stbs-row" style="font-size:12px;"><span class="stbs-muted">CFG</span><input type="number" step="0.5" class="stbs-input" id="stbs-ig-cfg" value="${Number(cur.cfg) || 5}" style="width:82px;" /></label>
+                </div>
+            `}
 
             <div style="display:flex; flex-direction:column; gap:4px;">
                 <div class="stbs-row">
-                    <span class="stbs-muted">固定正向头部提示词（尺寸与构图）</span>
-                    <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ig-reset-head">恢复内置</button>
+                    <span class="stbs-muted">固定正向头部提示词${isBridge ? '（可选）' : ''}</span>
+                    <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ig-reset-head">${isBridge ? '填入内置模板' : '恢复内置'}</button>
                 </div>
-                <textarea class="stbs-textarea" id="stbs-ig-head" style="min-height:60px;">${escapeHtml(cur.headPrompt || '')}</textarea>
+                <textarea class="stbs-textarea" id="stbs-ig-head" style="min-height:54px;" placeholder="${isBridge ? '留空则完全沿用原扩展内的固定提示词' : ''}">${escapeHtml(cur.headPrompt || '')}</textarea>
             </div>
 
-            <div style="display:flex; flex-direction:column; gap:4px;">
-                <span class="stbs-muted">固定反向提示词</span>
-                <textarea class="stbs-textarea" id="stbs-ig-neg" style="min-height:54px;">${escapeHtml(cur.negativePrompt || '')}</textarea>
-            </div>
+            ${!isZhihuiji ? `
+                <div style="display:flex; flex-direction:column; gap:4px;">
+                    <span class="stbs-muted">固定反向提示词${isBridge ? '（可选）' : ''}</span>
+                    <textarea class="stbs-textarea" id="stbs-ig-neg" style="min-height:48px;" placeholder="${isBridge ? '留空则沿用原扩展内的负面提示词' : ''}">${escapeHtml(cur.negativePrompt || '')}</textarea>
+                </div>
+            ` : ''}
 
             <div class="stbs-row" style="padding-top:6px; border-top:1px solid var(--stbs-ui-border-soft);">
                 <input class="stbs-input" id="stbs-ig-test-p" placeholder="测试词（如：银发少女，温柔微笑）" style="flex:1; min-width:130px;" />
@@ -119,24 +145,30 @@ export function renderAiImageEngineSub(body, { notify, renderModalContent }) {
 
     card.querySelector('#stbs-ig-eng').onchange = (e) => { cur.engine = e.target.value; saveSettings(); renderModalContent(); };
     card.querySelector('#stbs-ig-pstyle').onchange = (e) => { cur.promptStyle = e.target.value; saveSettings(); };
-    card.querySelector('#stbs-ig-url').onchange = (e) => { cur.apiUrl = e.target.value.trim(); saveSettings(); };
+    const recheckBtn = card.querySelector('#stbs-ig-recheck');
+    if (recheckBtn) recheckBtn.onclick = () => renderModalContent();
+    const saveHostChk = card.querySelector('#stbs-ig-save-host');
+    if (saveHostChk) saveHostChk.onchange = (e) => { cur.saveToHostGallery = e.target.checked; saveSettings(); };
+    const bindVal = (sel, fn) => { const el = card.querySelector(sel); if (el) el.onchange = (e) => { fn(e.target.value); saveSettings(); }; };
+    bindVal('#stbs-ig-url', (v) => { cur.apiUrl = v.trim(); });
+    bindVal('#stbs-ig-key', (v) => { cur.apiKey = v.trim(); });
+    bindVal('#stbs-ig-model', (v) => { cur.model = v.trim(); });
+    bindVal('#stbs-ig-w', (v) => { cur.width = Math.max(256, Number(v) || 512); });
+    bindVal('#stbs-ig-h', (v) => { cur.height = Math.max(256, Number(v) || 512); });
+    bindVal('#stbs-ig-steps', (v) => { cur.steps = Math.max(1, Number(v) || 20); });
+    bindVal('#stbs-ig-cfg', (v) => { cur.cfg = Number(v) || 5; });
+    bindVal('#stbs-ig-head', (v) => { cur.headPrompt = v; });
+    bindVal('#stbs-ig-neg', (v) => { cur.negativePrompt = v; });
+
+    const eyeBtn = card.querySelector('#stbs-ig-eye');
     const keyEl = card.querySelector('#stbs-ig-key');
-    keyEl.onchange = () => { cur.apiKey = keyEl.value.trim(); saveSettings(); };
-    card.querySelector('#stbs-ig-eye').onclick = (e) => { const sh = keyEl.type === 'password'; keyEl.type = sh ? 'text' : 'password'; e.target.textContent = sh ? '隐藏' : '显示'; };
-    card.querySelector('#stbs-ig-model').onchange = (e) => { cur.model = e.target.value.trim(); saveSettings(); };
-    card.querySelector('#stbs-ig-w').onchange = (e) => { cur.width = Math.max(256, Number(e.target.value) || 512); saveSettings(); };
-    card.querySelector('#stbs-ig-h').onchange = (e) => { cur.height = Math.max(256, Number(e.target.value) || 512); saveSettings(); };
-    card.querySelector('#stbs-ig-steps').onchange = (e) => { cur.steps = Math.max(1, Number(e.target.value) || 20); saveSettings(); };
-    card.querySelector('#stbs-ig-cfg').onchange = (e) => { cur.cfg = Number(e.target.value) || 5; saveSettings(); };
-    card.querySelector('#stbs-ig-head').onchange = (e) => { cur.headPrompt = e.target.value; saveSettings(); };
-    card.querySelector('#stbs-ig-neg').onchange = (e) => { cur.negativePrompt = e.target.value; saveSettings(); };
+    if (eyeBtn && keyEl) eyeBtn.onclick = (e) => { const sh = keyEl.type === 'password'; keyEl.type = sh ? 'text' : 'password'; e.target.textContent = sh ? '隐藏' : '显示'; };
     card.querySelector('#stbs-ig-reset-head').onclick = () => {
         const isTags = cur.promptStyle === 'tags';
         cur.headPrompt = isTags ? DEFAULT_HEAD_TAGS : DEFAULT_HEAD_NATURAL;
-        cur.negativePrompt = isTags ? DEFAULT_NEG_TAGS : DEFAULT_NEG_NATURAL;
+        if (!isZhihuiji) cur.negativePrompt = isTags ? DEFAULT_NEG_TAGS : DEFAULT_NEG_NATURAL;
         saveSettings(); renderModalContent();
     };
-
     card.querySelector('#stbs-ig-test').onclick = async (e) => {
         const btn = e.currentTarget;
         const out = card.querySelector('#stbs-ig-test-out');

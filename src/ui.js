@@ -55,7 +55,7 @@ import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 
-const APP_VERSION = 'v2.18.0';
+const APP_VERSION = 'v2.19.0';
 const DEFAULT_PREVIEW_SAMPLE = `窗外细雨敲打着玻璃，壁炉里的木柴发出轻微的噼啪声。
 [[BUBBLE|type=对白|mood=温柔]]
 雨这么大，快进来烤烤火吧，茶还温着。

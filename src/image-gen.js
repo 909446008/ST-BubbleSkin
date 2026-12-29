@@ -296,6 +296,157 @@ async function runNaiEngine(profile, fullPrompt, negPrompt) {
     return await extractFirstImageFromZip(buf);
 }
 
+async function imageSourceToBlob(src) {
+    const raw = String(src || '').trim();
+    if (!raw) throw new Error('生图结果为空');
+    if (raw.startsWith('data:image/')) {
+        const mimeMatch = raw.match(/^data:(image\/[^;]+);base64,/i);
+        return base64ToBlob(raw, mimeMatch ? mimeMatch[1] : 'image/png');
+    }
+    if (/^(?:https?:|blob:|\/)/i.test(raw)) {
+        const r = await fetch(raw);
+        if (!r.ok) throw new Error(`拉取图片失败 HTTP ${r.status}`);
+        return await r.blob();
+    }
+    return base64ToBlob(raw, 'image/png');
+}
+
+/**
+ * 探测柏宝绘（原版 ST-BaiBai-Image / 魔改柏宝绘）跨插件公共接口状态
+ */
+export function detectBaibaiStatus() {
+    const api = globalThis.STBaiBaiImage;
+    if (!api || typeof api.generate !== 'function') {
+        return { installed: false, ready: false, label: '未检测到柏宝绘扩展', detail: '需先在酒馆安装并启用 ST-BaiBai-Image' };
+    }
+    try {
+        const st = typeof api.getBackendStatus === 'function' ? api.getBackendStatus() : null;
+        if (!st) return { installed: true, ready: true, label: '已检测到柏宝绘', detail: `v${api.pluginVersion || ''}` };
+        const info = [st.backend, st.model].filter(Boolean).join(' · ');
+        return {
+            installed: true,
+            ready: Boolean(st.configured),
+            label: st.configured ? `已连接 · ${info || '柏宝绘'}` : '柏宝绘未就绪',
+            detail: st.configured ? `复用柏宝绘渠道（v${st.pluginVersion || api.pluginVersion || ''}）` : (st.reason || '请先在柏宝绘中配置后端'),
+        };
+    } catch (err) {
+        return { installed: true, ready: false, label: '状态读取失败', detail: err.message };
+    }
+}
+
+/**
+ * 探测智绘姬（st-chatu8）事件总线桥接状态
+ */
+export function detectZhihuijiStatus() {
+    const ctx = getSTContext();
+    const extCfg = ctx?.extensionSettings?.['st-chatu8'] || globalThis.extension_settings?.['st-chatu8'] || null;
+    const hasListener = Boolean(
+        globalThis.showChatuSettingsPanel
+        || globalThis.initializeNovelAIListener
+        || globalThis.initializeComfyuiListener
+        || globalThis.initializeSDListener
+        || globalThis.initializeBananaListener
+        || globalThis.initializeRunningHubListener
+        || globalThis.chatu8LocalVersion,
+    );
+    if (!hasListener && !extCfg) {
+        return { installed: false, ready: false, label: '未检测到智绘姬扩展', detail: '需先在酒馆安装并启用 st-chatu8' };
+    }
+    const mode = String(extCfg?.mode || '').trim();
+    const hasBus = Boolean(ctx?.eventSource && typeof ctx.eventSource.emit === 'function');
+    return {
+        installed: true,
+        ready: hasListener && hasBus,
+        label: hasListener && hasBus ? `已连接 · 智绘姬${mode ? `（${mode}）` : ''}` : '智绘姬未就绪',
+        detail: hasListener && hasBus ? '通过酒馆事件总线复用智绘姬渠道' : '请确认智绘姬扩展已启用并完成初始化',
+    };
+}
+
+async function runBaibaiEngine(profile, fullPrompt, negPrompt, onProgress) {
+    const api = globalThis.STBaiBaiImage;
+    if (!api || typeof api.generate !== 'function') {
+        throw new Error('未检测到柏宝绘扩展（ST-BaiBai-Image），请先在酒馆安装并启用');
+    }
+    if (typeof api.getBackendStatus === 'function') {
+        const st = api.getBackendStatus();
+        if (st && !st.configured) {
+            throw new Error(st.reason || '请先在柏宝绘扩展内完成生图后端配置');
+        }
+    }
+    const phaseText = {
+        queued: '柏宝绘排队中…',
+        generating: '柏宝绘生成中…',
+        'queued-remote': '远端队列等待中…',
+        retrying: '限流退避重试中…',
+        saving: '正在整理图片…',
+    };
+    const w = Number(profile.width) || 832;
+    const h = Number(profile.height) || 832;
+    const res = await api.generate(
+        {
+            prompt: fullPrompt,
+            nl: profile.promptStyle === 'natural' ? fullPrompt : '',
+            negative: negPrompt || '',
+            size: w > h ? 'landscape' : 'portrait',
+            save: Boolean(profile.saveToHostGallery),
+        },
+        {
+            onProgress: (p) => {
+                if (typeof onProgress === 'function' && p?.phase) {
+                    onProgress(phaseText[p.phase] || '柏宝绘生成中…');
+                }
+            },
+        },
+    );
+    return await imageSourceToBlob(res?.dataUrl || res?.path || '');
+}
+
+async function runZhihuijiEngine(profile, fullPrompt, onProgress) {
+    const st = detectZhihuijiStatus();
+    if (!st.ready) {
+        throw new Error(st.installed ? st.detail : '未检测到智绘姬扩展（st-chatu8），请先在酒馆安装并启用');
+    }
+    const bus = getSTContext().eventSource;
+    const reqId = `stbs_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    if (typeof onProgress === 'function') onProgress('已提交至智绘姬队列…');
+
+    return await new Promise((resolve, reject) => {
+        let settled = false;
+        const cleanup = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            if (typeof bus.removeListener === 'function') bus.removeListener('generate-image-response', onResp);
+            else if (typeof bus.off === 'function') bus.off('generate-image-response', onResp);
+        };
+        const onResp = async (data) => {
+            if (!data || data.id !== reqId) return;
+            cleanup();
+            if (!data.success) {
+                reject(new Error(data.error || '智绘姬生图失败'));
+                return;
+            }
+            try {
+                resolve(await imageSourceToBlob(data.imageData || data.image || data.url || ''));
+            } catch (err) {
+                reject(err);
+            }
+        };
+        const timer = setTimeout(() => {
+            cleanup();
+            reject(new Error('等待智绘姬返回图片超时（180s）'));
+        }, 180000);
+
+        bus.on('generate-image-response', onResp);
+        bus.emit('generate-image-request', {
+            id: reqId,
+            prompt: fullPrompt,
+            width: Number(profile.width) || 832,
+            height: Number(profile.height) || 832,
+        });
+    });
+}
+
 /**
  * 统一调用指定生图引擎生成头像 Blob（自动拼接固定正向头部词 + 固定反向提示词）
  */
@@ -307,6 +458,8 @@ export async function generateAvatarImage({ profileId = '', prompt = '', negativ
     if (!fullPrompt) throw new Error('生图提示词不能为空');
 
     if (typeof onProgress === 'function') onProgress('正在请求生图…');
+    if (profile.engine === 'baibai') return await runBaibaiEngine(profile, fullPrompt, fullNeg, onProgress);
+    if (profile.engine === 'zhihuiji') return await runZhihuijiEngine(profile, fullPrompt, onProgress);
     if (profile.engine === 'openai') return await runOpenAiImageEngine(profile, fullPrompt);
     if (profile.engine === 'nai') return await runNaiEngine(profile, fullPrompt, fullNeg);
     return await runMetheusEngine(profile, fullPrompt, fullNeg, onProgress);
