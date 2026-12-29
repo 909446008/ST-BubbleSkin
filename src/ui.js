@@ -472,7 +472,7 @@ export function openSettingsModal() {
             <div class="stbs-m-head">
                 <div class="stbs-m-title">
                     <span>💬 ST-BubbleSkin</span>
-                    <span class="stbs-m-ver">v1.5.1</span>
+                    <span class="stbs-m-ver">v1.5.2</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
                     <button type="button" class="stbs-theme-cycle" id="stbs-theme-cycle" title="切换日间 / 夜间 / 自动模式"></button>
@@ -580,12 +580,15 @@ function renderModalContent() {
         btn.classList.toggle('active', btn.dataset.tab === activeTab);
     });
     const body = modalOverlay.querySelector('#stbs-m-body');
+    const prevScroll = body.scrollTop;
     body.innerHTML = '';
 
     if (activeTab === 'appearance') renderAppearanceTab(body);
     else if (activeTab === 'rules') renderRulesTab(body);
     else if (activeTab === 'moods') renderMoodsTab(body);
     else if (activeTab === 'characters') renderCharactersTab(body);
+
+    body.scrollTop = prevScroll;
 }
 
 /* ---------- Tab 1: 色卡与外观 ---------- */
@@ -659,12 +662,16 @@ function renderAppearanceTab(body) {
         s.fabVisible = e.target.checked; saveSettings(); syncFabVisibility();
     };
     baseCard.querySelector('#stbs-opt-user-right').onchange = (e) => {
-        s.alignUserRight = e.target.checked; saveSettings(); onRerenderAll();
+        s.alignUserRight = e.target.checked;
+        saveSettings();
+        onRerenderAll();
+        renderModalContent();
     };
     baseCard.querySelector('#stbs-opt-theme').onchange = (e) => {
         s.themeMode = e.target.value;
         saveSettings();
         syncUITheme();
+        syncFabVisibility();
         onRerenderAll();
         renderModalContent();
     };
@@ -673,6 +680,8 @@ function renderAppearanceTab(body) {
         saveSettings();
         onRerenderAll();
         renderModalContent();
+        const tLabels = { quiet: '静谧虚影（虚线+三点尾巴）', breathe: '轻柔呼吸（外扩脉冲光环）', minimal: '极简留白（细圈无尾巴）' };
+        notify(`心声头像风格已切换：${tLabels[s.thoughtAvatarStyle] || s.thoughtAvatarStyle}`);
     };
     baseCard.querySelector('#stbs-cfg-export').onclick = () => {
         downloadJson('ST-BubbleSkin-config.json', exportSettingsBundle());
@@ -762,6 +771,8 @@ function renderAppearanceTab(body) {
                 const allow = new Set(sc.enableStyles);
                 s.disabledStyles = styles.map((x) => x.id).filter((id) => !allow.has(id));
             }
+            s.motion.dialogueMode = 'global';
+            s.motion.thoughtMode = 'global';
             s.motion.dialogueMotion = sc.dlgMotion;
             s.motion.thoughtMotion = sc.thtMotion;
             saveSettings();
@@ -1594,6 +1605,16 @@ function renderRulesTab(body) {
         notify('已恢复默认规则分组');
     };
 
+    const triggerRuleReparse = () => {
+        saveSettings();
+        const ctx = globalThis.SillyTavern?.getContext?.();
+        if (ctx && typeof ctx.reloadCurrentChat === 'function') {
+            ctx.reloadCurrentChat();
+        } else {
+            onRerenderAll();
+        }
+    };
+
     // 1) 块级规则组
     const blockCard = document.createElement('div');
     blockCard.className = 'stbs-card';
@@ -1610,7 +1631,7 @@ function renderRulesTab(body) {
             <div class="stbs-code-line">结束: ${escapeHtml(r.closePattern)}</div>
         `;
         el.querySelector('input').onchange = (e) => {
-            r.enabled = e.target.checked; saveSettings(); onRerenderAll();
+            r.enabled = e.target.checked; triggerRuleReparse();
         };
         blockCard.appendChild(el);
     });
@@ -1642,7 +1663,7 @@ function renderRulesTab(body) {
                 <div class="stbs-muted">捕获组索引：姓名 #${r.nameGroup || 0} ｜ 心情 #${r.moodGroup || 0}（0=无心情）｜ 正文 #${r.bodyGroup || 0}</div>
             `;
             el.querySelector('input').onchange = (e) => {
-                r.enabled = e.target.checked; saveSettings(); onRerenderAll();
+                r.enabled = e.target.checked; triggerRuleReparse();
             };
             const delBtn = el.querySelector('.stbs-del-rule');
             if (delBtn) {
