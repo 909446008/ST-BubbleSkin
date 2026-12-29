@@ -46,6 +46,12 @@ import {
     fetchPaletteSource,
     fetchStyleSource,
 } from './remote-catalog.js';
+import {
+    DEFAULT_FORMAT_PROMPT,
+    generateFormatAndRulesWithAI,
+    applyFormatBundleRules,
+    copyTextToClipboard,
+} from './prompt-studio.js';
 import { testParseText, buildBubbleElement } from './parser.js';
 
 let onRerenderAll = () => {};
@@ -433,7 +439,7 @@ export function openSettingsModal() {
             <div class="stbs-m-head">
                 <div class="stbs-m-title">
                     <span>💬 ST-BubbleSkin</span>
-                    <span class="stbs-m-ver">v1.1.0</span>
+                    <span class="stbs-m-ver">v1.2.0</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
                     <button type="button" class="stbs-master-toggle" id="stbs-master-toggle" title="一键停用或启用气泡美化，无需在扩展管理里关闭"></button>
@@ -1167,10 +1173,47 @@ function openPaletteEditor(palette, mode) {
     };
 }
 
-/* ---------- Tab 2: 规则分组（块级 + 对白组 + 心声组 + 实时测试器） ---------- */
+/* ---------- Tab 2: 规则分组（默认提示词复制 + AI 格式工坊 + 块级/对白/心声组 + 实时测试器） ---------- */
 function renderRulesTab(body) {
     const s = getSettings();
     const rg = s.ruleGroups;
+    const effMode = getEffectiveThemeMode();
+
+    // 0) 格式提示词一键复制 + AI 格式与规则工坊入口卡片
+    const promptCard = document.createElement('div');
+    promptCard.className = 'stbs-card';
+    promptCard.innerHTML = `
+        <div class="stbs-card-title">
+            <span>📋 格式提示词 & AI 规则联动工坊</span>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-copy-def-prompt">📋 复制默认提示词</button>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-toggle-def-prompt">查看默认全文</button>
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-open-fmt-ai">🤖 AI 生成新格式并自动映射</button>
+            </div>
+        </div>
+        <div class="stbs-muted">
+            直接点「复制默认提示词」贴进酒馆预设即可用；如果想换成别的格式（或兼容旧角色卡写法），点「🤖 AI 生成新格式并自动映射」，AI 会同时为你写出提示词、配好正则映射并预览验收。
+        </div>
+        <div id="stbs-def-prompt-box" style="display:none; flex-direction:column; gap:6px;">
+            <textarea class="stbs-textarea" readonly style="min-height:160px;">${escapeHtml(DEFAULT_FORMAT_PROMPT)}</textarea>
+        </div>
+        <div id="stbs-fmt-ai-slot"></div>
+    `;
+    body.appendChild(promptCard);
+
+    promptCard.querySelector('#stbs-copy-def-prompt').onclick = async () => {
+        const ok = await copyTextToClipboard(DEFAULT_FORMAT_PROMPT);
+        notify(ok ? '已复制默认格式提示词，直接贴进酒馆预设或作者注释即可' : '复制失败，请点「查看默认全文」手动复制', ok ? 'success' : 'warning');
+    };
+    promptCard.querySelector('#stbs-toggle-def-prompt').onclick = () => {
+        const box = promptCard.querySelector('#stbs-def-prompt-box');
+        box.style.display = box.style.display === 'none' ? 'flex' : 'none';
+    };
+    promptCard.querySelector('#stbs-open-fmt-ai').onclick = () => {
+        const slot = promptCard.querySelector('#stbs-fmt-ai-slot');
+        if (slot.innerHTML) { slot.innerHTML = ''; return; }
+        renderAiFormatWorkshop(slot, effMode);
+    };
 
     const topInfo = document.createElement('div');
     topInfo.className = 'stbs-card';
@@ -1348,6 +1391,153 @@ function renderRulesTab(body) {
     };
     testCard.querySelector('#stbs-run-test').onclick = runTest;
     runTest();
+}
+
+/** 🤖 AI 格式提示词 + 规则自动映射工坊 */
+function renderAiFormatWorkshop(slot, effMode) {
+    const s = getSettings();
+    const g = s.gender;
+    let draftBundle = null;
+
+    slot.innerHTML = `
+        <div class="stbs-rule-item" style="border-color:#8b5cf6; gap:10px;">
+            <div class="stbs-row">
+                <b>🤖 AI 自定义格式提示词 & 自动规则映射</b>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-fa-close">收起</button>
+            </div>
+            <div class="stbs-row">
+                <span class="stbs-muted">生成模型来源（与样式工坊 / 性别补全共用）：</span>
+                <select class="stbs-select" id="stbs-fa-provider" style="width:auto; min-width:190px;">
+                    <option value="st_quiet" ${g.aiProvider === 'st_quiet' ? 'selected' : ''}>酒馆当前 API</option>
+                    <option value="custom_openai" ${g.aiProvider === 'custom_openai' ? 'selected' : ''}>自定义轻量小模型</option>
+                </select>
+            </div>
+            <div id="stbs-fa-custom-cfg" style="display:${g.aiProvider === 'custom_openai' ? 'grid' : 'none'};" class="stbs-grid-3">
+                <input class="stbs-input" id="stbs-fa-url" placeholder="API URL（如 https://newapi.apizy.icu/v1）" value="${escapeHtml(g.customApiUrl || '')}" />
+                <input class="stbs-input" id="stbs-fa-key" type="password" placeholder="API Key" value="${escapeHtml(g.customApiKey || '')}" />
+                <input class="stbs-input" id="stbs-fa-model" placeholder="模型名（如 gpt-4o-mini）" value="${escapeHtml(g.customModel || '')}" />
+            </div>
+            <textarea class="stbs-textarea" id="stbs-fa-req" style="min-height:74px;" placeholder="描述你想要的格式，或直接贴一段旧角色卡的对话样例让 AI 反向配规则！例如：&#10;1）想要极简省 Token 格式：@姓名(心情): 说话内容 和 #姓名(心情): 心声内容&#10;2）帮我兼容旧卡样例：[沈砚-冷淡] 不用。 / (沈砚心想：她没发现)"></textarea>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-fa-gen">✨ 生成格式提示词 + 映射规则</button>
+            </div>
+            <div id="stbs-fa-status" class="stbs-muted">AI 会同时生成「酒馆格式提示词」「正则映射规则」与「自检样例」，并在下方实时渲染气泡供你验收。</div>
+            <div id="stbs-fa-result" style="display:none; flex-direction:column; gap:10px;">
+                <div class="stbs-row">
+                    <b id="stbs-fa-title"></b>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-fa-apply-copy">✅ 写入规则组并复制提示词</button>
+                        <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-fa-copy-only">📋 仅复制提示词</button>
+                    </div>
+                </div>
+                <div>
+                    <div class="stbs-muted" style="margin-bottom:4px;">生成的格式提示词（可微调后再复制）：</div>
+                    <textarea class="stbs-textarea" id="stbs-fa-prompt" style="min-height:130px;"></textarea>
+                </div>
+                <div>
+                    <div class="stbs-muted" style="margin-bottom:4px;">配套映射规则：</div>
+                    <div id="stbs-fa-rules-preview" style="display:flex; flex-direction:column; gap:5px;"></div>
+                </div>
+                <div>
+                    <div class="stbs-muted" style="margin-bottom:4px;">样例实时命中验收（用新规则真实解析渲染）：</div>
+                    <div class="stbs-preview-stage" id="stbs-fa-bubble-preview"></div>
+                </div>
+            </div>
+        </div>
+    `;
+
+    const statusEl = slot.querySelector('#stbs-fa-status');
+    const resultWrap = slot.querySelector('#stbs-fa-result');
+    const promptTa = slot.querySelector('#stbs-fa-prompt');
+    const rulesPreview = slot.querySelector('#stbs-fa-rules-preview');
+    const bubblePreview = slot.querySelector('#stbs-fa-bubble-preview');
+
+    slot.querySelector('#stbs-fa-close').onclick = () => { slot.innerHTML = ''; };
+    slot.querySelector('#stbs-fa-provider').onchange = (e) => {
+        g.aiProvider = e.target.value;
+        slot.querySelector('#stbs-fa-custom-cfg').style.display = g.aiProvider === 'custom_openai' ? 'grid' : 'none';
+        saveSettings();
+    };
+    slot.querySelector('#stbs-fa-url').onchange = (e) => { g.customApiUrl = e.target.value.trim(); saveSettings(); };
+    slot.querySelector('#stbs-fa-key').onchange = (e) => { g.customApiKey = e.target.value.trim(); saveSettings(); };
+    slot.querySelector('#stbs-fa-model').onchange = (e) => { g.customModel = e.target.value.trim(); saveSettings(); };
+
+    slot.querySelector('#stbs-fa-gen').onclick = async () => {
+        const req = slot.querySelector('#stbs-fa-req').value;
+        statusEl.textContent = '✨ 正在让模型生成格式提示词与正则映射规则…';
+        resultWrap.style.display = 'none';
+        try {
+            draftBundle = await generateFormatAndRulesWithAI({ requirement: req, provider: g.aiProvider });
+            slot.querySelector('#stbs-fa-title').textContent = `方案：${draftBundle.title}`;
+            promptTa.value = draftBundle.promptText;
+
+            // 展示生成的规则明细
+            rulesPreview.innerHTML = '';
+            const showRule = (tag, r) => {
+                const row = document.createElement('div');
+                row.className = 'stbs-code-line';
+                row.textContent = r.pattern
+                    ? `[${tag}] ${r.name} => ${r.pattern} (姓名#${r.nameGroup} 心情#${r.moodGroup} 正文#${r.bodyGroup})`
+                    : `[${tag}] ${r.name} => 开始:${r.openPattern} | 结束:${r.closePattern}`;
+                rulesPreview.appendChild(row);
+            };
+            draftBundle.blockRules.forEach((r) => showRule('块', r));
+            draftBundle.dialogueRules.forEach((r) => showRule('对白', r));
+            draftBundle.thoughtRules.forEach((r) => showRule('心声', r));
+
+            // 用新规则直接解析 sampleOutput，实时渲染气泡验收！
+            bubblePreview.innerHTML = '';
+            const tempGroups = {
+                blockRules: draftBundle.blockRules,
+                dialogueRules: draftBundle.dialogueRules,
+                thoughtRules: draftBundle.thoughtRules,
+            };
+            const parsed = testParseText(draftBundle.sampleOutput, tempGroups);
+            let hitBubbles = 0;
+            parsed.forEach((item) => {
+                if (item.kind === 'narration') {
+                    const p = document.createElement('div');
+                    p.className = 'stbs-muted';
+                    p.style.padding = '4px 6px';
+                    p.textContent = `[旁白] ${item.body}`;
+                    bubblePreview.appendChild(p);
+                } else {
+                    hitBubbles++;
+                    bubblePreview.appendChild(buildBubbleElement({
+                        type: item.type,
+                        rawName: item.name,
+                        rawMood: item.mood,
+                        bodyText: item.body,
+                        themeMode: effMode,
+                    }));
+                }
+            });
+
+            statusEl.textContent = hitBubbles > 0
+                ? `✅ 生成并通过自检！样例已精准解析出 ${hitBubbles} 个气泡，满意点「写入规则组并复制提示词」即可立即生效。`
+                : '⚠️ 规则语法合法，但未能命中自带样例，建议点「生成」再试一次或微调描述。';
+            resultWrap.style.display = 'flex';
+        } catch (err) {
+            statusEl.textContent = `❌ 生成失败：${err.message}`;
+        }
+    };
+
+    slot.querySelector('#stbs-fa-copy-only').onclick = async () => {
+        const ok = await copyTextToClipboard(promptTa.value);
+        notify(ok ? '已复制格式提示词' : '复制失败，请手动全选复制', ok ? 'success' : 'warning');
+    };
+
+    slot.querySelector('#stbs-fa-apply-copy').onclick = async () => {
+        if (!draftBundle) return;
+        const added = applyFormatBundleRules(draftBundle);
+        const copied = await copyTextToClipboard(promptTa.value);
+        onRerenderAll();
+        renderModalContent();
+        notify(
+            `已写入 ${added} 条映射规则并启用${copied ? '，提示词已复制到剪贴板！' : '（请手动复制提示词）'}`,
+            'success',
+        );
+    };
 }
 
 /* ---------- Tab 3: 心情映射 ---------- */
