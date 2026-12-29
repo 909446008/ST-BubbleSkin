@@ -174,8 +174,10 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
             return cur.characterOverrides[norm];
         };
 
-        const myAliases = isDemo ? [] : Object.entries(s.aliases || {}).filter(([, target]) => target === norm).map(([al]) => al);
-        const curTab = isDemo ? 'avatar' : (activeCharTab.get(norm) || 'avatar');
+        const myAliases = isDemo
+            ? (Array.isArray(ov.demoAliases) ? ov.demoAliases : [])
+            : Object.entries(s.aliases || {}).filter(([, target]) => target === norm).map(([al]) => al);
+        const curTab = activeCharTab.get(norm) || 'avatar';
         const previewTarget = isDemo ? DEMO_CHAR_KEY : displayName;
         const isPreviewing = isDemo ? (!previewFocusChar || previewFocusChar === DEMO_CHAR_KEY) : (previewFocusChar === displayName);
         const palColors = vis.palette ? (vis.palette[mode] || vis.palette.dark || {}) : {};
@@ -226,6 +228,9 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
                 </button>
                 <button type="button" class="stbs-attr-chip ${ov.gender ? 'is-locked' : ''} stbs-ac-gen" title="点击循环切换性别">
                     <span>${genderChipText}</span>
+                </button>
+                <button type="button" class="stbs-attr-chip ${myAliases.length > 0 ? 'is-locked' : ''} stbs-ac-alias" title="点击管理该角色别称">
+                    <span>别称${myAliases.length > 0 ? ` (${myAliases.length})` : ''}</span>
                 </button>
             </div>
             <div class="stbs-char-detail" style="display:${isExpanded ? 'flex' : 'none'};"></div>
@@ -320,6 +325,13 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
             if (next) t.gender = next; else delete t.gender;
             applyChange();
         };
+        row.querySelector('.stbs-ac-alias').onclick = (e) => {
+            e.stopPropagation();
+            expandedNorms.add(norm);
+            activeCharTab.set(norm, 'alias');
+            if (previewFocusChar !== previewTarget) setPreviewChar(previewTarget);
+            else renderModalContent();
+        };
 
         const toggleExp = () => {
             if (expandedNorms.has(norm)) {
@@ -337,11 +349,11 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
         if (isExpanded) {
             const detail = row.querySelector('.stbs-char-detail');
             detail.innerHTML = `
-                ${isDemo ? `<div class="stbs-row" style="gap:6px;"><span class="stbs-muted" style="font-size:12px;">演示名称</span><input class="stbs-input stbs-demo-name" value="${escapeHtml(displayName)}" style="flex:1;" /></div>` : `
+                ${isDemo ? `<div class="stbs-row" style="gap:6px;"><span class="stbs-muted">演示名称</span><input class="stbs-input stbs-demo-name" value="${escapeHtml(displayName)}" style="flex:1;" /></div>` : ''}
                 <div class="stbs-char-tabs">
                     <button type="button" class="stbs-char-tab ${curTab === 'avatar' ? 'active' : ''}" data-ct="avatar">头像${moodCount > 0 ? ` (${moodCount})` : ''}</button>
                     <button type="button" class="stbs-char-tab ${curTab === 'alias' ? 'active' : ''}" data-ct="alias">别称${myAliases.length > 0 ? ` (${myAliases.length})` : ''}</button>
-                </div>`}
+                </div>
                 <div class="stbs-char-pane"></div>
             `;
             const demoNameInp = detail.querySelector('.stbs-demo-name');
@@ -384,17 +396,21 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
                         const parts = alInput.value
                             .split(/[,，、;；|/\\\s\u3000]+/)
                             .map((x) => normalizeName(x.trim()))
-                            .filter((x) => x && x !== norm);
-                        if (parts.length === 0) return notify('请输入有效的别称', 'warning');
-                        const cur = getSettings();
-                        if (!cur.aliases) cur.aliases = {};
+                            .filter((x) => x && x !== norm && x !== normalizeName(displayName));
+                        if (parts.length === 0) return;
                         const uniqueParts = Array.from(new Set(parts));
-                        uniqueParts.forEach((from) => {
-                            cur.aliases[from] = norm;
-                            cur.aliasBlocklist = (cur.aliasBlocklist || []).filter((x) => x !== from);
-                        });
-                        saveSettings(); onRerenderAll(); renderModalContent();
-                        notify(`已为「${displayName}」添加 ${uniqueParts.length} 个别称`, 'success');
+                        if (isDemo) {
+                            const t = ensureOv();
+                            t.demoAliases = Array.from(new Set([...(Array.isArray(t.demoAliases) ? t.demoAliases : []), ...uniqueParts]));
+                        } else {
+                            const cur = getSettings();
+                            if (!cur.aliases) cur.aliases = {};
+                            uniqueParts.forEach((from) => {
+                                cur.aliases[from] = norm;
+                                cur.aliasBlocklist = (cur.aliasBlocklist || []).filter((x) => x !== from);
+                            });
+                        }
+                        saveSettings(); if (!isDemo) onRerenderAll(); renderModalContent();
                     };
                     pane.querySelector('.stbs-al-add').onclick = addFn;
                     alInput.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addFn(); } };
@@ -415,7 +431,15 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
                         }
                     };
                     pane.querySelectorAll('.stbs-al-del').forEach((btn) => {
-                        btn.onclick = () => { delete getSettings().aliases[btn.dataset.a]; saveSettings(); onRerenderAll(); renderModalContent(); };
+                        btn.onclick = () => {
+                            if (isDemo) {
+                                const t = ensureOv();
+                                t.demoAliases = (t.demoAliases || []).filter((x) => x !== btn.dataset.a);
+                            } else {
+                                delete getSettings().aliases[btn.dataset.a];
+                            }
+                            saveSettings(); if (!isDemo) onRerenderAll(); renderModalContent();
+                        };
                     });
                 }
             }
