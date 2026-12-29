@@ -971,34 +971,228 @@
     padding: 8px 4px;
 }
 
-/* ---------- 10. 手机端窄屏优化 ---------- */
+/* 手机端快捷弹窗背景遮罩（仅在窄屏下启用底部抽屉时显示） */
+#stbs-quick-backdrop {
+    display: none;
+}
+
+/* ---------- 10. 手机端窄屏与触控深度适配 ---------- */
 @media (max-width: 640px) {
+    /* 气泡本体：给足阅读宽度，防止窄屏被头像和外框挤压 */
     .stbs-bubble {
         gap: 8px;
-        margin: 11px 0;
+        margin: 10px 0;
     }
     .stbs-avatar {
         width: 34px;
         height: 34px;
         font-size: 14.5px;
     }
+    .stbs-avatar-glyph.stbs-glyph-duo {
+        font-size: 11.5px;
+    }
     .stbs-heart {
         width: 14px;
         height: 14px;
         font-size: 7.5px;
+        top: -2px;
+        right: -2px;
     }
     .stbs-col {
-        max-width: calc(100% - 44px);
+        max-width: calc(100% - 42px);
+        gap: 4px;
+    }
+    .stbs-meta {
+        gap: 5px;
+    }
+    .stbs-name {
+        font-size: 12px;
+    }
+    .stbs-mood {
+        font-size: 10px;
+        padding: 3px 7px;
     }
     .stbs-body {
         padding: 8px 11px;
-        font-size: 0.96em;
+        font-size: 0.95em;
+        line-height: 1.6;
     }
+    .stbs-dialogue.stbs-style-glass .stbs-body {
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+    }
+    .stbs-dialogue.stbs-style-stamp .stbs-body {
+        padding: 9px 12px;
+        margin: 2px 3px;
+    }
+    .stbs-dialogue.stbs-style-double .stbs-body {
+        outline-offset: 2px;
+        margin: 2px 2px 2px 0;
+    }
+    .stbs-dialogue.stbs-style-folded .stbs-body {
+        padding-right: 18px;
+    }
+    .stbs-thought .stbs-body-wrap {
+        padding-left: 6px;
+    }
+    .stbs-thought.stbs-align-right .stbs-body-wrap {
+        padding-left: 0;
+        padding-right: 6px;
+    }
+
+    /* 悬浮球：更轻巧，贴边略微半藏不挡文字，避开刘海和底部打字栏 */
+    #stbs-fab {
+        width: 40px;
+        height: 40px;
+        font-size: 17px;
+        opacity: 0.78;
+    }
+    #stbs-fab.stbs-fab-side-right:not(.stbs-fab-dragging) {
+        transform: translateX(8px);
+    }
+    #stbs-fab.stbs-fab-side-left:not(.stbs-fab-dragging) {
+        transform: translateX(-8px);
+    }
+
+    /* 完整设置弹窗：手机端变为全宽底部抽屉（支持 dvh 与全面屏底部安全区） */
     #stbs-modal-overlay {
-        padding: 6px;
+        padding: 0;
+        align-items: flex-end;
+        overscroll-behavior: contain;
     }
     #stbs-modal {
-        height: 92vh;
-        border-radius: 12px;
+        width: 100%;
+        max-width: 100%;
+        height: 88dvh;
+        height: min(88vh, 88dvh);
+        border-radius: 18px 18px 0 0;
+        border-left: none;
+        border-right: none;
+        border-bottom: none;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .stbs-m-head {
+        padding: 12px 14px;
+    }
+    .stbs-m-close {
+        min-width: 38px;
+        min-height: 38px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    /* 4 个 Tab 均分全宽，无需横向滑动即可单手切换 */
+    .stbs-m-tabs {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        padding: 0 4px;
+        gap: 0;
+        overflow-x: visible;
+    }
+    .stbs-m-tab {
+        padding: 10px 4px;
+        font-size: 12px;
+        text-align: center;
+        min-height: 42px;
+    }
+
+    .stbs-m-body {
+        padding: 12px 12px calc(20px + env(safe-area-inset-bottom, 0px));
+        gap: 12px;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+    }
+    .stbs-card {
+        padding: 12px;
+    }
+    .stbs-card-title {
+        flex-wrap: wrap;
+        font-size: 13.5px;
+    }
+    .stbs-grid-2,
+    .stbs-grid-3 {
+        grid-template-columns: 1fr;
+    }
+
+    /* 防止 iOS Safari 点击输入框自动放大页面（必须 >= 16px）+ 舒适触控高度 */
+    .stbs-input,
+    .stbs-select,
+    .stbs-textarea,
+    #stbs-quick-pop select {
+        font-size: 16px !important;
+        min-height: 40px;
+        padding: 8px 10px;
+    }
+    .stbs-btn {
+        min-height: 38px;
+        padding: 8px 12px;
+        font-size: 13px;
+    }
+    .stbs-btn-sm {
+        min-height: 34px;
+        padding: 6px 10px;
+        font-size: 12px;
+    }
+    .stbs-switch {
+        min-height: 36px;
+        font-size: 13.5px;
+    }
+    .stbs-switch input {
+        width: 18px;
+        height: 18px;
+    }
+
+    /* 快捷换装/重摇弹窗：手机端转为底部半屏抽屉，大拇指一步到位 */
+    #stbs-quick-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 100018;
+        background: rgba(6, 8, 15, 0.52);
+        backdrop-filter: blur(2px);
+        -webkit-backdrop-filter: blur(2px);
+    }
+    #stbs-quick-pop {
+        left: 0 !important;
+        right: 0 !important;
+        top: auto !important;
+        bottom: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        border-radius: 18px 18px 0 0;
+        border-left: none;
+        border-right: none;
+        border-bottom: none;
+        padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+        font-size: 14px;
+        animation: stbs-sheet-up 0.2s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+    }
+    .stbs-qp-title {
+        font-size: 15px;
+    }
+    .stbs-qp-close {
+        min-width: 36px;
+        min-height: 36px;
+        font-size: 22px;
+    }
+    .stbs-qp-gbtn {
+        min-height: 40px;
+        font-size: 13.5px;
+    }
+    .stbs-qp-actions button {
+        min-height: 42px;
+        font-size: 13.5px;
+    }
+}
+
+@keyframes stbs-sheet-up {
+    from {
+        opacity: 0;
+        transform: translateY(28px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
     }
 }

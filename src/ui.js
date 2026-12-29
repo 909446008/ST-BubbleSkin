@@ -39,6 +39,8 @@ let onRerenderAll = () => {};
 let activeTab = 'appearance';
 let modalOverlay = null;
 let quickPop = null;
+let quickBackdrop = null;
+let prevBodyOverflow = '';
 
 function notify(msg, type = 'info') {
     try {
@@ -82,13 +84,18 @@ export function syncFabVisibility() {
 
 function applyFabPosition(fab) {
     const pos = getSettings().fabPos || { side: 'right', topPercent: 68 };
-    const topPx = Math.max(56, Math.min(window.innerHeight - 60, (window.innerHeight * (pos.topPercent || 68)) / 100));
+    const isMobile = window.innerWidth <= 640;
+    const minTop = isMobile ? 64 : 56;
+    const maxTop = window.innerHeight - (isMobile ? 96 : 60);
+    const topPx = Math.max(minTop, Math.min(maxTop, (window.innerHeight * (pos.topPercent || 68)) / 100));
     fab.style.top = `${Math.round(topPx)}px`;
+    fab.classList.toggle('stbs-fab-side-left', pos.side === 'left');
+    fab.classList.toggle('stbs-fab-side-right', pos.side !== 'left');
     if (pos.side === 'left') {
-        fab.style.left = '10px';
+        fab.style.left = isMobile ? '6px' : '10px';
         fab.style.right = 'auto';
     } else {
-        fab.style.right = '10px';
+        fab.style.right = isMobile ? '6px' : '10px';
         fab.style.left = 'auto';
     }
 }
@@ -230,6 +237,10 @@ function closeQuickPopover() {
         quickPop.remove();
         quickPop = null;
     }
+    if (quickBackdrop) {
+        quickBackdrop.remove();
+        quickBackdrop = null;
+    }
 }
 
 function bindQuickPopoverTrigger() {
@@ -296,21 +307,30 @@ function openQuickPopover(bubble, rect, displayName, norm) {
         </div>
     `;
 
+    if (window.innerWidth <= 640) {
+        quickBackdrop = document.createElement('div');
+        quickBackdrop.id = 'stbs-quick-backdrop';
+        quickBackdrop.onclick = closeQuickPopover;
+        document.body.appendChild(quickBackdrop);
+    }
+
     document.body.appendChild(pop);
     quickPop = pop;
 
-    // 定位防出屏
-    const popRect = pop.getBoundingClientRect();
-    let left = rect.left;
-    let top = rect.bottom + 8;
-    if (left + popRect.width > window.innerWidth - 10) {
-        left = window.innerWidth - popRect.width - 10;
+    // 桌面端按触发器坐标定位防出屏；手机端由 CSS 底部抽屉接管
+    if (window.innerWidth > 640) {
+        const popRect = pop.getBoundingClientRect();
+        let left = rect.left;
+        let top = rect.bottom + 8;
+        if (left + popRect.width > window.innerWidth - 10) {
+            left = window.innerWidth - popRect.width - 10;
+        }
+        if (top + popRect.height > window.innerHeight - 10) {
+            top = Math.max(10, rect.top - popRect.height - 8);
+        }
+        pop.style.left = `${Math.max(10, Math.round(left))}px`;
+        pop.style.top = `${Math.round(top)}px`;
     }
-    if (top + popRect.height > window.innerHeight - 10) {
-        top = Math.max(10, rect.top - popRect.height - 8);
-    }
-    pop.style.left = `${Math.max(10, Math.round(left))}px`;
-    pop.style.top = `${Math.round(top)}px`;
 
     const ensureOv = () => {
         if (!s.characterOverrides[norm]) s.characterOverrides[norm] = {};
@@ -389,14 +409,16 @@ export function openSettingsModal() {
                 <button type="button" class="stbs-m-close" id="stbs-m-close">×</button>
             </div>
             <div class="stbs-m-tabs">
-                <button type="button" class="stbs-m-tab" data-tab="appearance">🎨 色卡与外观</button>
-                <button type="button" class="stbs-m-tab" data-tab="rules">🧩 规则分组</button>
-                <button type="button" class="stbs-m-tab" data-tab="moods">💊 心情映射</button>
-                <button type="button" class="stbs-m-tab" data-tab="characters">🎭 角色与性别</button>
+                <button type="button" class="stbs-m-tab" data-tab="appearance">🎨 外观</button>
+                <button type="button" class="stbs-m-tab" data-tab="rules">🧩 规则</button>
+                <button type="button" class="stbs-m-tab" data-tab="moods">💊 心情</button>
+                <button type="button" class="stbs-m-tab" data-tab="characters">🎭 角色</button>
             </div>
             <div class="stbs-m-body" id="stbs-m-body"></div>
         </div>
     `;
+    prevBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     document.body.appendChild(modalOverlay);
 
     modalOverlay.addEventListener('click', (e) => {
@@ -417,6 +439,7 @@ export function closeSettingsModal() {
     if (modalOverlay) {
         modalOverlay.remove();
         modalOverlay = null;
+        document.body.style.overflow = prevBodyOverflow;
     }
 }
 
