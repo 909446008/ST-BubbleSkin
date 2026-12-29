@@ -69,7 +69,7 @@ import { renderAiPromptsSub } from './ui-prompts.js';
 import { buildAvatarPromptWithAI, generateAvatarImage } from './image-gen.js';
 import { saveAvatarBlob, deleteAvatarBlob, isIdbRef } from './avatar-store.js';
 
-const APP_VERSION = 'v2.5.0';
+const APP_VERSION = 'v2.5.1';
 const DEFAULT_PREVIEW_SAMPLE = `酒馆的木门被推开，风铃轻响了一声。
 [[BUBBLE|type=对白|name=林晚|mood=温柔]]
 外面雨这么大，快进来烤烤火吧。

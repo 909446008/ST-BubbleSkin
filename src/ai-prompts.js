@@ -6,7 +6,15 @@ import { deepClone } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
 
 export const PROMPT_TASKS = [
-    { id: 'avatarPrompt', label: '头像提示词', vars: '{{name}} {{gender}} {{mood}} {{promptStyle}} {{context}}' },
+    {
+        id: 'avatarPrompt',
+        label: '头像提示词',
+        vars: '{{name}} {{gender}} {{mood}} {{context}}',
+        subTasks: [
+            { id: 'avatarPromptNatural', label: '自然语言' },
+            { id: 'avatarPromptTags', label: 'Tag 标签' },
+        ],
+    },
     { id: 'style', label: '生成样式', vars: '{{requirement}}' },
     { id: 'palette', label: '生成配色', vars: '{{requirement}} {{count}}' },
     { id: 'format', label: '生成格式', vars: '{{requirement}}' },
@@ -17,18 +25,32 @@ export const PROMPT_TASKS = [
 ];
 
 export const DEFAULT_AI_PROMPTS = {
-    avatarPrompt: [
+    avatarPromptNatural: [
         {
-            id: 'av-sys-1',
+            id: 'avn-sys-1',
             role: 'system',
             enabled: true,
-            content: '你是角色头像绘画提示词专家。根据提供的角色资料、性别与情绪，只输出一段可直接用于生图模型的单人头像外貌与神态提示词，不要输出解释、前缀或引号。要求聚焦单人头肩特写、突出发型/瞳色/服饰特征与对应神态。',
+            content: '你是自然语言绘画提示词专家（适配 MOSS、GPT-Image 等模型）。根据角色资料、性别与情绪，只输出一段简洁流畅的自然语言单人头肩肖像描写，聚焦发型发色、瞳色五官、服饰细节、神态表情与柔和光影。不要输出解释、标题、括号备注或引号。',
         },
         {
-            id: 'av-usr-1',
+            id: 'avn-usr-1',
             role: 'user',
             enabled: true,
-            content: '角色名：{{name}}\n性别：{{gender}}\n期望神态情绪：{{mood}}\n目标生图引擎格式：{{promptStyle}}\n\n参考角色资料/上下文：\n{{context}}\n\n请按目标格式直接输出最终头像提示词：',
+            content: '角色名：{{name}}\n性别：{{gender}}\n期望情绪神态：{{mood}}\n\n参考资料：\n{{context}}\n\n请直接输出自然语言头像提示词：',
+        },
+    ],
+    avatarPromptTags: [
+        {
+            id: 'avt-sys-1',
+            role: 'system',
+            enabled: true,
+            content: 'You are a Danbooru / NovelAI portrait tag expert. Output ONLY comma-separated English Danbooru tags for a solo head-and-shoulders character avatar (e.g., 1girl, silver long hair, red eyes, gentle smile, dark coat). Order: subject count/gender -> hair -> eyes -> expression -> outfit -> lighting/mood. NEVER output sentences, Chinese characters, explanations, or quotes.',
+        },
+        {
+            id: 'avt-usr-1',
+            role: 'user',
+            enabled: true,
+            content: 'Character: {{name}}\nGender: {{gender}}\nTarget mood/expression: {{mood}}\n\nReference context:\n{{context}}\n\nOutput ONLY English comma-separated Danbooru tags:',
         },
     ],
     style: [

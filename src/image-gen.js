@@ -99,15 +99,11 @@ export async function buildAvatarPromptWithAI({
     if (shouldAuto) ctxPieces.push(extractCharacterContext(norm, displayName));
     const context = ctxPieces.join('\n\n') || `角色名：${displayName}`;
 
-    const promptStyleDesc = profile.promptStyle === 'tags'
-        ? '英文 Danbooru 逗号分隔 Tag 标签（如 1girl, silver hair, red eyes, gentle smile），不要写完整句子或中文'
-        : '流畅的自然语言画面描写（支持中文或英文，适合 MOSS / GPT-Image 模型，突出人物外貌、服饰与神态）';
-
-    const messages = renderTaskMessages('avatarPrompt', {
+    const promptTaskId = profile.promptStyle === 'tags' ? 'avatarPromptTags' : 'avatarPromptNatural';
+    const messages = renderTaskMessages(promptTaskId, {
         name: displayName || norm || '角色',
         gender: gText,
         mood: moodName || '平静自然',
-        promptStyle: promptStyleDesc,
         context: context.slice(0, 2200),
     });
 

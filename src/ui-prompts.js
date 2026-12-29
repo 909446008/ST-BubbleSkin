@@ -11,11 +11,16 @@ import {
 } from './ai-prompts.js';
 
 let activePromptTask = 'avatarPrompt';
+let activeAvatarSub = 'avatarPromptNatural';
 
 export function renderAiPromptsSub(body, { notify, renderModalContent }) {
     const taskMeta = PROMPT_TASKS.find((t) => t.id === activePromptTask) || PROMPT_TASKS[0];
     activePromptTask = taskMeta.id;
-    const entries = getTaskPromptEntries(activePromptTask);
+    const hasSubs = Array.isArray(taskMeta.subTasks) && taskMeta.subTasks.length > 0;
+    const effectiveTaskId = hasSubs
+        ? (taskMeta.subTasks.some((s) => s.id === activeAvatarSub) ? activeAvatarSub : taskMeta.subTasks[0].id)
+        : activePromptTask;
+    const entries = getTaskPromptEntries(effectiveTaskId);
 
     const card = document.createElement('div');
     card.className = 'stbs-card';
@@ -30,6 +35,7 @@ export function renderAiPromptsSub(body, { notify, renderModalContent }) {
         <div class="stbs-pills" id="stbs-pr-tabs">
             ${PROMPT_TASKS.map((t) => `<button type="button" class="stbs-pill ${t.id === activePromptTask ? 'active' : ''}" data-tid="${t.id}">${escapeHtml(t.label)}</button>`).join('')}
         </div>
+        ${hasSubs ? `<div class="stbs-pills" id="stbs-pr-subtabs" style="padding-top:2px;">${taskMeta.subTasks.map((st) => `<button type="button" class="stbs-pill ${st.id === effectiveTaskId ? 'active' : ''}" data-sid="${st.id}">${escapeHtml(st.label)}</button>`).join('')}</div>` : ''}
         <div class="stbs-muted">可用变量：${escapeHtml(taskMeta.vars)}</div>
         <div id="stbs-pr-list" style="display:flex; flex-direction:column; gap:8px;"></div>
     `;
@@ -38,9 +44,12 @@ export function renderAiPromptsSub(body, { notify, renderModalContent }) {
     card.querySelectorAll('#stbs-pr-tabs .stbs-pill').forEach((btn) => {
         btn.onclick = () => { activePromptTask = btn.dataset.tid; renderModalContent(); };
     });
+    card.querySelectorAll('#stbs-pr-subtabs .stbs-pill').forEach((btn) => {
+        btn.onclick = () => { activeAvatarSub = btn.dataset.sid; renderModalContent(); };
+    });
 
     const listEl = card.querySelector('#stbs-pr-list');
-    const persist = () => saveTaskPromptEntries(activePromptTask, entries);
+    const persist = () => saveTaskPromptEntries(effectiveTaskId, entries);
 
     entries.forEach((entry, idx) => {
         const box = document.createElement('div');
@@ -88,8 +97,9 @@ export function renderAiPromptsSub(body, { notify, renderModalContent }) {
         persist(); renderModalContent();
     };
     card.querySelector('#stbs-pr-reset').onclick = () => {
-        resetTaskPromptEntries(activePromptTask);
+        resetTaskPromptEntries(effectiveTaskId);
         renderModalContent();
-        notify(`已恢复「${taskMeta.label}」默认提示词`);
+        const subLabel = hasSubs ? ` · ${taskMeta.subTasks.find((x) => x.id === effectiveTaskId)?.label || ''}` : '';
+        notify(`已恢复「${taskMeta.label}${subLabel}」默认提示词`);
     };
 }
