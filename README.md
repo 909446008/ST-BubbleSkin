@@ -47,6 +47,7 @@
 
 ### 相关项目
 
+- **frp（内网穿透服务端 / 客户端）**：https://github.com/fatedier/frp
 - **Metheus-Qing（安卓本地生图服务）**：https://github.com/zhanghaiqing123/Metheus
 - **魔改版 tt 柏宝绘（搭配 Metheus-Qing 使用的酒馆生图脚本）**：https://github.com/909446008/tt-metheus-qing
 
@@ -61,7 +62,7 @@
 
 #### 1. 云服务器部署 `frps`
 
-在云服务器启动 `frps`（监听本机端口，禁止将生图映射端口暴露到公网 `0.0.0.0`）：
+从 [fatedier/frp](https://github.com/fatedier/frp) 下载对应架构的 `frps`（或在云服务器以 Docker 启动，监听本机端口，禁止将生图映射端口暴露到公网 `0.0.0.0`）：
 
 ```toml
 # frps.toml
