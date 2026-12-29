@@ -125,13 +125,27 @@
     transition: filter 0.2s ease, opacity 0.2s ease;
 }
 
-/* 心声真头像内缩 2px 露出虚线环并微雾降饱和，不盖死心声识别度 */
+/* 心声真头像分档内缩保护：保留虚线雾底 / 极简留白环不被真图盖死，柔焦胶片叠加黑白梦境滤镜 */
 .stbs-thought .stbs-avatar-img {
-    inset: 2px;
-    width: calc(100% - 4px);
-    height: calc(100% - 4px);
-    filter: saturate(0.74) brightness(0.92);
-    opacity: 0.85;
+    inset: 3px;
+    width: calc(100% - 6px);
+    height: calc(100% - 6px);
+    filter: saturate(0.82) brightness(0.95);
+    opacity: 0.90;
+}
+.stbs-thought.stbs-tstyle-minimal .stbs-avatar-img {
+    inset: 4px;
+    width: calc(100% - 8px);
+    height: calc(100% - 8px);
+    filter: saturate(0.84);
+    opacity: 0.88;
+}
+.stbs-thought.stbs-tstyle-film .stbs-avatar-img {
+    inset: 2.5px;
+    width: calc(100% - 5px);
+    height: calc(100% - 5px);
+    filter: grayscale(0.86) contrast(0.92) brightness(0.96) blur(0.45px);
+    opacity: 0.86;
 }
 
 /* 排版密度（紧凑 / 宽松）与元素显隐开关 */
@@ -851,15 +865,39 @@ html.stbs-narr-paper .stbs-narration {
     }
 }
 
-/* 风格 3 · minimal：极简留白（隐藏三点尾巴与外光晕，换 1px 细实线透明清冷圈） */
+/* 风格 3 · minimal：极简留白（隐藏三点尾巴与外光晕，换 1.2px 细实线透明清冷圈） */
 .stbs-thought.stbs-tstyle-minimal .stbs-avatar {
     background: transparent;
-    border: 1.2px solid color-mix(in srgb, var(--stbs-accent) 65%, transparent);
+    border: 1.2px solid color-mix(in srgb, var(--stbs-accent) 72%, transparent);
     box-shadow: none;
 }
 .stbs-thought.stbs-tstyle-minimal .stbs-avatar::after,
 .stbs-thought.stbs-tstyle-minimal .stbs-avatar::before {
     display: none;
+}
+
+/* 风格 4 · film：柔焦胶片（双层冷感细框 + 黑白低饱和轻柔焦滤镜 + 半透思考点尾巴） */
+.stbs-thought.stbs-tstyle-film .stbs-avatar {
+    background: color-mix(in srgb, var(--stbs-bg) 78%, #64748b 22%);
+    color: color-mix(in srgb, var(--stbs-accent) 55%, #cbd5e1);
+    border: 1.5px solid color-mix(in srgb, var(--stbs-accent) 56%, transparent);
+    box-shadow:
+        inset 0 0 8px rgba(15, 23, 42, 0.28),
+        0 0 0 2px color-mix(in srgb, var(--stbs-accent) 16%, transparent);
+}
+.stbs-thought.stbs-tstyle-film.stbs-theme-light .stbs-avatar {
+    background: color-mix(in srgb, #f1f5f9 82%, var(--stbs-accent) 18%);
+    color: color-mix(in srgb, var(--stbs-accent) 52%, #475569);
+    box-shadow:
+        inset 0 0 6px rgba(15, 23, 42, 0.14),
+        0 0 0 2px color-mix(in srgb, var(--stbs-accent) 14%, transparent);
+}
+.stbs-thought.stbs-tstyle-film .stbs-avatar-glyph {
+    filter: blur(0.28px);
+    opacity: 0.88;
+}
+.stbs-thought.stbs-tstyle-film .stbs-avatar::after {
+    opacity: 0.72;
 }
 
 .stbs-thought .stbs-body {
@@ -3561,6 +3599,11 @@ html.stbs-paused .stbs-body::after {
 }
 .stbs-tstyle-grid {
     display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+}
+.stbs-vpick-grid {
+    display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
 }
@@ -3608,12 +3651,14 @@ html.stbs-paused .stbs-body::after {
     pointer-events: none;
 }
 .stbs-tstyle-stage.stbs-tstyle-quiet,
-.stbs-tstyle-stage.stbs-tstyle-breathe {
+.stbs-tstyle-stage.stbs-tstyle-breathe,
+.stbs-tstyle-stage.stbs-tstyle-film {
     padding-right: 10px;
 }
-.stbs-tstyle-mini-av {
-    width: 30px !important;
-    height: 30px !important;
+.stbs-tstyle-stage .stbs-tstyle-mini-av {
+    display: flex !important;
+    width: 32px !important;
+    height: 32px !important;
     font-size: 13px !important;
     cursor: inherit !important;
     pointer-events: none;
@@ -3640,6 +3685,63 @@ html.stbs-paused .stbs-body::after {
     border-width: 1.2px;
     box-shadow: none;
 }
+.stbs-tstyle-stage.stbs-tstyle-film .stbs-tstyle-mini-av {
+    border-width: 1.5px;
+}
+.stbs-vpick-stage {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 34px;
+    width: 100%;
+    padding: 0 4px;
+    pointer-events: none;
+}
+.stbs-vpick-mood-stage .stbs-mood-ico {
+    display: inline-flex !important;
+}
+.stbs-vpick-mood-stage .stbs-vpick-mini-mood {
+    display: inline-flex !important;
+    align-items: center;
+    font-size: 10px;
+    padding: 3px 7px;
+}
+.stbs-narr-mini {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    max-width: 108px;
+    padding: 4px 7px;
+    text-align: left;
+    color: var(--stbs-ui-text);
+}
+.stbs-narr-mini-tx {
+    font-size: 10px;
+    line-height: 1.2;
+    opacity: 0.85;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.stbs-narr-mini-bar {
+    display: block;
+    width: 62%;
+    height: 3px;
+    border-radius: 99px;
+    background: currentColor;
+    opacity: 0.24;
+}
+.stbs-narr-mini-line {
+    border-left: 2px solid color-mix(in srgb, currentColor 42%, transparent);
+    padding-left: 7px;
+}
+.stbs-narr-mini-paper {
+    border-radius: 7px;
+    background: color-mix(in srgb, currentColor 8%, transparent);
+    border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+}
 .stbs-tstyle-label {
     font-size: 11px;
     font-weight: 600;
@@ -3655,6 +3757,10 @@ html.stbs-paused .stbs-body::after {
         gap: 6px 12px;
     }
     .stbs-tstyle-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+    }
+    .stbs-vpick-grid {
         gap: 6px;
     }
     .stbs-tstyle-card {
@@ -3666,12 +3772,13 @@ html.stbs-paused .stbs-body::after {
         height: 34px;
     }
     .stbs-tstyle-stage.stbs-tstyle-quiet,
-    .stbs-tstyle-stage.stbs-tstyle-breathe {
+    .stbs-tstyle-stage.stbs-tstyle-breathe,
+    .stbs-tstyle-stage.stbs-tstyle-film {
         padding-right: 8px;
     }
-    .stbs-tstyle-mini-av {
-        width: 26px !important;
-        height: 26px !important;
+    .stbs-tstyle-stage .stbs-tstyle-mini-av {
+        width: 28px !important;
+        height: 28px !important;
         font-size: 11.5px !important;
     }
     .stbs-tstyle-stage.stbs-thought .stbs-tstyle-mini-av::after {
@@ -3682,6 +3789,17 @@ html.stbs-paused .stbs-body::after {
             0 0 0 1px var(--stbs-heart-ring),
             4.5px -1.8px 0 -1px var(--stbs-accent),
             8px -3.2px 0 -1.7px var(--stbs-accent);
+    }
+    .stbs-vpick-stage {
+        min-height: 30px;
+        gap: 4px;
+    }
+    .stbs-narr-mini {
+        padding: 3px 5px;
+        gap: 3px;
+    }
+    .stbs-narr-mini-tx {
+        font-size: 9.5px;
     }
     .stbs-tstyle-label {
         font-size: 10.5px;

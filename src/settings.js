@@ -170,7 +170,7 @@ export function createDefaultSettings() {
         /** 主题模式：兼容保留 themeMode，同时支持独立的自动开关与手动日/夜偏好 */
         themeMode: 'auto',
         themeManual: 'dark',
-        /** 心声头像风格：quiet（静谧虚影） | breathe（轻柔呼吸） | minimal（极简留白） */
+        /** 心声头像风格：quiet（虚线思考点） | breathe（柔光呼吸） | minimal（极简细框） | film（柔焦胶片） */
         thoughtAvatarStyle: 'quiet',
         /** 正交气泡动效配置（对白/心声独立开关、独立全局/按人随机模式、三档强度） */
         motion: {

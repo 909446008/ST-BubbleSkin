@@ -2,7 +2,7 @@
  * ST-BubbleSkin v2.0.1 · 界面交互层
  */
 
-import { escapeHtml, normalizeName, detectHostThemeMode, sampleHostChatSurface, getAvatarGlyph } from './utils.js';
+import { escapeHtml, normalizeName, detectHostThemeMode, sampleHostChatSurface } from './utils.js';
 import {
     getSettings,
     saveSettings,
@@ -67,8 +67,9 @@ import { renderAiPromptsSub } from './ui-prompts.js';
 import { buildAvatarPromptWithAI, generateAvatarImage } from './image-gen.js';
 import { saveAvatarBlob, deleteAvatarBlob, isIdbRef, idbRefToKey, collectUsedAvatarRefs, resolveIdbAvatarUrl } from './avatar-store.js';
 import { openAvatarLightbox, openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
+import { renderThoughtAvatarPicker, renderMoodDisplayPicker, renderNarrationStylePicker } from './ui-visual-pickers.js';
 
-const APP_VERSION = 'v2.15.0';
+const APP_VERSION = 'v2.16.0';
 const DEFAULT_PREVIEW_SAMPLE = `窗外细雨敲打着玻璃，壁炉里的木柴发出轻微的噼啪声。
 [[BUBBLE|type=对白|mood=温柔]]
 雨这么大，快进来烤烤火吧，茶还温着。
@@ -1249,21 +1250,6 @@ function renderVisualBaseSub(body) {
     const s = getSettings();
     const effMode = getEffectiveThemeMode();
     const styles = getAllStyles();
-    const curTstyle = s.thoughtAvatarStyle || 'quiet';
-    const demoName = s.demoProfile?.displayName || DEMO_CHAR_NAME;
-    const sampleGlyph = getAvatarGlyph(demoName) || '林';
-    const demoVisual = resolveCharacterVisual(demoName, { overrideKey: DEMO_CHAR_KEY, themeMode: effMode });
-    const sampleColors = demoVisual?.palette?.[effMode] || demoVisual?.palette?.dark || {
-        bg: effMode === 'light' ? '#f5f0ff' : '#271e38',
-        accent: effMode === 'light' ? '#7c3aed' : '#c099ff',
-        border: effMode === 'light' ? '#c4b5fd' : '#6e529e',
-    };
-    const stageVars = `--stbs-bg:${sampleColors.bg};--stbs-accent:${sampleColors.accent};--stbs-border:${sampleColors.border};--stbs-heart-ring:var(--stbs-ui-card);`;
-    const thoughtAvatarOpts = [
-        { id: 'quiet', name: '虚线思考点' },
-        { id: 'breathe', name: '柔光呼吸' },
-        { id: 'minimal', name: '极简细框' },
-    ];
 
     const baseCard = document.createElement('div');
     baseCard.className = 'stbs-card';
@@ -1280,20 +1266,16 @@ function renderVisualBaseSub(body) {
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-fab" ${s.fabVisible ? 'checked' : ''} /> 显示悬浮入口</label>
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-user-right" ${s.alignUserRight ? 'checked' : ''} /> 自己靠右对齐</label>
         </div>
-        <div class="stbs-tstyle-section">
-            <div class="stbs-tstyle-head">心声头像</div>
-            <div class="stbs-tstyle-grid" id="stbs-opt-tstyle-grid" role="radiogroup" aria-label="心声头像样式">
-                ${thoughtAvatarOpts.map((opt) => `
-                    <button type="button" class="stbs-tstyle-card ${curTstyle === opt.id ? 'active' : ''}" data-tstyle="${opt.id}" role="radio" aria-checked="${curTstyle === opt.id ? 'true' : 'false'}">
-                        <span class="stbs-tstyle-stage stbs-thought stbs-tstyle-${opt.id} ${effMode === 'light' ? 'stbs-theme-light' : ''}" style="${stageVars}">
-                            <span class="stbs-avatar stbs-tstyle-mini-av"><span class="stbs-avatar-glyph">${escapeHtml(sampleGlyph)}</span></span>
-                        </span>
-                        <span class="stbs-tstyle-label">${opt.name}</span>
-                    </button>
-                `).join('')}
-            </div>
-        </div>
     `;
+    renderThoughtAvatarPicker(baseCard, {
+        settings: s,
+        effMode,
+        onSelect: (val) => {
+            if ((getSettings().thoughtAvatarStyle || 'quiet') === val) return;
+            getSettings().thoughtAvatarStyle = val;
+            saveSettings(); onRerenderAll(); renderModalContent();
+        },
+    });
     body.appendChild(baseCard);
 
     baseCard.querySelector('#stbs-opt-enabled').onchange = (e) => {
@@ -1308,14 +1290,6 @@ function renderVisualBaseSub(body) {
         getSettings().alignUserRight = e.target.checked;
         saveSettings(); onRerenderAll(); renderModalContent();
     };
-    baseCard.querySelectorAll('.stbs-tstyle-card').forEach((btn) => {
-        btn.onclick = () => {
-            const val = btn.dataset.tstyle || 'quiet';
-            if ((getSettings().thoughtAvatarStyle || 'quiet') === val) return;
-            getSettings().thoughtAvatarStyle = val;
-            saveSettings(); onRerenderAll(); renderModalContent();
-        };
-    });
     baseCard.querySelector('#stbs-cfg-export').onclick = () => {
         downloadJson('BubbleSkin-config.json', exportSettingsBundle());
         notify('已导出配置');
@@ -1355,18 +1329,7 @@ function renderVisualBaseSub(body) {
                 <button type="button" class="stbs-pill stbs-avm-pill ${s.avatarMode === 'glyph' ? 'active' : ''}" data-v="glyph">仅文字</button>
             </div>
         </div>
-        <div class="stbs-row">
-            <span style="font-size:12px; color:var(--stbs-ui-muted);">心情展示</span>
-            <div class="stbs-pills">
-                ${[['both', '图标与文字'], ['badge', '仅文字'], ['icon', '仅图标']].map(([k, lb]) => `<button type="button" class="stbs-pill stbs-mdisp-pill ${(s.moodDisplayMode || 'both') === k ? 'active' : ''}" data-md="${k}">${lb}</button>`).join('')}
-            </div>
-        </div>
-        <div class="stbs-row">
-            <span style="font-size:12px; color:var(--stbs-ui-muted);">旁白样式</span>
-            <div class="stbs-pills">
-                ${[['none', '无'], ['line', '细线'], ['paper', '纸底']].map(([k, lb]) => `<button type="button" class="stbs-pill stbs-narr-pill ${(s.narrationStyle || 'none') === k ? 'active' : ''}" data-n="${k}">${lb}</button>`).join('')}
-            </div>
-        </div>
+        <div id="stbs-layout-vpick-slot" style="display:flex; flex-direction:column; gap:10px;"></div>
         <div class="stbs-grid-2">
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-show-av" ${s.showAvatar !== false ? 'checked' : ''} /> 显示头像</label>
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-show-heart" ${s.showGenderBadge !== false ? 'checked' : ''} /> 显示性别角标</label>
@@ -1374,6 +1337,24 @@ function renderVisualBaseSub(body) {
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-inline" ${s.inlineExtract !== false ? 'checked' : ''} /> 提取行内混排对白</label>
         </div>
     `;
+    const vpickSlot = layoutCard.querySelector('#stbs-layout-vpick-slot');
+    renderMoodDisplayPicker(vpickSlot, {
+        settings: s,
+        effMode,
+        onSelect: (val) => {
+            if ((getSettings().moodDisplayMode || 'both') === val) return;
+            getSettings().moodDisplayMode = val;
+            saveSettings(); onRerenderAll(); renderModalContent();
+        },
+    });
+    renderNarrationStylePicker(vpickSlot, {
+        settings: s,
+        onSelect: (val) => {
+            if ((getSettings().narrationStyle || 'none') === val) return;
+            getSettings().narrationStyle = val;
+            saveSettings(); onRerenderAll(); renderModalContent();
+        },
+    });
     body.appendChild(layoutCard);
 
     layoutCard.querySelectorAll('.stbs-dens-pill').forEach((btn) => {
@@ -1381,12 +1362,6 @@ function renderVisualBaseSub(body) {
     });
     layoutCard.querySelectorAll('.stbs-avm-pill').forEach((btn) => {
         btn.onclick = () => { getSettings().avatarMode = btn.dataset.v; saveSettings(); onRerenderAll(); renderModalContent(); };
-    });
-    layoutCard.querySelectorAll('.stbs-mdisp-pill').forEach((btn) => {
-        btn.onclick = () => { getSettings().moodDisplayMode = btn.dataset.md; saveSettings(); onRerenderAll(); renderModalContent(); };
-    });
-    layoutCard.querySelectorAll('.stbs-narr-pill').forEach((btn) => {
-        btn.onclick = () => { getSettings().narrationStyle = btn.dataset.n; saveSettings(); onRerenderAll(); renderModalContent(); };
     });
     layoutCard.querySelector('#stbs-opt-show-av').onchange = (e) => { getSettings().showAvatar = e.target.checked; saveSettings(); onRerenderAll(); };
     layoutCard.querySelector('#stbs-opt-show-heart').onchange = (e) => { getSettings().showGenderBadge = e.target.checked; saveSettings(); onRerenderAll(); };
