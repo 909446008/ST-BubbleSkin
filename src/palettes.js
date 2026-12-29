@@ -3,7 +3,7 @@
  */
 
 import { hashString, normalizeName, contrastRatio, deepClone, toHalfWidth } from './utils.js';
-import { getSettings } from './settings.js';
+import { getSettings, getSTContext } from './settings.js';
 
 let defaultPack = null;
 
@@ -318,4 +318,135 @@ export function exportPalettePackJson() {
         sources: defaultPack?.sources || [],
         characterPalettes: getAllPalettes().map(({ isBuiltin, ...rest }) => rest),
     };
+}
+
+/**
+ * 若 AI 生成的色组正文对比度不足 4.5:1，自动兜底校准文字色确保可读性
+ */
+export function autoFixPaletteContrast(rawPal) {
+    const pal = normalizeImportedPalette(rawPal);
+    const fixMode = (modeObj, isDark) => {
+        const r = contrastRatio(modeObj.bg, modeObj.text);
+        if (r !== null && r < 4.5) {
+            modeObj.text = isDark ? '#f1f5f9' : '#182030';
+        }
+        const avR = contrastRatio(modeObj.avatarBg, modeObj.avatarText);
+        if (avR !== null && avR < 3.5) {
+            const bgDark = contrastRatio(modeObj.avatarBg, '#ffffff') > contrastRatio(modeObj.avatarBg, '#111827');
+            modeObj.avatarText = bgDark ? '#f8fafc' : '#111827';
+        }
+    };
+    fixMode(pal.dark, true);
+    fixMode(pal.light, false);
+    return pal;
+}
+
+const RANDOM_PALETTE_THEMES = [
+    '中国古典敦煌壁画色系（石青、朱砂、泥金）',
+    '江南烟雨园林（黛瓦、月白、雨过天青）',
+    '东京雨夜赛博（电光蓝、霓虹紫、冷翡翠）',
+    '法式甜点屋（覆盆子慕斯、开心果、海盐焦糖）',
+    '北欧极光与雪松（冰川青、极光绿、暮色灰蓝）',
+    '哥特古堡烛火（酒红天鹅绒、古铜金、暗夜墨紫）',
+];
+
+/**
+ * 🤖 AI 色卡工坊：按用户要求或随机主题一次生成 1~3 套日/夜双模 6 槽位色组（自动对比度校准）
+ */
+export async function generatePalettesWithAI({ requirement = '', count = 3, provider } = {}) {
+    const s = getSettings();
+    const g = s.gender || {};
+    const useProvider = provider || g.aiProvider || 'st_quiet';
+    const num = Math.max(1, Math.min(4, Number(count) || 3));
+    const themeHint = requirement.trim()
+        ? requirement.trim()
+        : RANDOM_PALETTE_THEMES[Math.floor(Math.random() * RANDOM_PALETTE_THEMES.length)];
+
+    const systemMsg = [
+        'You are a master colorist and UI palette designer for ST-BubbleSkin.',
+        'Return ONLY a single valid JSON object with NO commentary outside JSON.',
+        'REQUIREMENTS:',
+        `1. Generate exactly ${num} distinct, harmonious character color palettes matching the theme.`,
+        '2. Every color must be a valid 6-digit hex like "#1d2438".',
+        '3. Each palette MUST have both "dark" (deep rich bg, crisp light text, contrast >= 7:1) and "light" (soft pale tinted bg, deep dark text, contrast >= 7:1).',
+        '4. Optional "preferredStyles" can pick 2-3 from: ["pill","card","glass","double","gradient","stamp","folded","neon","scroll"].',
+        '5. JSON schema:',
+        '{"characterPalettes":[{"id":"short-kebab-id","name":"4-8字优雅中文色组名","preferredStyles":["folded","glass"],"dark":{"bg":"#1e2236","bg2":"#141828","text":"#eef1fc","border":"#4f5fa8","accent":"#95a7ff","avatarBg":"#bec9ff","avatarText":"#18204a"},"light":{"bg":"#f0f2fc","bg2":"#e2e7fa","text":"#1b234a","border":"#a2b0e8","accent":"#3f52b0","avatarBg":"#c5cff7","avatarText":"#171e42"}}]}',
+    ].join('\n');
+
+    const userMsg = `请按以下主题创作 ${num} 套风格统一又彼此区分度高的角色气泡双模色组（每套含日间和夜间高对比度 7 槽位色值）：\n主题：${themeHint}\n只输出合法 JSON 对象。`;
+
+    let rawText = '';
+    if (useProvider === 'custom_openai') {
+        const apiUrl = (g.customApiUrl || '').trim();
+        const apiKey = (g.customApiKey || '').trim();
+        const model = (g.customModel || '').trim();
+        if (!apiUrl || !model) {
+            throw new Error('请先填写自定义小模型的 API URL 和模型名称（或切回“酒馆当前 API”）');
+        }
+        const endpoint = /\/chat\/completions$/i.test(apiUrl.replace(/\/+$/, ''))
+            ? apiUrl.replace(/\/+$/, '')
+            : `${apiUrl.replace(/\/+$/, '')}/chat/completions`;
+        const headers = { 'Content-Type': 'application/json' };
+        if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 35000);
+        try {
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers,
+                signal: controller.signal,
+                body: JSON.stringify({
+                    model,
+                    temperature: 0.85,
+                    max_tokens: 1400,
+                    messages: [
+                        { role: 'system', content: systemMsg },
+                        { role: 'user', content: userMsg },
+                    ],
+                }),
+            });
+            if (!res.ok) throw new Error(`自定义模型接口返回 HTTP ${res.status}`);
+            const data = await res.json();
+            rawText = data?.choices?.[0]?.message?.content || '';
+        } finally {
+            clearTimeout(timer);
+        }
+    } else {
+        const ctx = getSTContext();
+        if (!ctx || typeof ctx.generateQuietPrompt !== 'function') {
+            throw new Error('当前环境未检测到酒馆 generateQuietPrompt，请改用「自定义轻量小模型」模式');
+        }
+        rawText = await ctx.generateQuietPrompt({
+            quietPrompt: `${systemMsg}\n\n${userMsg}`,
+            quietToLoud: false,
+            skipWIAN: true,
+            responseLength: 1200,
+        });
+    }
+
+    const sClean = String(rawText || '').trim();
+    const fenced = sClean.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    const cand = fenced ? fenced[1].trim() : sClean;
+    const start = cand.indexOf('{');
+    const end = cand.lastIndexOf('}');
+    if (start === -1 || end <= start) throw new Error('模型未返回有效色卡 JSON');
+    const parsed = JSON.parse(cand.slice(start, end + 1));
+    const arr = Array.isArray(parsed.characterPalettes) ? parsed.characterPalettes : (Array.isArray(parsed) ? parsed : [parsed]);
+
+    const stamp = Date.now().toString(36).slice(-4);
+    const out = arr
+        .filter((x) => x && typeof x === 'object')
+        .map((item, idx) => {
+            const fixed = autoFixPaletteContrast({
+                ...item,
+                id: `ai-${String(item.id || `pal-${idx}`).replace(/[^a-z0-9_-]/gi, '').toLowerCase()}-${stamp}`,
+            });
+            return fixed;
+        })
+        .filter((p) => validatePalette(p).valid);
+
+    if (out.length === 0) throw new Error('模型未生成有效色组，请再试一次');
+    return out;
 }

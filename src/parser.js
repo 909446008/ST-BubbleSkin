@@ -20,6 +20,7 @@ import {
 import { getSettings, getSTContext } from './settings.js';
 import { resolveCharacterVisual, resolveMoodBucket } from './palettes.js';
 import { resolveGender, scheduleGenderInference } from './gender.js';
+import { resolveBubbleMotion } from './motion.js';
 
 /** 绝不穿透解析的标签（保护代码块、思维链、脚本与已渲染气泡） */
 const SKIP_TAGS = new Set(['PRE', 'CODE', 'SCRIPT', 'STYLE', 'TEXTAREA', 'DETAILS', 'SUMMARY', 'SVG']);
@@ -343,6 +344,15 @@ export function buildBubbleElement({
 
     const settings = getSettings();
     const thoughtStyle = settings.thoughtAvatarStyle || 'quiet';
+    const motionInfo = resolveBubbleMotion({
+        type,
+        rawName: displayName,
+        isUnknown: unknown,
+        unknownIndex,
+        styleId: style?.id || 'pill',
+        preferredMotion: style?.preferredMotion || '',
+        messageSeed,
+    });
 
     const root = document.createElement('div');
     root.className = [
@@ -351,9 +361,14 @@ export function buildBubbleElement({
         type === 'thought' ? `stbs-tstyle-${thoughtStyle}` : '',
         `stbs-style-${style?.id || 'pill'}`,
         `stbs-theme-${themeMode}`,
+        `stbs-m-${motionInfo.id}`,
+        motionInfo.feel !== 'default' ? `stbs-mfeel-${motionInfo.feel}` : '',
         streaming ? 'stbs-streaming' : '',
         isUserBubble ? 'stbs-align-right' : '',
     ].filter(Boolean).join(' ');
+
+    root.style.setProperty('--stbs-m-dur', `${motionInfo.durationSec}s`);
+    root.style.setProperty('--stbs-m-delay', `${motionInfo.delaySec}s`);
 
     root.dataset.stbsType = type;
     root.dataset.stbsName = displayName;
@@ -361,6 +376,7 @@ export function buildBubbleElement({
     root.dataset.stbsGender = genderInfo.gender;
     root.dataset.stbsStyle = style?.id || 'pill';
     root.dataset.stbsPalette = palette?.id || '';
+    root.dataset.stbsMotion = motionInfo.id;
     if (rawMood) root.dataset.stbsMood = rawMood;
     if (moodResult?.bucket?.id) root.dataset.stbsMoodBucket = moodResult.bucket.id;
 

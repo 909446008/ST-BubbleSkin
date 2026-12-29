@@ -27,7 +27,12 @@ import {
     normalizeImportedPalette,
     exportPalettePackJson,
     resolveCharacterVisual,
+    generatePalettesWithAI,
 } from './palettes.js';
+import {
+    getAllMotions,
+    syncMotionRootClasses,
+} from './motion.js';
 import {
     getCurrentChatKey,
     resolveGender,
@@ -304,6 +309,9 @@ function openQuickPopover(bubble, rect, displayName, norm) {
     const ov = s.characterOverrides[norm] || {};
     const palettes = getAllPalettes();
     const styles = getAllStyles();
+    const motions = getAllMotions();
+    const bblType = bubble.dataset.stbsType || 'dialogue';
+    const currentMotionOv = bblType === 'thought' ? ov.thoughtMotion : ov.dialogueMotion;
     const currentGender = ov.gender || resolveGender(displayName, false).gender;
 
     const pop = document.createElement('div');
@@ -326,6 +334,14 @@ function openQuickPopover(bubble, rect, displayName, norm) {
             <select id="stbs-qp-style">
                 <option value="">✨ 自动（独立哈希）</option>
                 ${styles.map((st) => `<option value="${escapeHtml(st.id)}" ${ov.styleId === st.id ? 'selected' : ''}>${escapeHtml(st.name)} · ${escapeHtml(st.badge)}</option>`).join('')}
+            </select>
+        </div>
+        <div class="stbs-qp-row">
+            <label>${bblType === 'thought' ? '心声专属动效' : '对白专属动效'}</label>
+            <select id="stbs-qp-motion">
+                <option value="">✨ 跟随全局 / 自动随机</option>
+                <option value="none" ${currentMotionOv === 'none' ? 'selected' : ''}>🔇 静音（此角色无动效）</option>
+                ${motions.map((mt) => `<option value="${escapeHtml(mt.id)}" ${currentMotionOv === mt.id ? 'selected' : ''}>${escapeHtml(mt.name)} (${mt.group === 'thought' ? '心声系' : '对白系'})</option>`).join('')}
             </select>
         </div>
         <div class="stbs-qp-row">
@@ -392,6 +408,16 @@ function openQuickPopover(bubble, rect, displayName, norm) {
         onRerenderAll();
     };
 
+    pop.querySelector('#stbs-qp-motion').onchange = (ev) => {
+        const val = ev.target.value;
+        const target = ensureOv();
+        const key = bblType === 'thought' ? 'thoughtMotion' : 'dialogueMotion';
+        if (val) target[key] = val;
+        else delete target[key];
+        saveSettings();
+        onRerenderAll();
+    };
+
     pop.querySelectorAll('.stbs-qp-gbtn').forEach((btn) => {
         btn.onclick = () => {
             const g = btn.dataset.g;
@@ -407,12 +433,15 @@ function openQuickPopover(bubble, rect, displayName, norm) {
         const target = ensureOv();
         delete target.paletteId;
         delete target.styleId;
+        delete target.dialogueMotion;
+        delete target.thoughtMotion;
         target.rerollSalt = (Number(target.rerollSalt) || 0) + 1;
         saveSettings();
         pop.querySelector('#stbs-qp-palette').value = '';
         pop.querySelector('#stbs-qp-style').value = '';
+        pop.querySelector('#stbs-qp-motion').value = '';
         onRerenderAll();
-        notify(`已为「${displayName}」重摇样式与色组`);
+        notify(`已为「${displayName}」重摇样式、色组与动效`);
     };
 
     pop.querySelector('#stbs-qp-open-all').onclick = () => {
@@ -439,7 +468,7 @@ export function openSettingsModal() {
             <div class="stbs-m-head">
                 <div class="stbs-m-title">
                     <span>💬 ST-BubbleSkin</span>
-                    <span class="stbs-m-ver">v1.3.0</span>
+                    <span class="stbs-m-ver">v1.4.0</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
                     <button type="button" class="stbs-master-toggle" id="stbs-master-toggle" title="一键停用或启用气泡美化，无需在扩展管理里关闭"></button>
@@ -627,6 +656,67 @@ function renderAppearanceTab(body) {
         inp.click();
     };
 
+    // 🌊 气泡动效控制卡片（对白/心声独立开关 + 全局统一/按人随机 + 7 款动效 + 三档强度）
+    const m = s.motion;
+    const motions = getAllMotions();
+    const motionCard = document.createElement('div');
+    motionCard.className = 'stbs-card';
+    const motionOptHtml = (selected) => motions.map((mt) =>
+        `<option value="${escapeHtml(mt.id)}" ${selected === mt.id ? 'selected' : ''}>${escapeHtml(mt.name)} · ${mt.group === 'thought' ? '心声系' : '对白系'}</option>`,
+    ).join('');
+    motionCard.innerHTML = `
+        <div class="stbs-card-title">
+            <span>🌊 气泡动效（零冲突正交层 · 自动随色卡与样式气质微调）</span>
+            <select class="stbs-select" id="stbs-m-intensity" style="width:auto; min-width:118px;">
+                <option value="soft" ${m.intensity === 'soft' ? 'selected' : ''}>强度：轻柔(推荐)</option>
+                <option value="normal" ${m.intensity === 'normal' ? 'selected' : ''}>强度：标准</option>
+                <option value="vivid" ${m.intensity === 'vivid' ? 'selected' : ''}>强度：醒目</option>
+            </select>
+        </div>
+        <div class="stbs-muted">所有动效按角色错峰相位防齐步走，纸质/古风自动收敛缩放、玻璃/霓虹更通透，未来新增任意色卡与 AI 样式均可无缝适配。</div>
+        <div class="stbs-grid-2">
+            <div class="stbs-rule-item">
+                <label class="stbs-switch" style="font-weight:700;">
+                    <input type="checkbox" id="stbs-m-dlg-on" ${m.dialogueEnabled ? 'checked' : ''} /> 💬 开启对白动效
+                </label>
+                <select class="stbs-select" id="stbs-m-dlg-mode">
+                    <option value="global" ${m.dialogueMode === 'global' ? 'selected' : ''}>分配：所有对白全局统一</option>
+                    <option value="per_character" ${m.dialogueMode === 'per_character' ? 'selected' : ''}>分配：按角色随机（同人稳定）</option>
+                </select>
+                <select class="stbs-select" id="stbs-m-dlg-pick" style="display:${m.dialogueMode === 'global' ? 'block' : 'none'};">
+                    ${motionOptHtml(m.dialogueMotion)}
+                </select>
+            </div>
+            <div class="stbs-rule-item">
+                <label class="stbs-switch" style="font-weight:700;">
+                    <input type="checkbox" id="stbs-m-tht-on" ${m.thoughtEnabled ? 'checked' : ''} /> ☁️ 开启心声动效
+                </label>
+                <select class="stbs-select" id="stbs-m-tht-mode">
+                    <option value="global" ${m.thoughtMode === 'global' ? 'selected' : ''}>分配：所有心声全局统一</option>
+                    <option value="per_character" ${m.thoughtMode === 'per_character' ? 'selected' : ''}>分配：按角色随机（同人稳定）</option>
+                </select>
+                <select class="stbs-select" id="stbs-m-tht-pick" style="display:${m.thoughtMode === 'global' ? 'block' : 'none'};">
+                    ${motionOptHtml(m.thoughtMotion)}
+                </select>
+            </div>
+        </div>
+    `;
+    body.appendChild(motionCard);
+
+    const onMotionChanged = () => {
+        saveSettings();
+        syncMotionRootClasses();
+        onRerenderAll();
+        renderModalContent();
+    };
+    motionCard.querySelector('#stbs-m-intensity').onchange = (e) => { m.intensity = e.target.value; onMotionChanged(); };
+    motionCard.querySelector('#stbs-m-dlg-on').onchange = (e) => { m.dialogueEnabled = e.target.checked; onMotionChanged(); };
+    motionCard.querySelector('#stbs-m-tht-on').onchange = (e) => { m.thoughtEnabled = e.target.checked; onMotionChanged(); };
+    motionCard.querySelector('#stbs-m-dlg-mode').onchange = (e) => { m.dialogueMode = e.target.value; onMotionChanged(); };
+    motionCard.querySelector('#stbs-m-tht-mode').onchange = (e) => { m.thoughtMode = e.target.value; onMotionChanged(); };
+    motionCard.querySelector('#stbs-m-dlg-pick').onchange = (e) => { m.dialogueMotion = e.target.value; onMotionChanged(); };
+    motionCard.querySelector('#stbs-m-tht-pick').onchange = (e) => { m.thoughtMotion = e.target.value; onMotionChanged(); };
+
     // 样式池（内置 9 种 + 社区导入 / AI 生成自定义样式）
     const styleCard = document.createElement('div');
     styleCard.className = 'stbs-card';
@@ -695,24 +785,31 @@ function renderAppearanceTab(body) {
         renderRemoteStyleBrowser(slot);
     };
 
-    // 色卡池管理 + 在线开源色卡浏览器 + 导入导出 + 对比度检查
+    // 色卡池管理 + AI 色卡工坊 + 在线开源色卡浏览器 + 导入导出 + 对比度检查
     const palCard = document.createElement('div');
     palCard.className = 'stbs-card';
     palCard.innerHTML = `
         <div class="stbs-card-title">
             <span>🎨 角色色组池（共 ${palettes.length} 套 · 当前预览：${effMode === 'dark' ? '夜间' : '日间'}）</span>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-open-pal-hub">🌐 开源色卡库</button>
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-open-ai-pal">🤖 AI 色卡工坊</button>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-open-pal-hub">🌐 开源色卡库</button>
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-pal-import">导入本地 JSON</button>
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-pal-export">导出色卡</button>
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-pal-reset">重置内置</button>
             </div>
         </div>
+        <div id="stbs-ai-pal-slot"></div>
         <div id="stbs-pal-hub-slot"></div>
         <div id="stbs-pal-warn"></div>
         <div class="stbs-grid-2" id="stbs-pal-list"></div>
     `;
     body.appendChild(palCard);
+    palCard.querySelector('#stbs-open-ai-pal').onclick = () => {
+        const slot = palCard.querySelector('#stbs-ai-pal-slot');
+        if (slot.innerHTML) { slot.innerHTML = ''; return; }
+        renderAiPaletteWorkshop(slot, effMode);
+    };
     palCard.querySelector('#stbs-open-pal-hub').onclick = () => {
         const slot = palCard.querySelector('#stbs-pal-hub-slot');
         if (slot.innerHTML) { slot.innerHTML = ''; return; }
@@ -820,6 +917,131 @@ function renderAppearanceTab(body) {
             }
         };
         inp.click();
+    };
+}
+
+/** 🤖 AI 色卡工坊（提要求或随机生成 1~3 套日/夜双模高对比度色组 + 实时气泡试穿预览 + 勾选入池） */
+function renderAiPaletteWorkshop(slot, effMode) {
+    const s = getSettings();
+    const g = s.gender;
+    let draftPalettes = [];
+
+    slot.innerHTML = `
+        <div class="stbs-rule-item" style="border-color:#8b5cf6; gap:10px;">
+            <div class="stbs-row">
+                <b>🤖 AI 色卡工坊（日/夜双模自动对比度校准 · 预览满意再勾选入池）</b>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ap-close">收起</button>
+            </div>
+            <div class="stbs-row">
+                <span class="stbs-muted">生成模型（与样式/格式工坊共用）：</span>
+                <select class="stbs-select" id="stbs-ap-provider" style="width:auto; min-width:190px;">
+                    <option value="st_quiet" ${g.aiProvider === 'st_quiet' ? 'selected' : ''}>酒馆当前 API</option>
+                    <option value="custom_openai" ${g.aiProvider === 'custom_openai' ? 'selected' : ''}>自定义轻量小模型</option>
+                </select>
+            </div>
+            <div id="stbs-ap-custom-cfg" style="display:${g.aiProvider === 'custom_openai' ? 'grid' : 'none'};" class="stbs-grid-3">
+                <input class="stbs-input" id="stbs-ap-url" placeholder="API URL" value="${escapeHtml(g.customApiUrl || '')}" />
+                <input class="stbs-input" id="stbs-ap-key" type="password" placeholder="API Key" value="${escapeHtml(g.customApiKey || '')}" />
+                <input class="stbs-input" id="stbs-ap-model" placeholder="模型名" value="${escapeHtml(g.customModel || '')}" />
+            </div>
+            <textarea class="stbs-textarea" id="stbs-ap-req" style="min-height:56px;" placeholder="描述你想要的主题配色（留空点随机即可），例如：红楼梦清冷病弱风 / 敦煌壁画石青朱砂 / 哥特古堡酒红暗金…"></textarea>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-ap-gen-req">✨ 按要求生成 3 套</button>
+                <button type="button" class="stbs-btn" id="stbs-ap-gen-rand">🎲 随机灵感生成 3 套</button>
+            </div>
+            <div id="stbs-ap-status" class="stbs-muted">生成的色组会自动进行日间/夜间 WCAG 对比度安全校准，确保清晰不费眼。</div>
+            <div id="stbs-ap-results" style="display:none; flex-direction:column; gap:10px;">
+                <div class="stbs-row">
+                    <b>勾选想要保留的色组：</b>
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-ap-save-sel">✅ 导入已勾选色组</button>
+                </div>
+                <div id="stbs-ap-preview-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+            </div>
+        </div>
+    `;
+
+    const statusEl = slot.querySelector('#stbs-ap-status');
+    const resWrap = slot.querySelector('#stbs-ap-results');
+    const listEl = slot.querySelector('#stbs-ap-preview-list');
+
+    const runGen = async (isRandom) => {
+        const req = isRandom ? '' : slot.querySelector('#stbs-ap-req').value;
+        statusEl.textContent = isRandom ? '🎲 正在让模型自由创作 3 套日/夜双模色组…' : '✨ 正在按你的主题定制 3 套双模色组…';
+        resWrap.style.display = 'none';
+        try {
+            draftPalettes = await generatePalettesWithAI({ requirement: req, count: 3, provider: g.aiProvider });
+            statusEl.textContent = `✅ 生成成功（共 ${draftPalettes.length} 套），以下为当前${effMode === 'dark' ? '夜间' : '日间'}模式真实气泡试穿效果：`;
+            listEl.innerHTML = '';
+            draftPalettes.forEach((p, idx) => {
+                const c = p[effMode] || p.dark;
+                const box = document.createElement('div');
+                box.className = 'stbs-preview-stage';
+                box.innerHTML = `
+                    <div class="stbs-row" style="margin-bottom:6px;">
+                        <label class="stbs-switch" style="font-weight:700;">
+                            <input type="checkbox" class="stbs-ap-chk" data-idx="${idx}" checked />
+                            <span>${escapeHtml(p.name)}</span>
+                        </label>
+                        <div class="stbs-swatches">
+                            <span class="stbs-swatch" style="background:${escapeHtml(c.bg)}"></span>
+                            <span class="stbs-swatch" style="background:${escapeHtml(c.text)}"></span>
+                            <span class="stbs-swatch" style="background:${escapeHtml(c.border)}"></span>
+                            <span class="stbs-swatch" style="background:${escapeHtml(c.accent)}"></span>
+                            <span class="stbs-swatch" style="background:${escapeHtml(c.avatarBg)}"></span>
+                        </div>
+                    </div>
+                `;
+                const sample = buildBubbleElement({
+                    type: 'dialogue',
+                    rawName: p.name.slice(0, 4),
+                    rawMood: '温柔',
+                    bodyText: `这是「${p.name}」在当前模式下的真实气泡效果，不满意可以取消勾选或重新生成。`,
+                    themeMode: effMode,
+                });
+                sample.style.setProperty('--stbs-bg', c.bg);
+                sample.style.setProperty('--stbs-bg2', c.bg2 || c.bg);
+                sample.style.setProperty('--stbs-text', c.text);
+                sample.style.setProperty('--stbs-border', c.border);
+                sample.style.setProperty('--stbs-accent', c.accent);
+                sample.style.setProperty('--stbs-av-bg', c.avatarBg);
+                sample.style.setProperty('--stbs-av-text', c.avatarText || '#1e1e2e');
+                box.appendChild(sample);
+                listEl.appendChild(box);
+            });
+            resWrap.style.display = 'flex';
+        } catch (err) {
+            statusEl.textContent = `❌ 生成失败：${err.message}`;
+        }
+    };
+
+    slot.querySelector('#stbs-ap-close').onclick = () => { slot.innerHTML = ''; };
+    slot.querySelector('#stbs-ap-provider').onchange = (e) => {
+        g.aiProvider = e.target.value;
+        slot.querySelector('#stbs-ap-custom-cfg').style.display = g.aiProvider === 'custom_openai' ? 'grid' : 'none';
+        saveSettings();
+    };
+    slot.querySelector('#stbs-ap-url').onchange = (e) => { g.customApiUrl = e.target.value.trim(); saveSettings(); };
+    slot.querySelector('#stbs-ap-key').onchange = (e) => { g.customApiKey = e.target.value.trim(); saveSettings(); };
+    slot.querySelector('#stbs-ap-model').onchange = (e) => { g.customModel = e.target.value.trim(); saveSettings(); };
+    slot.querySelector('#stbs-ap-gen-req').onclick = () => runGen(false);
+    slot.querySelector('#stbs-ap-gen-rand').onclick = () => runGen(true);
+    slot.querySelector('#stbs-ap-save-sel').onclick = () => {
+        const picked = [];
+        listEl.querySelectorAll('.stbs-ap-chk:checked').forEach((chk) => {
+            const p = draftPalettes[Number(chk.dataset.idx)];
+            if (p) picked.push(p);
+        });
+        if (picked.length === 0) return notify('请至少勾选 1 套色组', 'warning');
+        if (!Array.isArray(s.customPalettes)) s.customPalettes = [];
+        picked.forEach((p) => {
+            const idx = s.customPalettes.findIndex((x) => x.id === p.id);
+            if (idx >= 0) s.customPalettes[idx] = p;
+            else s.customPalettes.push(p);
+        });
+        saveSettings();
+        onRerenderAll();
+        renderModalContent();
+        notify(`已将 ${picked.length} 套 AI 色组加入角色色组池！`, 'success');
     };
 }
 

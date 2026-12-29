@@ -568,6 +568,232 @@
 }
 
 /* ==========================================================================
+ * 6.5 正交气泡动效层 (Motion Layer)
+ * - 零侵占 .stbs-body::before / ::after，全部挂在 .stbs-bubble 与 .stbs-body-wrap
+ * - 100% 自动继承 var(--stbs-accent) / var(--stbs-border)，适配未来任意色卡与 AI 样式
+ * - 三档强度（soft / normal / vivid）× 样式气质调制（paper / luminous）× 角色错峰相位
+ * ========================================================================== */
+html.stbs-motion-int-soft {
+    --stbs-m-glow: 0.22;
+    --stbs-m-aura: 0.11;
+    --stbs-m-scale-hi: 1.005;
+    --stbs-m-scale-lo: 0.997;
+    --stbs-m-float-y: -1.6px;
+}
+html.stbs-motion-int-normal {
+    --stbs-m-glow: 0.34;
+    --stbs-m-aura: 0.17;
+    --stbs-m-scale-hi: 1.010;
+    --stbs-m-scale-lo: 0.994;
+    --stbs-m-float-y: -2.6px;
+}
+html.stbs-motion-int-vivid {
+    --stbs-m-glow: 0.48;
+    --stbs-m-aura: 0.25;
+    --stbs-m-scale-hi: 1.016;
+    --stbs-m-scale-lo: 0.991;
+    --stbs-m-float-y: -3.6px;
+}
+
+/* 纸质/古风样式：收敛缩放与位移，突出克制光影 */
+.stbs-bubble.stbs-mfeel-paper {
+    --stbs-m-scale-hi: 1.003;
+    --stbs-m-scale-lo: 0.998;
+    --stbs-m-float-y: -1.1px;
+}
+/* 玻璃/霓虹样式：微增通透光晕感 */
+.stbs-bubble.stbs-mfeel-luminous {
+    --stbs-m-glow: 0.42;
+    --stbs-m-aura: 0.20;
+}
+
+.stbs-bubble {
+    --stbs-m-dur: 3.2s;
+    --stbs-m-delay: 0s;
+    isolation: isolate;
+}
+.stbs-body-wrap {
+    border-radius: 16px;
+    transform-origin: left center;
+}
+.stbs-bubble.stbs-align-right .stbs-body-wrap {
+    transform-origin: right center;
+}
+
+/* 流式生成中或显式静音：不播放主体缩放动效，避免打字抖动 */
+.stbs-bubble.stbs-streaming .stbs-body-wrap,
+.stbs-bubble.stbs-streaming .stbs-body-wrap::before,
+.stbs-bubble.stbs-streaming .stbs-body-wrap::after,
+.stbs-bubble.stbs-m-none .stbs-body-wrap,
+.stbs-bubble.stbs-m-none .stbs-body-wrap::before,
+.stbs-bubble.stbs-m-none .stbs-body-wrap::after {
+    animation: none !important;
+}
+
+/* ---------- 1) breathe · 匀净呼吸 ---------- */
+html.stbs-motion-dlg-on .stbs-dialogue.stbs-m-breathe .stbs-body-wrap,
+html.stbs-motion-tht-on .stbs-thought.stbs-m-breathe .stbs-body-wrap {
+    animation: stbs-k-breathe var(--stbs-m-dur) ease-in-out var(--stbs-m-delay) infinite;
+}
+html.stbs-motion-dlg-on .stbs-dialogue.stbs-m-breathe .stbs-body-wrap::before,
+html.stbs-motion-tht-on .stbs-thought.stbs-m-breathe .stbs-body-wrap::before {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border-radius: 18px;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 45% 50%, var(--stbs-accent), transparent 72%);
+    opacity: 0;
+    animation: stbs-k-aura var(--stbs-m-dur) ease-in-out var(--stbs-m-delay) infinite;
+}
+@keyframes stbs-k-breathe {
+    0%, 100% { transform: scale(var(--stbs-m-scale-lo, 0.997)); }
+    50% { transform: scale(var(--stbs-m-scale-hi, 1.006)); }
+}
+@keyframes stbs-k-aura {
+    0%, 100% { opacity: 0.02; transform: scale(0.99); }
+    50% { opacity: var(--stbs-m-aura, 0.14); transform: scale(1.02); }
+}
+
+/* ---------- 2) sheen · 晨露掠光（斜向丝绸微光扫过） ---------- */
+html.stbs-motion-dlg-on .stbs-dialogue.stbs-m-sheen .stbs-body-wrap,
+html.stbs-motion-tht-on .stbs-thought.stbs-m-sheen .stbs-body-wrap {
+    overflow: hidden;
+}
+html.stbs-motion-dlg-on .stbs-dialogue.stbs-m-sheen .stbs-body-wrap::after,
+html.stbs-motion-tht-on .stbs-thought.stbs-m-sheen .stbs-body-wrap::after {
+    content: "";
+    position: absolute;
+    top: -30%;
+    left: -60%;
+    width: 48%;
+    height: 160%;
+    z-index: 3;
+    pointer-events: none;
+    background: linear-gradient(
+        105deg,
+        transparent 0%,
+        color-mix(in srgb, var(--stbs-accent) 26%, rgba(255, 255, 255, 0.35)) 50%,
+        transparent 100%
+    );
+    transform: translateX(-120%) skewX(-18deg);
+    opacity: var(--stbs-m-glow, 0.28);
+    animation: stbs-k-sheen var(--stbs-m-dur) cubic-bezier(0.35, 0, 0.2, 1) var(--stbs-m-delay) infinite;
+}
+@keyframes stbs-k-sheen {
+    0%, 58% { transform: translateX(-140%) skewX(-18deg); opacity: 0; }
+    70% { opacity: var(--stbs-m-glow, 0.28); }
+    92%, 100% { transform: translateX(460%) skewX(-18deg); opacity: 0; }
+}
+
+/* ---------- 3) halo · 边线潮汐（本体静止，仅外缘光晕明暗吞吐） ---------- */
+html.stbs-motion-dlg-on .stbs-dialogue.stbs-m-halo .stbs-body-wrap::before,
+html.stbs-motion-tht-on .stbs-thought.stbs-m-halo .stbs-body-wrap::before {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border-radius: 16px;
+    z-index: -1;
+    pointer-events: none;
+    border: 1.5px solid var(--stbs-accent);
+    filter: blur(3px);
+    opacity: 0.04;
+    animation: stbs-k-halo var(--stbs-m-dur) ease-in-out var(--stbs-m-delay) infinite;
+}
+@keyframes stbs-k-halo {
+    0%, 100% { opacity: 0.04; transform: scale(0.996); }
+    50% { opacity: var(--stbs-m-glow, 0.32); transform: scale(1.012); }
+}
+
+/* ---------- 4) float · 微澜轻浮（极柔和上下漂移） ---------- */
+html.stbs-motion-dlg-on .stbs-dialogue.stbs-m-float .stbs-body-wrap,
+html.stbs-motion-tht-on .stbs-thought.stbs-m-float .stbs-body-wrap {
+    animation: stbs-k-float var(--stbs-m-dur) ease-in-out var(--stbs-m-delay) infinite;
+}
+@keyframes stbs-k-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(var(--stbs-m-float-y, -2px)); }
+}
+
+/* ---------- 5) undercurrent · 暗波涌动（心声王牌：4.4s 非对称双峰暗涌呼吸） ---------- */
+html.stbs-motion-dlg-on .stbs-dialogue.stbs-m-undercurrent .stbs-body-wrap,
+html.stbs-motion-tht-on .stbs-thought.stbs-m-undercurrent .stbs-body-wrap {
+    animation: stbs-k-undercurrent-row var(--stbs-m-dur) ease-in-out var(--stbs-m-delay) infinite;
+}
+html.stbs-motion-dlg-on .stbs-dialogue.stbs-m-undercurrent .stbs-body-wrap::before,
+html.stbs-motion-tht-on .stbs-thought.stbs-m-undercurrent .stbs-body-wrap::before {
+    content: "";
+    position: absolute;
+    inset: -7px -5px;
+    border-radius: 22px;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 36% 52%, var(--stbs-accent), transparent 68%);
+    opacity: 0;
+    animation: stbs-k-undercurrent-wave var(--stbs-m-dur) ease-in-out var(--stbs-m-delay) infinite;
+}
+@keyframes stbs-k-undercurrent-row {
+    0%, 100% { opacity: 0.86; transform: scale(var(--stbs-m-scale-lo, 0.996)); }
+    28% { opacity: 0.96; transform: scale(1.003); }
+    46% { opacity: 0.89; transform: scale(0.999); }
+    72% { opacity: 1; transform: scale(var(--stbs-m-scale-hi, 1.008)); }
+}
+@keyframes stbs-k-undercurrent-wave {
+    0%, 100% { opacity: 0.01; transform: scale(0.98); }
+    28% { opacity: calc(var(--stbs-m-aura, 0.14) * 0.65); transform: scale(1.015); }
+    46% { opacity: calc(var(--stbs-m-aura, 0.14) * 0.25); transform: scale(0.995); }
+    72% { opacity: calc(var(--stbs-m-aura, 0.14) * 1.15); transform: scale(1.03); }
+}
+
+/* ---------- 6) mist · 幽雾微漾（薄雾慢频明暗荡漾 + 轻浮） ---------- */
+html.stbs-motion-dlg-on .stbs-dialogue.stbs-m-mist .stbs-body-wrap,
+html.stbs-motion-tht-on .stbs-thought.stbs-m-mist .stbs-body-wrap {
+    animation: stbs-k-mist var(--stbs-m-dur) ease-in-out var(--stbs-m-delay) infinite;
+}
+html.stbs-motion-dlg-on .stbs-dialogue.stbs-m-mist .stbs-body-wrap::before,
+html.stbs-motion-tht-on .stbs-thought.stbs-m-mist .stbs-body-wrap::before {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 20px;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(120deg, transparent 10%, var(--stbs-accent) 50%, transparent 90%);
+    filter: blur(8px);
+    opacity: 0;
+    animation: stbs-k-mist-glow var(--stbs-m-dur) ease-in-out var(--stbs-m-delay) infinite;
+}
+@keyframes stbs-k-mist {
+    0%, 100% { opacity: 0.84; transform: translateY(0); }
+    50% { opacity: 1; transform: translateY(var(--stbs-m-float-y, -1.6px)); }
+}
+@keyframes stbs-k-mist-glow {
+    0%, 100% { opacity: 0.02; transform: translateX(-6px); }
+    50% { opacity: var(--stbs-m-aura, 0.14); transform: translateX(6px); }
+}
+
+/* ---------- 7) ripple · 心湖涟漪（外缘淡虚线光波缓缓漾开即散） ---------- */
+html.stbs-motion-dlg-on .stbs-dialogue.stbs-m-ripple .stbs-body-wrap::before,
+html.stbs-motion-tht-on .stbs-thought.stbs-m-ripple .stbs-body-wrap::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: 18px;
+    z-index: -1;
+    pointer-events: none;
+    border: 1.5px dashed var(--stbs-accent);
+    opacity: 0;
+    animation: stbs-k-ripple var(--stbs-m-dur) cubic-bezier(0.2, 0.7, 0.25, 1) var(--stbs-m-delay) infinite;
+}
+@keyframes stbs-k-ripple {
+    0% { opacity: 0; transform: scale(0.99); }
+    18% { opacity: var(--stbs-m-glow, 0.3); }
+    70% { opacity: 0; transform: scale(1.04, 1.12); }
+    100% { opacity: 0; transform: scale(1.04, 1.12); }
+}
+
+/* ==========================================================================
  * 7. 可拖拽贴边悬浮按钮 (FAB)
  * ========================================================================== */
 #stbs-fab {

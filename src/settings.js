@@ -127,6 +127,18 @@ export function createDefaultSettings() {
         themeMode: 'auto',
         /** 心声头像风格：quiet（静谧虚影） | breathe（轻柔呼吸） | minimal（极简留白） */
         thoughtAvatarStyle: 'quiet',
+        /** 正交气泡动效配置（对白/心声独立开关、独立全局/按人随机模式、三档强度） */
+        motion: {
+            dialogueEnabled: true,
+            thoughtEnabled: true,
+            /** global（全局统一） | per_character（按人稳定随机） */
+            dialogueMode: 'global',
+            dialogueMotion: 'breathe',
+            thoughtMode: 'global',
+            thoughtMotion: 'undercurrent',
+            /** soft（轻柔推荐） | normal（标准） | vivid（醒目） */
+            intensity: 'soft',
+        },
         /** 是否让 {{user}} 角色气泡靠右显示（默认 false：全部左对齐） */
         alignUserRight: false,
         /** 悬浮球按钮显示与位置 */

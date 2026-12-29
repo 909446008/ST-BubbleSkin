@@ -11,6 +11,7 @@ import { detectHostThemeMode } from './src/utils.js';
 import { getSettings, getSTContext } from './src/settings.js';
 import { loadDefaultPalettePack } from './src/palettes.js';
 import { injectCustomStylesCss } from './src/styles.js';
+import { syncMotionRootClasses, resolveBubbleMotion } from './src/motion.js';
 import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
 
@@ -103,6 +104,7 @@ function renderAllVisibleMessages() {
     const settings = getSettings();
     const themeMode = getEffectiveThemeMode();
     syncUITheme();
+    syncMotionRootClasses();
     document.documentElement.classList.toggle('stbs-paused', !settings.enabled);
     if (!settings.enabled) return;
 
@@ -167,19 +169,33 @@ async function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
 
         const isStreaming = bbl.classList.contains('stbs-streaming');
         const thoughtStyle = settings.thoughtAvatarStyle || 'quiet';
+        const motionInfo = resolveBubbleMotion({
+            type,
+            rawName: displayName,
+            isUnknown: unknown,
+            unknownIndex: uIdx,
+            styleId: style?.id || 'pill',
+            preferredMotion: style?.preferredMotion || '',
+            messageSeed,
+        });
         bbl.className = [
             'stbs-bubble',
             type === 'thought' ? 'stbs-thought' : 'stbs-dialogue',
             type === 'thought' ? `stbs-tstyle-${thoughtStyle}` : '',
             `stbs-style-${style?.id || 'pill'}`,
             `stbs-theme-${themeMode}`,
+            `stbs-m-${motionInfo.id}`,
+            motionInfo.feel !== 'default' ? `stbs-mfeel-${motionInfo.feel}` : '',
             isStreaming ? 'stbs-streaming' : '',
             isUserBubble ? 'stbs-align-right' : '',
         ].filter(Boolean).join(' ');
 
+        bbl.style.setProperty('--stbs-m-dur', `${motionInfo.durationSec}s`);
+        bbl.style.setProperty('--stbs-m-delay', `${motionInfo.delaySec}s`);
         bbl.dataset.stbsStyle = style?.id || 'pill';
         bbl.dataset.stbsPalette = palette?.id || '';
         bbl.dataset.stbsGender = genderInfo.gender;
+        bbl.dataset.stbsMotion = motionInfo.id;
 
         const pColors = palette ? (palette[themeMode] || palette.dark || palette.light) : null;
         if (pColors) {
@@ -315,10 +331,11 @@ async function bootstrap() {
         await loadDefaultPalettePack();
         getSettings();
         injectCustomStylesCss();
+        syncMotionRootClasses();
         initUI({ rerenderAll: triggerFullRefresh });
         bindHostEvents();
         setTimeout(() => renderAllVisibleMessages(), 350);
-        console.log(MODULE_TAG, '已就绪 (v1.0.0)');
+        console.log(MODULE_TAG, '已就绪 (v1.4.0)');
     } catch (err) {
         console.error(MODULE_TAG, '初始化失败:', err);
     }

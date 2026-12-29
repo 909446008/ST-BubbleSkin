@@ -8,6 +8,7 @@
  */
 
 import { getSettings, saveSettings, getSTContext } from './settings.js';
+import { isValidMotionId } from './motion.js';
 
 const STYLE_TAG_ID = 'stbs-custom-styles-sheet';
 
@@ -67,6 +68,7 @@ export function normalizeStyleRecipe(raw) {
     const beforeCss = sanitizeCssDeclarations(raw.beforeCss || '');
     const afterCss = sanitizeCssDeclarations(raw.afterCss || '');
     const thoughtCss = sanitizeCssDeclarations(raw.thoughtCss || '');
+    const preferredMotion = isValidMotionId(raw.preferredMotion) ? raw.preferredMotion : '';
     if (!dialogueCss && !beforeCss && !afterCss) return null;
     return {
         id,
@@ -77,6 +79,7 @@ export function normalizeStyleRecipe(raw) {
         beforeCss,
         afterCss,
         thoughtCss,
+        preferredMotion,
         isCustom: true,
     };
 }
@@ -211,7 +214,7 @@ export async function generateStyleWithAI({ requirement = '', provider } = {}) {
         '2. Never use url(), @import, expression(), or curly braces inside CSS values.',
         '3. Ensure mobile readability: keep padding >= 9px 13px and avoid cutting off text.',
         '4. JSON schema:',
-        '{"id":"short-kebab-id","name":"2-6字中文样式名","badge":"AI","desc":"一句话风格说明","dialogueCss":"CSS declarations for .stbs-body","beforeCss":"optional ::before declarations or empty string","afterCss":"optional ::after declarations or empty string","thoughtCss":"optional small tweak for thought bubble or empty string"}',
+        '{"id":"short-kebab-id","name":"2-6字中文样式名","badge":"AI","desc":"一句话风格说明","preferredMotion":"one of breathe|sheen|halo|float|undercurrent|mist|ripple","dialogueCss":"CSS declarations for .stbs-body","beforeCss":"optional ::before declarations or empty string","afterCss":"optional ::after declarations or empty string","thoughtCss":"optional small tweak for thought bubble or empty string"}',
     ].join('\n');
 
     const userMsg = `请设计一款独特好看的聊天气泡 CSS 样式配方，风格要求：${themeHint}。\n只输出符合上述 schema 的单个 JSON 对象，注意善用 var(--stbs-bg)、var(--stbs-bg2)、var(--stbs-border)、var(--stbs-accent) 与 color-mix()，保证日间和夜间模式都好看、不吃字。`;
