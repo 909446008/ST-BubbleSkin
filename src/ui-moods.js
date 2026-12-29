@@ -185,10 +185,12 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
     } else {
         entries.forEach(([word, bid]) => {
             const b = buckets.find((x) => x.id === bid);
+            const c = b ? (b[mode] || b.dark) : null;
             const nk = normalizeIconMoodKey(word);
             const icoVal = resolveMoodIcon(word, bid);
             const row = document.createElement('div');
             row.className = 'stbs-row stbs-rule-item';
+            if (c?.text) row.style.setProperty('--stbs-mood-text', c.text);
             const left = document.createElement('div');
             left.style.cssText = 'display:flex; align-items:center; gap:7px;';
             const icoBtn = document.createElement('button');

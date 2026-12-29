@@ -58,6 +58,7 @@ export function renderMoodPortraitPanel(container, { norm, displayName, genderTe
         <div class="stbs-row" style="gap:6px;">
             <span class="stbs-mp-label">情绪模板</span>
             <div style="display:flex; gap:4px;">
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-mp-all">${enabledCount === mp.templates.length ? '全关' : '全选'}</button>
                 <button type="button" class="stbs-btn stbs-btn-sm stbs-mp-edit">${editTemplates ? '完成' : '编辑模板'}</button>
                 <button type="button" class="stbs-btn stbs-btn-sm stbs-mp-reset">恢复默认</button>
             </div>
@@ -105,6 +106,11 @@ export function renderMoodPortraitPanel(container, { norm, displayName, genderTe
     });
     if (editTemplates) chips.classList.add('editing');
 
+    body.querySelector('.stbs-mp-all').onclick = () => {
+        const nextState = enabledCount !== mp.templates.length;
+        mp.templates.forEach((t) => { t.enabled = nextState; });
+        saveSettings(); onChanged(false);
+    };
     body.querySelector('.stbs-mp-edit').onclick = () => { editTemplates = !editTemplates; onChanged(false); };
     body.querySelector('.stbs-mp-reset').onclick = () => { resetPortraitTemplates(); onChanged(false); notify('已恢复默认情绪模板与画风'); };
     body.querySelector('.stbs-mp-style').onchange = (e) => { mp.style = e.target.value.trim(); saveSettings(); };
@@ -159,8 +165,9 @@ export function renderMoodPortraitPanel(container, { norm, displayName, genderTe
             },
         });
         runningNorms.delete(norm);
+        body.querySelector('.stbs-mp-run').disabled = false;
+        body.querySelector('.stbs-mp-stop').style.display = 'none';
         statusEl.textContent = `已完成 ${done.length} 张${mp.autoPlace ? '，已放入对应情绪' : ''}`;
-        notify(`「${displayName}」情绪差分生成完成：${done.length} 张`, 'success');
         if (mp.autoPlace) onChanged(true);
     };
 }

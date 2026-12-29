@@ -171,3 +171,67 @@ export async function openAvatarLibraryDialog({ onPick, notify } = {}) {
     }
     await render();
 }
+
+/**
+ * 统一头像来源选择弹层：本地文件 / 粘贴图片链接 / 从本地头像库选用
+ */
+export function openAvatarSourceDialog({ title = '设置头像', currentUrl = '', onFile, onUrl, onLibrary } = {}) {
+    if (typeof document === 'undefined') return;
+    document.getElementById('stbs-avsrc-mask')?.remove();
+
+    const mask = document.createElement('div');
+    mask.id = 'stbs-avsrc-mask';
+    mask.className = 'stbs-av-lightbox-mask';
+    const card = document.createElement('div');
+    card.className = 'stbs-av-lightbox-card';
+    card.style.width = 'min(340px, calc(100vw - 28px))';
+    const initialUrl = (currentUrl && !isIdbRef(currentUrl)) ? currentUrl : '';
+    card.innerHTML = `
+        <div class="stbs-row">
+            <strong style="font-size:13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(title)}</strong>
+            <button type="button" class="stbs-btn stbs-btn-sm stbs-as-close">关闭</button>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button type="button" class="stbs-btn stbs-btn-primary stbs-as-file">选择本地文件</button>
+            <button type="button" class="stbs-btn stbs-as-lib">从头像库选用</button>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:5px; padding-top:4px; border-top:1px solid var(--stbs-ui-border-soft);">
+            <span class="stbs-muted" style="font-size:11.5px;">或使用图片链接</span>
+            <div class="stbs-row" style="gap:6px;">
+                <input class="stbs-input stbs-as-url" placeholder="https://..." value="${escapeHtml(initialUrl)}" style="flex:1;" />
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary stbs-as-apply">应用</button>
+            </div>
+        </div>
+    `;
+    mask.appendChild(card);
+    document.body.appendChild(mask);
+
+    const close = () => { mask.remove(); document.removeEventListener('keydown', onEsc); };
+    const onEsc = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onEsc);
+    mask.onclick = (e) => { if (e.target === mask) close(); };
+    card.querySelector('.stbs-as-close').onclick = close;
+
+    card.querySelector('.stbs-as-file').onclick = () => {
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = 'image/*';
+        inp.onchange = () => {
+            const f = inp.files?.[0];
+            if (f && typeof onFile === 'function') { close(); onFile(f); }
+        };
+        inp.click();
+    };
+    card.querySelector('.stbs-as-lib').onclick = () => {
+        close();
+        if (typeof onLibrary === 'function') onLibrary();
+    };
+    const applyUrl = () => {
+        const u = card.querySelector('.stbs-as-url').value.trim();
+        if (!u) return;
+        close();
+        if (typeof onUrl === 'function') onUrl(u);
+    };
+    card.querySelector('.stbs-as-apply').onclick = applyUrl;
+    card.querySelector('.stbs-as-url').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); applyUrl(); } };
+}

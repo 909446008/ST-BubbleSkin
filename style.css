@@ -287,7 +287,7 @@ html.stbs-narr-paper .stbs-narration {
     width: 15px;
     height: 15px;
     display: block;
-    background-color: var(--stbs-mood-text, var(--stbs-accent));
+    background-color: var(--stbs-mood-text, var(--stbs-ui-title, currentColor));
     -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
     -webkit-mask-position: center;
@@ -1321,7 +1321,8 @@ html.stbs-motion-int-vivid .stbs-m-ripple .stbs-body-wrap::before { animation-na
  * 8. 角色快捷弹窗 & 9. 完整配置弹窗（日间 / 夜间双主题变量体系）
  * ========================================================================== */
 #stbs-quick-pop,
-#stbs-modal-overlay {
+#stbs-modal-overlay,
+.stbs-av-lightbox-mask {
     --stbs-ui-bg: #141722;
     --stbs-ui-head: #10131d;
     --stbs-ui-card: #1b2030;
@@ -1330,6 +1331,7 @@ html.stbs-motion-int-vivid .stbs-m-ripple .stbs-body-wrap::before { animation-na
     --stbs-ui-btn: #252b3d;
     --stbs-ui-btn-hover: #2f374d;
     --stbs-ui-text: #e6ebf5;
+    --stbs-ui-fg: #e6ebf5;
     --stbs-ui-title: #f1f5f9;
     --stbs-ui-muted: #94a3b8;
     --stbs-ui-border: rgba(148, 163, 184, 0.22);
@@ -1342,7 +1344,9 @@ html.stbs-motion-int-vivid .stbs-m-ripple .stbs-body-wrap::before { animation-na
 }
 
 #stbs-quick-pop.stbs-ui-light,
-#stbs-modal-overlay.stbs-ui-light {
+#stbs-modal-overlay.stbs-ui-light,
+html.stbs-ui-theme-light .stbs-av-lightbox-mask,
+.stbs-av-lightbox-mask.stbs-ui-light {
     --stbs-ui-bg: #f6f7fb;
     --stbs-ui-head: #ffffff;
     --stbs-ui-card: #ffffff;
@@ -1351,6 +1355,7 @@ html.stbs-motion-int-vivid .stbs-m-ripple .stbs-body-wrap::before { animation-na
     --stbs-ui-btn: #eef1f8;
     --stbs-ui-btn-hover: #e2e7f3;
     --stbs-ui-text: #1e293b;
+    --stbs-ui-fg: #1e293b;
     --stbs-ui-title: #0f172a;
     --stbs-ui-muted: #64748b;
     --stbs-ui-border: rgba(15, 23, 42, 0.16);
@@ -1815,18 +1820,114 @@ html.stbs-motion-int-vivid .stbs-m-ripple .stbs-body-wrap::before { animation-na
 }
 #stbs-modal .stbs-mav-del {
     position: absolute;
-    top: 1px;
+    top: 2px;
     right: 2px;
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     border: none;
     border-radius: 50%;
-    background: rgba(239, 68, 68, 0.85);
+    background: rgba(239, 68, 68, 0.88);
     color: #fff;
     font-size: 11px;
     line-height: 1;
     cursor: pointer;
     padding: 0;
+    z-index: 3;
+}
+#stbs-modal .stbs-mav-up {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 22px;
+    height: 22px;
+    border: 1px solid var(--stbs-ui-border-soft);
+    border-radius: 50%;
+    background: var(--stbs-ui-bg);
+    color: var(--stbs-ui-title);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    z-index: 3;
+    opacity: 0.92;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+#stbs-modal .stbs-mav-up:hover {
+    border-color: #8b5cf6;
+    color: #8b5cf6;
+}
+#stbs-modal .stbs-mav-up svg {
+    width: 12px;
+    height: 12px;
+    display: block;
+}
+#stbs-modal .stbs-main-av-card {
+    position: relative;
+    width: 56px;
+    height: 56px;
+    flex: 0 0 auto;
+    border-radius: 12px;
+    border: 1px solid var(--stbs-ui-border);
+    background: var(--stbs-ui-card);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+#stbs-modal .stbs-main-av-card .stbs-mav-thumb {
+    width: 44px;
+    height: 44px;
+}
+.stbs-mw-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    max-height: 132px;
+    overflow-y: auto;
+    padding: 2px 0;
+}
+.stbs-mw-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--stbs-ui-border-soft);
+    background: var(--stbs-ui-sub);
+    color: var(--stbs-ui-text);
+    font-size: 11.5px;
+    cursor: pointer;
+}
+.stbs-mw-chip:hover {
+    border-color: #8b5cf6;
+}
+.stbs-mw-chip.is-custom {
+    border-color: rgba(139, 92, 246, 0.6);
+}
+.stbs-av-lightbox-mask .stbs-btn {
+    background: var(--stbs-ui-btn);
+    color: var(--stbs-ui-title);
+    border: 1px solid var(--stbs-ui-border);
+}
+.stbs-av-lightbox-mask .stbs-btn-primary {
+    background: linear-gradient(135deg, #7c3aed, #6366f1);
+    border-color: transparent;
+    color: #fff;
+}
+.stbs-av-lightbox-mask .stbs-btn-danger {
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.4);
+    color: #ef4444;
+}
+.stbs-av-lightbox-mask .stbs-input,
+.stbs-av-lightbox-mask .stbs-select {
+    background: var(--stbs-ui-input);
+    color: var(--stbs-ui-text);
+    border: 1px solid var(--stbs-ui-border);
+}
+.stbs-av-lightbox-mask .stbs-muted {
+    color: var(--stbs-ui-muted);
 }
 
 /* 容器查询：桌面端把浮窗拉窄时，内部自动响应式折叠，不再依赖窗口宽度 */

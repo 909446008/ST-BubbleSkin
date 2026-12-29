@@ -220,8 +220,15 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
                 removeCharacter();
             };
             const toggleExp = () => {
-                if (expandedNorms.has(norm)) expandedNorms.delete(norm); else expandedNorms.add(norm);
-                renderModalContent();
+                if (expandedNorms.has(norm)) {
+                    expandedNorms.delete(norm);
+                    renderModalContent();
+                } else {
+                    expandedNorms.add(norm);
+                    // 展开某角色时自动将右侧预览切换至该角色，做到所见即所得
+                    if (previewFocusChar !== displayName) setPreviewChar(displayName);
+                    else renderModalContent();
+                }
             };
             row.querySelector('.stbs-ch-exp').onclick = (e) => { e.stopPropagation(); toggleExp(); };
             row.querySelector('.stbs-char-head').onclick = (e) => { if (!e.target.closest('button')) toggleExp(); };
@@ -294,7 +301,7 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
                 } else {
                     pane.innerHTML = `
                         <div class="stbs-row" style="gap:6px;">
-                            <input class="stbs-input stbs-al-in" placeholder="输入别称，多个用逗号隔开（如：晚晚, 阿晚）" style="flex:1;" />
+                            <input class="stbs-input stbs-al-in" placeholder="输入别称（逗号、顿号或空格隔开可填多个）" style="flex:1;" />
                             <button type="button" class="stbs-row-ico stbs-al-ai" title="AI 推荐 3 个高频别称">${ICO_SPARK}</button>
                             <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary stbs-al-add">添加</button>
                         </div>
@@ -307,7 +314,7 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
                     const alInput = pane.querySelector('.stbs-al-in');
                     const addFn = () => {
                         const parts = alInput.value
-                            .split(/[,，、;；|\r\n]+/)
+                            .split(/[,，、;；|/\\\s\u3000]+/)
                             .map((x) => normalizeName(x.trim()))
                             .filter((x) => x && x !== norm);
                         if (parts.length === 0) return notify('请输入有效的别称', 'warning');

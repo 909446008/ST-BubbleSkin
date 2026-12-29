@@ -10,9 +10,11 @@ import {
     saveAvatarBlob, deleteAvatarBlob, isIdbRef, idbRefToKey,
     resolveIdbAvatarUrl, collectUsedAvatarRefs,
 } from './avatar-store.js';
-import { openAvatarLightbox, openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
+import { openAvatarLightbox, openAvatarLibraryDialog, openAvatarSourceDialog } from './ui-avatar-lightbox.js';
 import { getImageProfiles } from './image-profiles.js';
 import { buildAvatarPromptWithAI, generateAvatarImage } from './image-gen.js';
+
+const ICO_CLOUD_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M12 12v9"/><path d="m8.5 15.5 3.5-3.5 3.5 3.5"/></svg>';
 
 async function safeDeleteIfUnused(ref) {
     if (!isIdbRef(ref)) return;
@@ -58,22 +60,26 @@ export function renderCharacterAvatarSection(container, { norm, displayName, ens
     const wrap = document.createElement('div');
     wrap.style.cssText = 'display:flex; flex-direction:column; gap:8px; padding-top:6px; border-top:1px solid var(--stbs-ui-border-soft);';
     wrap.innerHTML = `
-        <div class="stbs-row">
-            <span style="font-size:12px; font-weight:700;">主头像</span>
-            <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary stbs-av-gen-open">AI 生图</button>
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-av-up-main">上传</button>
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-av-lib-main">头像库</button>
-                ${mainRef ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-av-view-main">查看大图</button>' : ''}
-                ${mainRef ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-av-clr-main">清除</button>' : ''}
+        <div class="stbs-row" style="gap:10px; align-items:center;">
+            <div class="stbs-main-av-card" id="stbs-main-av-card" title="${mainRef ? '点击查看大图' : '点击设置主头像'}">
+                <div class="stbs-mav-thumb"><span>主图</span></div>
+                <button type="button" class="stbs-mav-up stbs-main-av-up" title="上传或更换主头像">${ICO_CLOUD_UP}</button>
+                ${mainRef ? '<button type="button" class="stbs-mav-del stbs-av-clr-main" title="清除">×</button>' : ''}
+            </div>
+            <div style="display:flex; flex-direction:column; gap:5px; flex:1; min-width:0;">
+                <span style="font-size:12px; font-weight:700;">主头像</span>
+                <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary stbs-av-gen-open">单张生图</button>
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-av-up-main">更换</button>
+                </div>
             </div>
         </div>
         <div class="stbs-av-gen-slot"></div>
-        <input class="stbs-input stbs-av-url-main" placeholder="或输入图片链接（未配情绪头像时自动使用）" value="${escapeHtml(isIdbRef(mainRef) ? '' : mainRef)}" />
-        <div style="font-size:12px; font-weight:700; margin-top:2px;">情绪差分头像（点击上传，右键或点 × 清除）</div>
+        <div style="font-size:12px; font-weight:700; margin-top:2px;">情绪差分头像</div>
         <div class="stbs-mood-av-grid" id="stbs-mav-grid"></div>
     `;
     container.appendChild(wrap);
+    if (mainRef) mountThumbImg(wrap.querySelector('#stbs-main-av-card .stbs-mav-thumb'), mainRef);
 
     const genSlot = wrap.querySelector('.stbs-av-gen-slot');
     wrap.querySelector('.stbs-av-gen-open').onclick = () => {
@@ -182,43 +188,36 @@ export function renderCharacterAvatarSection(container, { norm, displayName, ens
         };
     };
 
-    wrap.querySelector('.stbs-av-up-main').onclick = () => {
-        pickImageFile(async (file) => {
-            try {
-                const ref = await saveAvatarBlob(`main_${norm}_${Date.now().toString(36)}`, file);
-                const t = ensureOv();
-                const oldRef = t.avatarUrl || '';
-                t.avatarUrl = ref;
-                saveSettings();
-                await safeDeleteIfUnused(oldRef);
-                onChanged();
-                notify(`已上传「${displayName}」主头像`, 'success');
-            } catch (err) {
-                notify(`上传失败：${err.message}`, 'error');
-            }
-        });
+    const setMainRef = async (nextRef) => {
+        const t = ensureOv();
+        const oldRef = t.avatarUrl || '';
+        t.avatarUrl = nextRef;
+        saveSettings();
+        await safeDeleteIfUnused(oldRef);
+        onChanged();
     };
-    wrap.querySelector('.stbs-av-lib-main').onclick = () => {
-        openAvatarLibraryDialog({
-            notify,
-            onPick: async (pickedRef) => {
-                const t = ensureOv();
-                const oldRef = t.avatarUrl || '';
-                t.avatarUrl = pickedRef;
-                saveSettings();
-                await safeDeleteIfUnused(oldRef);
-                onChanged();
-                notify(`已应用「${displayName}」主头像`, 'success');
-            },
-        });
+    const openMainPicker = () => openAvatarSourceDialog({
+        title: `主头像 · ${displayName}`,
+        currentUrl: mainRef,
+        onFile: async (file) => {
+            try { await setMainRef(await saveAvatarBlob(`main_${norm}_${Date.now().toString(36)}`, file)); }
+            catch (err) { notify(`上传失败：${err.message}`, 'error'); }
+        },
+        onUrl: (u) => setMainRef(u),
+        onLibrary: () => openAvatarLibraryDialog({ notify, onPick: (picked) => setMainRef(picked) }),
+    });
+
+    wrap.querySelector('.stbs-av-up-main').onclick = openMainPicker;
+    wrap.querySelector('.stbs-main-av-up').onclick = (e) => { e.stopPropagation(); openMainPicker(); };
+    wrap.querySelector('#stbs-main-av-card').onclick = (e) => {
+        if (e.target.closest('button')) return;
+        if (mainRef) openAvatarLightbox({ ref: mainRef, title: displayName, notify });
+        else openMainPicker();
     };
-    const viewMain = wrap.querySelector('.stbs-av-view-main');
-    if (viewMain && mainRef) {
-        viewMain.onclick = () => openAvatarLightbox({ ref: mainRef, title: `${displayName}`, notify });
-    }
     const clrMain = wrap.querySelector('.stbs-av-clr-main');
     if (clrMain) {
-        clrMain.onclick = async () => {
+        clrMain.onclick = async (e) => {
+            e.stopPropagation();
             const t = ensureOv();
             const oldRef = t.avatarUrl || '';
             delete t.avatarUrl;
@@ -227,54 +226,46 @@ export function renderCharacterAvatarSection(container, { norm, displayName, ens
             onChanged();
         };
     }
-    wrap.querySelector('.stbs-av-url-main').onchange = async (e) => {
-        const u = e.target.value.trim();
-        const t = ensureOv();
-        const oldRef = t.avatarUrl || '';
-        if (u) {
-            t.avatarUrl = u;
-        } else if (!isIdbRef(t.avatarUrl)) {
-            delete t.avatarUrl;
-        }
-        saveSettings();
-        await safeDeleteIfUnused(oldRef);
-        onChanged();
-    };
 
     const grid = wrap.querySelector('#stbs-mav-grid');
     buckets.forEach((b) => {
         const ref = moodMap[b.id] || '';
         const cell = document.createElement('div');
         cell.className = `stbs-mav-cell ${ref ? 'has-custom' : ''}`;
+        cell.title = ref ? '点击查看大图' : '点击设置头像';
         cell.innerHTML = `
+            <button type="button" class="stbs-mav-up" title="上传或更换头像">${ICO_CLOUD_UP}</button>
             <div class="stbs-mav-thumb"><span>${escapeHtml(b.name.slice(0, 2))}</span></div>
             <span class="stbs-mav-label">${escapeHtml(b.name)}</span>
             ${ref ? '<button type="button" class="stbs-mav-del" title="清除">×</button>' : ''}
         `;
         if (ref) mountThumbImg(cell.querySelector('.stbs-mav-thumb'), ref);
 
-        cell.oncontextmenu = (e) => {
-            if (!ref) return;
-            e.preventDefault();
-            openAvatarLightbox({ ref, title: `${displayName}_${b.name}`, notify });
+        const setMoodRef = async (nextRef) => {
+            const t = ensureOv();
+            if (!t.moodAvatars) t.moodAvatars = {};
+            const oldRef = t.moodAvatars[b.id] || '';
+            t.moodAvatars[b.id] = nextRef;
+            saveSettings();
+            await safeDeleteIfUnused(oldRef);
+            onChanged();
         };
+        const openMoodPicker = () => openAvatarSourceDialog({
+            title: `${displayName} · ${b.name}`,
+            currentUrl: ref,
+            onFile: async (file) => {
+                try { await setMoodRef(await saveAvatarBlob(`mood_${norm}_${b.id}_${Date.now().toString(36)}`, file)); }
+                catch (err) { notify(`上传失败：${err.message}`, 'error'); }
+            },
+            onUrl: (u) => setMoodRef(u),
+            onLibrary: () => openAvatarLibraryDialog({ notify, onPick: (picked) => setMoodRef(picked) }),
+        });
+
+        cell.querySelector('.stbs-mav-up').onclick = (e) => { e.stopPropagation(); openMoodPicker(); };
         cell.onclick = (e) => {
-            if (e.target.closest('.stbs-mav-del')) return;
-            pickImageFile(async (file) => {
-                try {
-                    const savedRef = await saveAvatarBlob(`mood_${norm}_${b.id}_${Date.now().toString(36)}`, file);
-                    const t = ensureOv();
-                    if (!t.moodAvatars) t.moodAvatars = {};
-                    const oldRef = t.moodAvatars[b.id] || '';
-                    t.moodAvatars[b.id] = savedRef;
-                    saveSettings();
-                    await safeDeleteIfUnused(oldRef);
-                    onChanged();
-                    notify(`已设置「${displayName} · ${b.name}」头像`, 'success');
-                } catch (err) {
-                    notify(`上传失败：${err.message}`, 'error');
-                }
-            });
+            if (e.target.closest('button')) return;
+            if (ref) openAvatarLightbox({ ref, title: `${displayName} · ${b.name}`, notify });
+            else openMoodPicker();
         };
         const delBtn = cell.querySelector('.stbs-mav-del');
         if (delBtn) {
@@ -282,9 +273,7 @@ export function renderCharacterAvatarSection(container, { norm, displayName, ens
                 e.stopPropagation();
                 const t = ensureOv();
                 const oldRef = t.moodAvatars?.[b.id] || '';
-                if (t.moodAvatars?.[b.id]) {
-                    delete t.moodAvatars[b.id];
-                }
+                if (t.moodAvatars?.[b.id]) delete t.moodAvatars[b.id];
                 saveSettings();
                 await safeDeleteIfUnused(oldRef);
                 onChanged();

@@ -4,6 +4,7 @@
 
 import { deepClone } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
+import { getMoodBuckets } from './palettes.js';
 import { generateAvatarImage, extractCharacterContext } from './image-gen.js';
 import { requestAiCompletion } from './ai-client.js';
 import { renderTaskMessages } from './ai-prompts.js';
@@ -42,6 +43,24 @@ export function getPortraitConfig() {
     if (typeof mp.autoPlace !== 'boolean') mp.autoPlace = true;
     if (!Array.isArray(mp.templates) || mp.templates.length === 0) {
         mp.templates = DEFAULT_MOOD_TEMPLATES.map((t) => ({ ...t, enabled: true }));
+    }
+    // 动态同步所有情绪色系（含用户未来新增的自定义情绪桶），确保可扩展
+    const buckets = getMoodBuckets();
+    if (buckets.length > 0) {
+        const byId = new Map(mp.templates.map((t) => [t.id, t]));
+        const defById = new Map(DEFAULT_MOOD_TEMPLATES.map((t) => [t.id, t]));
+        const synced = buckets.map((b) => {
+            const exist = byId.get(b.id);
+            if (exist) { exist.name = b.name; return exist; }
+            const def = defById.get(b.id);
+            return {
+                id: b.id,
+                name: b.name,
+                text: def ? def.text : `极具「${b.name}」情绪表现力的面部神态与对应氛围光影`,
+                enabled: true,
+            };
+        });
+        mp.templates = synced;
     }
     return mp;
 }

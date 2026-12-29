@@ -66,7 +66,7 @@ import { buildAvatarPromptWithAI, generateAvatarImage } from './image-gen.js';
 import { saveAvatarBlob, deleteAvatarBlob, isIdbRef, idbRefToKey, collectUsedAvatarRefs, resolveIdbAvatarUrl } from './avatar-store.js';
 import { openAvatarLightbox, openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
 
-const APP_VERSION = 'v2.9.0';
+const APP_VERSION = 'v2.10.0';
 const DEFAULT_PREVIEW_SAMPLE = `窗外细雨敲打着玻璃，壁炉里的木柴发出轻微的噼啪声。
 [[BUBBLE|type=对白|name=林晚|mood=温柔]]
 雨这么大，快进来烤烤火吧，茶还温着。
@@ -179,12 +179,15 @@ let paletteSearch = '';
 let paletteFilter = 'all'; // all | enabled | custom
 
 function notify(msg, type = 'info') {
-    try {
-        if (typeof globalThis.toastr !== 'undefined' && typeof globalThis.toastr[type] === 'function') {
-            globalThis.toastr[type](msg, 'BubbleSkin');
-            return;
-        }
-    } catch { /* ignore */ }
+    // 常规操作保持安静，不轰炸酒馆 toastr；仅在明确报错时提醒用户
+    if (type === 'error') {
+        try {
+            if (typeof globalThis.toastr !== 'undefined' && typeof globalThis.toastr.error === 'function') {
+                globalThis.toastr.error(msg, 'BubbleSkin');
+                return;
+            }
+        } catch { /* ignore */ }
+    }
     console.log(`[ST-BubbleSkin][${type}]`, msg);
 }
 
@@ -236,6 +239,7 @@ export function syncFabVisibility() {
 export function syncUITheme() {
     const effMode = getEffectiveThemeMode();
     const isLight = effMode === 'light';
+    document.documentElement.classList.toggle('stbs-ui-theme-light', isLight);
     if (modalOverlay) modalOverlay.classList.toggle('stbs-ui-light', isLight);
     if (quickPop) quickPop.classList.toggle('stbs-ui-light', isLight);
     const fab = document.getElementById('stbs-fab');
@@ -422,7 +426,20 @@ function bindQuickPopoverTrigger() {
         }
         const trigger = e.target.closest?.('.stbs-avatar, .stbs-name');
         if (!trigger) return;
-        if (trigger.closest('#stbs-modal')) return;
+        if (trigger.closest('#stbs-modal')) {
+            // 预览画布内点击真实头像直接弹出 256×256 原图预览
+            if (trigger.classList.contains('stbs-avatar') && trigger.closest('.stbs-canvas-body')) {
+                const bbl = trigger.closest('.stbs-bubble');
+                const imgSrc = trigger.querySelector('.stbs-avatar-img')?.getAttribute('src') || '';
+                if (bbl && imgSrc) {
+                    e.stopPropagation();
+                    const nm = bbl.dataset.stbsName || '头像预览';
+                    const md = bbl.dataset.stbsMood || '';
+                    openAvatarLightbox({ ref: imgSrc, title: md ? `${nm} · ${md}` : nm, notify });
+                }
+            }
+            return;
+        }
         const bubble = trigger.closest('.stbs-bubble');
         if (!bubble) return;
         const displayName = bubble.dataset.stbsName || '';
