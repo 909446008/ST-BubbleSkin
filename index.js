@@ -20,7 +20,7 @@ import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.8.0';
+const ASSET_VERSION = '2.9.0';
 
 function syncDisplayRootClasses() {
     const s = getSettings();

@@ -3,12 +3,13 @@
  */
 
 import { escapeHtml, normalizeName, getAvatarGlyph } from './utils.js';
-import { getSettings, saveSettings } from './settings.js';
+import { getSettings, saveSettings, DEMO_CHAR_NAME } from './settings.js';
 import { getAllPalettes, getAllStyles, resolveCharacterVisual } from './palettes.js';
 import { getAllMotions } from './motion.js';
 import { getCurrentChatKey, resolveGender } from './gender.js';
-import { resolveAvatarImageUrl } from './aliases.js';
+import { resolveAvatarImageUrl, suggestAliasesWithAI } from './aliases.js';
 import { renderCharacterAvatarSection, mountThumbImg } from './ui-char-avatars.js';
+import { renderMoodPortraitPanel } from './ui-mood-portrait.js';
 
 const ICO_STAR_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
 const ICO_STAR_ON = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
@@ -17,6 +18,7 @@ const ICO_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const ICO_CHEV_DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 const ICO_CHEV_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>';
 const ICO_GEAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>';
+const ICO_SPARK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>';
 
 let charScope = 'chat'; // chat | global | all
 let showDetectOpts = false;
@@ -49,7 +51,7 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
         });
     } catch { /* ignore */ }
 
-    const styleGhostNames = new Set(['林晚', '沈砚', '苏念', '示例人物']);
+    const styleGhostNames = new Set(['沈砚', '苏念', '示例人物']);
     styles.forEach((st) => {
         if (!st?.name) return;
         styleGhostNames.add(normalizeName(st.name));
@@ -76,7 +78,7 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
     const visibleList = Array.from(displayMap.entries()).filter(([norm]) => {
         const ov = overrides[norm];
         const isGlobal = Boolean(ov?.isGlobal);
-        if (charScope === 'chat') return inChatNorms.has(norm);
+        if (charScope === 'chat') return inChatNorms.has(norm) || (norm === DEMO_CHAR_NAME && !s.demoCharDismissed && Boolean(ov));
         if (charScope === 'global') return isGlobal;
         return true;
     });
@@ -203,15 +205,19 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
                 e.stopPropagation();
                 setPreviewChar(previewFocusChar === displayName ? '' : displayName);
             };
-            row.querySelector('.stbs-ch-del').onclick = (e) => {
-                e.stopPropagation();
+            const removeCharacter = () => {
                 const cur = getSettings();
                 delete cur.characterOverrides[norm];
+                if (norm === DEMO_CHAR_NAME) cur.demoCharDismissed = true;
                 if (cur.gender?.sessionCache?.[chatKey]) delete cur.gender.sessionCache[chatKey][norm];
                 expandedNorms.delete(norm);
                 if (previewFocusChar === displayName) setPreviewChar('');
                 saveSettings(); onRerenderAll(); renderModalContent();
                 notify(inChatNorms.has(norm) ? `已重置「${displayName}」` : `已删除「${displayName}」`);
+            };
+            row.querySelector('.stbs-ch-del').onclick = (e) => {
+                e.stopPropagation();
+                removeCharacter();
             };
             const toggleExp = () => {
                 if (expandedNorms.has(norm)) expandedNorms.delete(norm); else expandedNorms.add(norm);
@@ -263,24 +269,24 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
                             ${overrides[norm] ? `<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-ov-del">${inChatNorms.has(norm) ? '重置' : '删除'}</button>` : ''}
                         </div>
                     `;
-                    pane.querySelector('.stbs-ov-pal').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.paletteId = e.target.value; else delete t.paletteId; saveSettings(); onRerenderAll(); renderModalContent(); };
-                    pane.querySelector('.stbs-ov-sty').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.styleId = e.target.value; else delete t.styleId; saveSettings(); onRerenderAll(); renderModalContent(); };
-                    pane.querySelector('.stbs-ov-mot').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.dialogueMotion = e.target.value; else delete t.dialogueMotion; saveSettings(); onRerenderAll(); renderModalContent(); };
-                    pane.querySelector('.stbs-ov-gen').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.gender = e.target.value; else delete t.gender; saveSettings(); onRerenderAll(); renderModalContent(); };
+                    pane.querySelector('.stbs-ov-pal').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.paletteId = e.target.value; else delete t.paletteId; saveSettings(); onRerenderAll(); setPreviewChar(displayName); };
+                    pane.querySelector('.stbs-ov-sty').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.styleId = e.target.value; else delete t.styleId; saveSettings(); onRerenderAll(); setPreviewChar(displayName); };
+                    pane.querySelector('.stbs-ov-mot').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.dialogueMotion = e.target.value; else delete t.dialogueMotion; saveSettings(); onRerenderAll(); setPreviewChar(displayName); };
+                    pane.querySelector('.stbs-ov-gen').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.gender = e.target.value; else delete t.gender; saveSettings(); onRerenderAll(); setPreviewChar(displayName); };
                     pane.querySelector('.stbs-ov-reroll').onclick = () => {
                         const t = ensureOv();
                         delete t.paletteId; delete t.styleId; delete t.dialogueMotion; delete t.thoughtMotion;
                         t.rerollSalt = (Number(t.rerollSalt) || 0) + 1;
-                        saveSettings(); onRerenderAll(); renderModalContent();
+                        saveSettings(); onRerenderAll(); setPreviewChar(displayName);
                     };
                     const delBtn = pane.querySelector('.stbs-ov-del');
-                    if (delBtn) delBtn.onclick = () => {
-                        delete getSettings().characterOverrides[norm];
-                        expandedNorms.delete(norm);
-                        if (previewFocusChar === displayName) setPreviewChar('');
-                        saveSettings(); onRerenderAll(); renderModalContent();
-                    };
+                    if (delBtn) delBtn.onclick = removeCharacter;
                 } else if (curTab === 'avatar') {
+                    renderMoodPortraitPanel(pane, {
+                        norm, displayName, ensureOv, notify,
+                        genderText: (ov.gender || gInfo.gender) === 'female' ? '女性' : ((ov.gender || gInfo.gender) === 'male' ? '男性' : '未知'),
+                        onChanged: (rerender) => { if (rerender) onRerenderAll(); renderModalContent(); },
+                    });
                     renderCharacterAvatarSection(pane, {
                         norm, displayName, ensureOv, notify,
                         onChanged: () => { onRerenderAll(); renderModalContent(); },
@@ -288,7 +294,8 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
                 } else {
                     pane.innerHTML = `
                         <div class="stbs-row" style="gap:6px;">
-                            <input class="stbs-input stbs-al-in" placeholder="输入「${escapeHtml(displayName)}」的别称，如：小名、敬称" style="flex:1;" />
+                            <input class="stbs-input stbs-al-in" placeholder="输入别称，多个用逗号隔开（如：晚晚, 阿晚）" style="flex:1;" />
+                            <button type="button" class="stbs-row-ico stbs-al-ai" title="AI 推荐 3 个高频别称">${ICO_SPARK}</button>
                             <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary stbs-al-add">添加</button>
                         </div>
                         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
@@ -297,17 +304,41 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
                                 : '<span class="stbs-muted">暂未绑定别称</span>'}
                         </div>
                     `;
+                    const alInput = pane.querySelector('.stbs-al-in');
                     const addFn = () => {
-                        const from = normalizeName(pane.querySelector('.stbs-al-in').value.trim());
-                        if (!from || from === norm) return notify('请输入有效的别称', 'warning');
+                        const parts = alInput.value
+                            .split(/[,，、;；|\r\n]+/)
+                            .map((x) => normalizeName(x.trim()))
+                            .filter((x) => x && x !== norm);
+                        if (parts.length === 0) return notify('请输入有效的别称', 'warning');
                         const cur = getSettings();
                         if (!cur.aliases) cur.aliases = {};
-                        cur.aliases[from] = norm;
-                        cur.aliasBlocklist = (cur.aliasBlocklist || []).filter((x) => x !== from);
+                        const uniqueParts = Array.from(new Set(parts));
+                        uniqueParts.forEach((from) => {
+                            cur.aliases[from] = norm;
+                            cur.aliasBlocklist = (cur.aliasBlocklist || []).filter((x) => x !== from);
+                        });
                         saveSettings(); onRerenderAll(); renderModalContent();
+                        notify(`已为「${displayName}」添加 ${uniqueParts.length} 个别称`, 'success');
                     };
                     pane.querySelector('.stbs-al-add').onclick = addFn;
-                    pane.querySelector('.stbs-al-in').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addFn(); } };
+                    alInput.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addFn(); } };
+                    pane.querySelector('.stbs-al-ai').onclick = async (e) => {
+                        const btn = e.currentTarget;
+                        btn.disabled = true;
+                        btn.style.opacity = '0.45';
+                        try {
+                            const suggested = await suggestAliasesWithAI(displayName, ov.gender || gInfo.gender);
+                            alInput.value = suggested.join(', ');
+                            alInput.focus();
+                            notify('已生成推荐别称，可修改后点添加', 'info');
+                        } catch (err) {
+                            notify(`推荐失败：${err.message}`, 'error');
+                        } finally {
+                            btn.disabled = false;
+                            btn.style.opacity = '';
+                        }
+                    };
                     pane.querySelectorAll('.stbs-al-del').forEach((btn) => {
                         btn.onclick = () => { delete getSettings().aliases[btn.dataset.a]; saveSettings(); onRerenderAll(); renderModalContent(); };
                     });

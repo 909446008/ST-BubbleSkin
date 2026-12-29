@@ -119,6 +119,7 @@ export const MOOD_SHAPES = [
 ];
 
 const DEFAULT_SHAPE_BY_BUCKET = {
+    'warm-affection': 'pill',
     'warm-gentle': 'pill',
     'joy-bright': 'glow',
     'calm-cool': 'tag',

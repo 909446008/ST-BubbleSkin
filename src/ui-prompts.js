@@ -10,8 +10,11 @@ import {
     resetTaskPromptEntries,
 } from './ai-prompts.js';
 
+const ICO_CHEV = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+
 let activePromptTask = 'avatarPrompt';
 let activeAvatarSub = 'avatarPromptNatural';
+let menuOpen = false;
 
 export function renderAiPromptsSub(body, { notify, renderModalContent }) {
     const taskMeta = PROMPT_TASKS.find((t) => t.id === activePromptTask) || PROMPT_TASKS[0];
@@ -32,10 +35,16 @@ export function renderAiPromptsSub(body, { notify, renderModalContent }) {
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-pr-reset">恢复默认</button>
             </div>
         </div>
-        <div class="stbs-row" style="gap:8px; flex-wrap:wrap;">
-            <select class="stbs-select" id="stbs-pr-select" style="flex:1; min-width:150px; max-width:240px;">
-                ${PROMPT_TASKS.map((t) => `<option value="${t.id}" ${t.id === activePromptTask ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('')}
-            </select>
+        <div class="stbs-row" style="gap:8px; flex-wrap:wrap; align-items:center;">
+            <div class="stbs-cselect ${menuOpen ? 'open' : ''}" id="stbs-pr-cselect">
+                <button type="button" class="stbs-cselect-btn" id="stbs-pr-trigger">
+                    <span>${escapeHtml(taskMeta.label)}</span>
+                    ${ICO_CHEV}
+                </button>
+                <div class="stbs-cselect-menu" id="stbs-pr-menu">
+                    ${PROMPT_TASKS.map((t) => `<button type="button" class="stbs-cselect-opt ${t.id === activePromptTask ? 'active' : ''}" data-tid="${t.id}"><span>${escapeHtml(t.label)}</span>${t.id === activePromptTask ? '<i>✓</i>' : ''}</button>`).join('')}
+                </div>
+            </div>
             ${hasSubs ? `<div class="stbs-seg-groove" id="stbs-pr-subtabs">${taskMeta.subTasks.map((st) => `<button type="button" class="${st.id === effectiveTaskId ? 'active' : ''}" data-sid="${st.id}">${escapeHtml(st.label)}</button>`).join('')}</div>` : ''}
         </div>
         <div class="stbs-muted">可用变量：${escapeHtml(taskMeta.vars)}</div>
@@ -43,10 +52,35 @@ export function renderAiPromptsSub(body, { notify, renderModalContent }) {
     `;
     body.appendChild(card);
 
-    card.querySelector('#stbs-pr-select').onchange = (e) => {
-        activePromptTask = e.target.value;
-        renderModalContent();
+    const csWrap = card.querySelector('#stbs-pr-cselect');
+    const triggerBtn = card.querySelector('#stbs-pr-trigger');
+    const closeMenu = () => {
+        if (!menuOpen) return;
+        menuOpen = false;
+        csWrap.classList.remove('open');
+        document.removeEventListener('click', onDocClick);
     };
+    const onDocClick = (ev) => {
+        if (!csWrap.contains(ev.target)) closeMenu();
+    };
+    if (menuOpen) setTimeout(() => document.addEventListener('click', onDocClick), 0);
+
+    triggerBtn.onclick = (e) => {
+        e.stopPropagation();
+        menuOpen = !menuOpen;
+        csWrap.classList.toggle('open', menuOpen);
+        if (menuOpen) setTimeout(() => document.addEventListener('click', onDocClick), 0);
+        else document.removeEventListener('click', onDocClick);
+    };
+    card.querySelectorAll('#stbs-pr-menu .stbs-cselect-opt').forEach((opt) => {
+        opt.onclick = (e) => {
+            e.stopPropagation();
+            menuOpen = false;
+            document.removeEventListener('click', onDocClick);
+            activePromptTask = opt.dataset.tid;
+            renderModalContent();
+        };
+    });
     card.querySelectorAll('#stbs-pr-subtabs button').forEach((btn) => {
         btn.onclick = () => { activeAvatarSub = btn.dataset.sid; renderModalContent(); };
     });
@@ -60,7 +94,7 @@ export function renderAiPromptsSub(body, { notify, renderModalContent }) {
         box.innerHTML = `
             <div class="stbs-row">
                 <div style="display:flex; align-items:center; gap:8px;">
-                    <input type="checkbox" class="stbs-pr-en" ${entry.enabled !== false ? 'checked' : ''} aria-label="启用" />
+                    <span class="stbs-toggle stbs-pr-en ${entry.enabled !== false ? 'on' : ''}" role="switch" aria-checked="${entry.enabled !== false}" title="${entry.enabled !== false ? '已启用' : '已停用'}"></span>
                     <select class="stbs-select stbs-pr-role" style="width:auto; min-width:96px; padding:4px 8px;">
                         <option value="system" ${entry.role === 'system' ? 'selected' : ''}>system</option>
                         <option value="user" ${entry.role !== 'system' ? 'selected' : ''}>user</option>
@@ -73,7 +107,14 @@ export function renderAiPromptsSub(body, { notify, renderModalContent }) {
             </div>
             <textarea class="stbs-textarea stbs-pr-ta" style="min-height:82px;">${escapeHtml(entry.content || '')}</textarea>
         `;
-        box.querySelector('.stbs-pr-en').onchange = (e) => { entry.enabled = e.target.checked; persist(); };
+        box.classList.toggle('is-off', entry.enabled === false);
+        box.querySelector('.stbs-pr-en').onclick = (e) => {
+            entry.enabled = entry.enabled === false;
+            e.currentTarget.classList.toggle('on', entry.enabled);
+            e.currentTarget.setAttribute('aria-checked', String(entry.enabled));
+            box.classList.toggle('is-off', !entry.enabled);
+            persist();
+        };
         box.querySelector('.stbs-pr-role').onchange = (e) => { entry.role = e.target.value; persist(); };
         box.querySelector('.stbs-pr-ta').onchange = (e) => { entry.content = e.target.value; persist(); };
         const upBtn = box.querySelector('.stbs-pr-up');

@@ -22,7 +22,7 @@ export function createBuiltinImageProfiles() {
             model: 'MOSS',
             width: 512,
             height: 512,
-            steps: 20,
+            steps: 4,
             cfg: 5,
             promptStyle: 'natural', // natural | tags
             headPrompt: DEFAULT_HEAD_NATURAL,
@@ -67,6 +67,10 @@ export function ensureImageProfiles() {
         s.imageProfiles = createBuiltinImageProfiles();
         s.imageDefaultProfileId = s.imageProfiles[0].id;
     }
+    if (!s.metheusSteps4Migrated) {
+        s.imageProfiles.forEach((p) => { if (p.engine === 'metheus' && Number(p.steps) === 20) p.steps = 4; });
+        s.metheusSteps4Migrated = true;
+    }
     if (!s.imageDefaultProfileId || !s.imageProfiles.some((p) => p.id === s.imageDefaultProfileId)) {
         s.imageDefaultProfileId = s.imageProfiles[0].id;
     }
@@ -95,7 +99,7 @@ export function createImageProfile(engine = 'metheus') {
         model: engine === 'nai' ? 'nai-diffusion-4-curated-preview' : (engine === 'openai' ? 'gpt-image-1' : 'MOSS'),
         width: engine === 'metheus' ? 512 : 832,
         height: engine === 'metheus' ? 512 : 832,
-        steps: engine === 'nai' ? 28 : 20,
+        steps: engine === 'nai' ? 28 : (engine === 'metheus' ? 4 : 20),
         cfg: 5.5,
         promptStyle: isTags ? 'tags' : 'natural',
         headPrompt: isTags ? DEFAULT_HEAD_TAGS : DEFAULT_HEAD_NATURAL,

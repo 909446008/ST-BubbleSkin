@@ -117,18 +117,61 @@ export async function buildAvatarPromptWithAI({
     return String(out || '').replace(/^["'「『`]+|["'」』`]+$/g, '').trim();
 }
 
+async function decodeMetheusImageBase64(b64, w = 512, h = 512) {
+    const clean = String(b64 || '').includes(',') ? String(b64).split(',')[1] : String(b64 || '');
+    const bin = atob(clean);
+    const len = bin.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+
+    const isPng = len > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47;
+    const isJpg = len > 3 && bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF;
+    const isWebp = len > 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[8] === 0x57 && bytes[9] === 0x45;
+    if (isPng) return new Blob([bytes], { type: 'image/png' });
+    if (isJpg) return new Blob([bytes], { type: 'image/jpeg' });
+    if (isWebp) return new Blob([bytes], { type: 'image/webp' });
+
+    // Metheus-Qing 原生返回裸 RGB24 (w*h*3) 或 RGBA32 (w*h*4) 像素数组，需经 Canvas 编码为标准图片
+    const width = Number(w) || 512;
+    const height = Number(h) || 512;
+    if (typeof document !== 'undefined' && (len === width * height * 3 || len === width * height * 4)) {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        const imgData = ctx.createImageData(width, height);
+        const dst = imgData.data;
+        if (len === width * height * 3) {
+            for (let s = 0, d = 0; s < len; s += 3, d += 4) {
+                dst[d] = bytes[s];
+                dst[d + 1] = bytes[s + 1];
+                dst[d + 2] = bytes[s + 2];
+                dst[d + 3] = 255;
+            }
+        } else {
+            dst.set(bytes);
+        }
+        ctx.putImageData(imgData, 0, 0);
+        const encoded = await new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/webp', 0.92));
+        if (encoded) return encoded;
+    }
+    return new Blob([bytes], { type: 'image/png' });
+}
+
 async function runMetheusEngine(profile, fullPrompt, negPrompt, onProgress) {
     const url = String(profile.apiUrl || '/_metheus/img/generate').trim();
     const headers = { 'Content-Type': 'application/json', Accept: 'text/event-stream' };
     if ((profile.apiKey || '').trim()) headers['X-Metheus-Token'] = profile.apiKey.trim();
 
+    const reqW = Number(profile.width) || 512;
+    const reqH = Number(profile.height) || 512;
     const payload = {
         prompt: fullPrompt,
         negative_prompt: negPrompt,
         negative: negPrompt,
-        width: Number(profile.width) || 512,
-        height: Number(profile.height) || 512,
-        size: Number(profile.width) || 512,
+        width: reqW,
+        height: reqH,
+        size: reqW,
         steps: Number(profile.steps) || 20,
         cfg: Number(profile.cfg) || 5,
     };
@@ -141,7 +184,7 @@ async function runMetheusEngine(profile, fullPrompt, negPrompt, onProgress) {
         const j = await res.json();
         const img = j.image || j.base64 || j.images?.[0] || j.data?.[0]?.b64_json;
         if (!img) throw new Error('Metheus JSON 响应中未找到图片');
-        return base64ToBlob(img);
+        return decodeMetheusImageBase64(img, j.width || reqW, j.height || reqH);
     }
 
     // SSE 流式读取进度与最终图片
@@ -149,6 +192,8 @@ async function runMetheusEngine(profile, fullPrompt, negPrompt, onProgress) {
     const decoder = new TextDecoder('utf-8');
     let buf = '';
     let finalImg = null;
+    let imgW = reqW;
+    let imgH = reqH;
     while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -162,19 +207,23 @@ async function runMetheusEngine(profile, fullPrompt, negPrompt, onProgress) {
             try {
                 const evt = JSON.parse(raw);
                 if (evt.type === 'progress' && typeof onProgress === 'function') {
-                    const pct = evt.progress != null ? evt.progress : (evt.step && evt.total ? Math.round((evt.step / evt.total) * 100) : null);
+                    const pct = evt.percent != null ? evt.percent : (evt.progress != null ? evt.progress : (evt.step && (evt.total_steps || evt.total) ? Math.round((evt.step / (evt.total_steps || evt.total)) * 100) : null));
                     onProgress(pct != null ? `生成中 ${pct}%` : '生成中…');
                 }
                 if (evt.type === 'error' || evt.error) throw new Error(evt.error || evt.message || 'Metheus 生成失败');
                 const cand = evt.image || evt.base64 || evt.data || (evt.type === 'done' ? evt.result : null);
-                if (typeof cand === 'string' && cand.length > 200) finalImg = cand;
+                if (typeof cand === 'string' && cand.length > 200) {
+                    finalImg = cand;
+                    if (evt.width) imgW = Number(evt.width);
+                    if (evt.height) imgH = Number(evt.height);
+                }
             } catch (e) {
                 if (e.message && !e.message.includes('JSON')) throw e;
             }
         }
     }
     if (!finalImg) throw new Error('Metheus 流结束但未收到图片数据');
-    return base64ToBlob(finalImg);
+    return decodeMetheusImageBase64(finalImg, imgW, imgH);
 }
 
 async function runOpenAiImageEngine(profile, fullPrompt) {
@@ -250,11 +299,11 @@ async function runNaiEngine(profile, fullPrompt, negPrompt) {
 /**
  * 统一调用指定生图引擎生成头像 Blob（自动拼接固定正向头部词 + 固定反向提示词）
  */
-export async function generateAvatarImage({ profileId = '', prompt = '', negativePrompt = '', onProgress = null }) {
+export async function generateAvatarImage({ profileId = '', prompt = '', negativePrompt = '', skipHead = false, onProgress = null }) {
     const profile = getImageProfileById(profileId);
     const sep = profile.promptStyle === 'tags' ? ', ' : ' ';
-    const fullPrompt = [profile.headPrompt, prompt].map((s) => String(s || '').trim()).filter(Boolean).join(sep);
-    const fullNeg = [profile.negativePrompt, negativePrompt].map((s) => String(s || '').trim()).filter(Boolean).join(sep);
+    const fullPrompt = [skipHead ? '' : profile.headPrompt, prompt].map((s) => String(s || '').trim()).filter(Boolean).join(sep);
+    const fullNeg = [skipHead ? '' : profile.negativePrompt, negativePrompt].map((s) => String(s || '').trim()).filter(Boolean).join(sep);
     if (!fullPrompt) throw new Error('生图提示词不能为空');
 
     if (typeof onProgress === 'function') onProgress('正在请求生图…');

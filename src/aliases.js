@@ -167,14 +167,46 @@ export function scheduleAliasInference(rawName, knownNames, contextText, onMappe
     });
 }
 
-const DEMO_AVATAR_BUCKETS = new Set([
-    'warm-gentle', 'bright-joy', 'calm-serene', 'melancholy-grief', 'anger-fierce',
-    'alert-tense', 'mystic-musing', 'firm-resolve', 'obsessive-desire', 'dread-despair',
-]);
+/**
+ * 调用 AI 根据角色姓名和性别推测 3 个高频自然别称
+ */
+export async function suggestAliasesWithAI(displayName, gender = 'unknown') {
+    const clean = String(displayName || '').trim();
+    if (!clean) throw new Error('角色名称为空');
+    const gText = gender === 'female' ? '女性' : (gender === 'male' ? '男性' : '未知');
+    const raw = await requestAiCompletion({
+        task: 'alias',
+        messages: renderTaskMessages('aliasSuggest', { name: clean, gender: gText }),
+        temperature: 0.4,
+        maxTokens: 64,
+        timeoutMs: 20000,
+    });
+    const list = Array.from(new Set(
+        String(raw || '')
+            .replace(/^["'「『`]+|["'」』`]+$/g, '')
+            .split(/[,，、;；|\r\n]+/)
+            .map((x) => x.replace(/^\d+[.)、\s]+/, '').trim())
+            .filter((x) => x && normalizeName(x) !== normalizeName(clean)),
+    )).slice(0, 5);
+    if (list.length === 0) throw new Error('模型未返回有效别称');
+    return list;
+}
+
+export function resolveAssetOrAvatarUrl(rawUrl) {
+    const u = String(rawUrl || '').trim();
+    if (!u) return '';
+    if (u.startsWith('assets/')) {
+        try {
+            return new URL(`../${u}`, import.meta.url).href;
+        } catch {
+            return u;
+        }
+    }
+    return u;
+}
 
 /**
  * 解析角色头像（4 级回退链）：
- * 0. 内置预览示例人物自动匹配 10 情绪差分本地离线头像
  * 1. 当前心情所属情绪桶专属头像 (moodAvatars[moodBucketId])
  * 2. 角色整体主头像 (avatarUrl)
  * 3. 酒馆当前角色卡 / {{user}} 头像（avatarMode === 'auto_card'）
@@ -188,19 +220,10 @@ export function resolveAvatarImageUrl(canonicalNorm, rawName = '', moodBucketId 
     const ov = s.characterOverrides?.[norm];
     if (ov) {
         if (moodBucketId && ov.moodAvatars && typeof ov.moodAvatars[moodBucketId] === 'string' && ov.moodAvatars[moodBucketId].trim()) {
-            return ov.moodAvatars[moodBucketId].trim();
+            return resolveAssetOrAvatarUrl(ov.moodAvatars[moodBucketId]);
         }
         if (typeof ov.avatarUrl === 'string' && ov.avatarUrl.trim()) {
-            return ov.avatarUrl.trim();
-        }
-    }
-
-    if (norm === '示例人物') {
-        const key = DEMO_AVATAR_BUCKETS.has(moodBucketId) ? moodBucketId : 'warm-gentle';
-        try {
-            return new URL(`../assets/demo/${key}.jpg`, import.meta.url).href;
-        } catch {
-            return '';
+            return resolveAssetOrAvatarUrl(ov.avatarUrl);
         }
     }
 

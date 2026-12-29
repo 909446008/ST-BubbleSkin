@@ -245,6 +245,8 @@ export function createDefaultSettings() {
         imageAutoReadContext: true,
         /** IndexedDB 头像库中锁定保护不被清理的 key 列表 */
         lockedAvatarKeys: [],
+        /** 是否已主动删除内置示例角色「林晚」（删除后不再自动恢复） */
+        demoCharDismissed: false,
         /** 样式启用状态与自定义/AI 生成样式池 */
         disabledStyles: [],
         customStyles: [],
@@ -348,6 +350,53 @@ function ensureBuiltinRulesMigrated(settings) {
     }
 }
 
+export const DEMO_CHAR_NAME = '林晚';
+
+export function createDemoCharacterOverride() {
+    return {
+        isGlobal: true,
+        gender: 'female',
+        appearance: {
+            identity: '22岁东亚年轻女性',
+            hair: '齐肩深茶褐色微卷发',
+            face: '琥珀金色大眼眸',
+            outfit: '深海蓝立领风衣配米白衬衫内搭',
+            extra: '右侧耳畔别一枚精致金色银杏发夹',
+        },
+        avatarUrl: 'assets/demo/warm-gentle.jpg',
+        moodAvatars: {
+            'warm-affection': 'assets/demo/warm-gentle.jpg',
+            'bright-joy': 'assets/demo/bright-joy.jpg',
+            'calm-serene': 'assets/demo/calm-serene.jpg',
+            'melancholy-grief': 'assets/demo/melancholy-grief.jpg',
+            'anger-fierce': 'assets/demo/anger-fierce.jpg',
+            'alert-tense': 'assets/demo/alert-tense.jpg',
+            'mystic-musing': 'assets/demo/mystic-musing.jpg',
+            'firm-resolve': 'assets/demo/firm-resolve.jpg',
+            'obsessive-desire': 'assets/demo/obsessive-desire.jpg',
+            'dread-despair': 'assets/demo/dread-despair.jpg',
+        },
+    };
+}
+
+function ensureDemoCharacterSeeded(settings) {
+    if (settings.demoCharDismissed) return;
+    if (!settings.characterOverrides || typeof settings.characterOverrides !== 'object') {
+        settings.characterOverrides = {};
+    }
+    const existing = settings.characterOverrides[DEMO_CHAR_NAME];
+    const isLegacyEmptyStub = existing
+        && !existing.avatarUrl
+        && (!existing.moodAvatars || Object.keys(existing.moodAvatars).length === 0)
+        && !existing.paletteId
+        && !existing.styleId;
+    if (!existing || isLegacyEmptyStub) {
+        settings.characterOverrides[DEMO_CHAR_NAME] = createDemoCharacterOverride();
+    } else if (!existing.appearance && String(existing.avatarUrl || '').startsWith('assets/demo')) {
+        existing.appearance = createDemoCharacterOverride().appearance;
+    }
+}
+
 /**
  * 读取并初始化配置（稳定返回同一对象引用，彻底杜绝闭包修改丢失）
  */
@@ -370,6 +419,7 @@ export function getSettings() {
             mergeDefaultsInPlace(hostObj, defaults);
         }
         ensureBuiltinRulesMigrated(ctx.extensionSettings[EXTENSION_KEY]);
+        ensureDemoCharacterSeeded(ctx.extensionSettings[EXTENSION_KEY]);
         cachedSettings = ctx.extensionSettings[EXTENSION_KEY];
         initializedHostRef = cachedSettings;
         return cachedSettings;
@@ -384,6 +434,7 @@ export function getSettings() {
         } catch { /* ignore */ }
         cachedSettings = mergeDefaultsInPlace(saved || {}, defaults);
         ensureBuiltinRulesMigrated(cachedSettings);
+        ensureDemoCharacterSeeded(cachedSettings);
     }
     return cachedSettings;
 }

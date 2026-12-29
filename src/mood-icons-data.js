@@ -14,6 +14,7 @@ export const MONO_ICONIFY_PREFIXES = new Set(['lucide', 'ph', 'tabler', 'pixelar
 
 export const BUILTIN_BUCKET_ICONS = {
     symbolic: {
+        'warm-affection': '🌸',
         'warm-gentle': '🌸',
         'bright-joy': '✨',
         'calm-serene': '🌊',
@@ -26,6 +27,7 @@ export const BUILTIN_BUCKET_ICONS = {
         'dread-despair': '❄️',
     },
     emoji: {
+        'warm-affection': '🥰',
         'warm-gentle': '🥰',
         'bright-joy': '😄',
         'calm-serene': '😌',

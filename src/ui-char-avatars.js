@@ -5,6 +5,7 @@
 import { escapeHtml } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
 import { getMoodBuckets } from './palettes.js';
+import { resolveAssetOrAvatarUrl } from './aliases.js';
 import {
     saveAvatarBlob, deleteAvatarBlob, isIdbRef, idbRefToKey,
     resolveIdbAvatarUrl, collectUsedAvatarRefs,
@@ -44,7 +45,7 @@ export function mountThumbImg(boxEl, ref) {
         const cached = resolveIdbAvatarUrl(ref, (u) => apply(u));
         if (cached) apply(cached);
     } else {
-        apply(ref);
+        apply(resolveAssetOrAvatarUrl(ref));
     }
 }
 

@@ -4,6 +4,7 @@
 
 import { escapeHtml } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
+import { resolveAssetOrAvatarUrl } from './aliases.js';
 import {
     isIdbRef, idbRefToKey, resolveIdbAvatarUrl,
     listAllStoredAvatars, downloadAvatarByRef,
@@ -56,11 +57,12 @@ export function openAvatarLightbox({ ref, title = '头像预览', notify, onLock
     document.body.appendChild(mask);
 
     const img = card.querySelector('.stbs-av-lightbox-img');
-    if (isIdbRef(ref)) {
-        const cached = resolveIdbAvatarUrl(ref, (u) => { img.src = u; });
+    const resolvedRef = isIdbRef(ref) ? ref : resolveAssetOrAvatarUrl(ref);
+    if (isIdbRef(resolvedRef)) {
+        const cached = resolveIdbAvatarUrl(resolvedRef, (u) => { img.src = u; });
         if (cached) img.src = cached;
     } else {
-        img.src = ref;
+        img.src = resolvedRef;
     }
 
     const close = () => {
@@ -73,7 +75,7 @@ export function openAvatarLightbox({ ref, title = '头像预览', notify, onLock
     card.querySelector('.stbs-lb-close').onclick = close;
 
     card.querySelector('.stbs-lb-dl').onclick = async () => {
-        const ok = await downloadAvatarByRef(ref, title);
+        const ok = await downloadAvatarByRef(resolvedRef, title);
         if (notify) notify(ok ? '已开始下载' : '下载失败', ok ? 'success' : 'error');
     };
 

@@ -22,6 +22,8 @@ export const PROMPT_TASKS = [
     { id: 'moodDesign', label: '情绪样式设计', vars: '{{buckets}} {{requirement}}' },
     { id: 'gender', label: '性别识别', vars: '{{name}} {{context}}' },
     { id: 'alias', label: '别名识别', vars: '{{name}} {{known}} {{context}}' },
+    { id: 'aliasSuggest', label: '别称推荐', vars: '{{name}} {{gender}}' },
+    { id: 'appearance', label: '外观提取', vars: '{{name}} {{gender}} {{context}}' },
 ];
 
 export const DEFAULT_AI_PROMPTS = {
@@ -149,6 +151,34 @@ export const DEFAULT_AI_PROMPTS = {
             role: 'user',
             enabled: true,
             content: '已知角色名单：{{known}}\n新称呼：「{{name}}」\n若明确指代名单内某角色只输出该原名，否则输出 NONE。\n\n当前片段：\n{{context}}',
+        },
+    ],
+    appearance: [
+        {
+            id: 'ap-sys-1',
+            role: 'system',
+            enabled: true,
+            content: '你是角色外观设定助手。从资料中提取或合理补全角色的外观，并用简洁的中文绘画短语描述。严格只输出单个 JSON 对象：{"identity":"性别与年龄感","hair":"发型发色","face":"五官长相与瞳色","outfit":"服装装扮","extra":"标志性配饰或特征"}。不包含表情、动作与背景，不输出任何解释。',
+        },
+        {
+            id: 'ap-usr-1',
+            role: 'user',
+            enabled: true,
+            content: '角色名：{{name}}\n性别：{{gender}}\n\n参考资料：\n{{context}}\n\n请输出外观 JSON：',
+        },
+    ],
+    aliasSuggest: [
+        {
+            id: 'als-sys-1',
+            role: 'system',
+            enabled: true,
+            content: '你是中文小说称呼助手。根据角色姓名和性别，推测故事对话中最可能出现的 3 个高频自然别称（如小名、昵称、叠字、阿某、敬称等）。严格只输出 3 个别称，用英文逗号加空格分隔（例如：晚晚, 阿晚, 林姑娘），禁止输出序号、解释、引号或换行。',
+        },
+        {
+            id: 'als-usr-1',
+            role: 'user',
+            enabled: true,
+            content: '角色姓名：{{name}}\n性别：{{gender}}\n\n请直接输出 3 个高频别称：',
         },
     ],
 };
