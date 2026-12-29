@@ -229,6 +229,9 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
                 <button type="button" class="stbs-attr-chip ${ov.gender ? 'is-locked' : ''} stbs-ac-gen" title="点击循环切换性别">
                     <span>${genderChipText}</span>
                 </button>
+                <button type="button" class="stbs-attr-chip ${ov.alignSide ? 'is-locked' : ''} stbs-ac-side" title="点击循环切换站位（自动 / 靠左 / 靠右）">
+                    <span>${ov.alignSide === 'left' ? '靠左' : (ov.alignSide === 'right' ? '靠右' : '站位')}</span>
+                </button>
                 <button type="button" class="stbs-attr-chip ${myAliases.length > 0 ? 'is-locked' : ''} stbs-ac-alias" title="点击管理该角色别称">
                     <span>别称${myAliases.length > 0 ? ` (${myAliases.length})` : ''}</span>
                 </button>
@@ -323,6 +326,14 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
             const next = order[(idx + 1) % order.length];
             const t = ensureOv();
             if (next) t.gender = next; else delete t.gender;
+            applyChange();
+        };
+        row.querySelector('.stbs-ac-side').onclick = (e) => {
+            e.stopPropagation();
+            const curSide = ov.alignSide || '';
+            const nextSide = curSide === '' ? 'left' : (curSide === 'left' ? 'right' : '');
+            const t = ensureOv();
+            if (nextSide) t.alignSide = nextSide; else delete t.alignSide;
             applyChange();
         };
         row.querySelector('.stbs-ac-alias').onclick = (e) => {

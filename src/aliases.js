@@ -226,7 +226,7 @@ export function resolveAvatarImageUrl(canonicalNorm, rawName = '', moodBucketId 
             return resolveAssetOrAvatarUrl(ov.avatarUrl);
         }
     }
-    if (norm === '__stbs_demo__') return '';
+    if (norm === '__stbs_demo__' || norm === '__stbs_demo_2__') return '';
 
     if (s.avatarMode !== 'auto_card') return '';
     const ctx = getSTContext();

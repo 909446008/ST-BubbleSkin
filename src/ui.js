@@ -10,6 +10,8 @@ import {
     importSettingsBundle,
     DEMO_CHAR_KEY,
     DEMO_CHAR_NAME,
+    DEMO_CHAR_2_KEY,
+    DEMO_CHAR_2_NAME,
 } from './settings.js';
 import {
     getAllPalettes,
@@ -50,32 +52,33 @@ import { renderAiModelHubSub as renderAiModelPanel } from './ui-models.js';
 import { renderAiImageEngineSub } from './ui-image-gen.js';
 import { renderAiPromptsSub, selectPromptTask } from './ui-prompts.js';
 import { openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
-import { renderThoughtAvatarPicker, renderMoodDisplayPicker, renderNarrationStylePicker, renderScenePresetPicker } from './ui-visual-pickers.js';
+import { renderThoughtAvatarPicker, renderMoodDisplayPicker, renderNarrationStylePicker, renderScenePresetPicker, renderAlignModePicker } from './ui-visual-pickers.js';
+import { createAlignTracker } from './layout.js';
 import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 
-const APP_VERSION = 'v2.19.0';
-const DEFAULT_PREVIEW_SAMPLE = `窗外细雨敲打着玻璃，壁炉里的木柴发出轻微的噼啪声。
-[[BUBBLE|type=对白|mood=温柔]]
-雨这么大，快进来烤烤火吧，茶还温着。
+const APP_VERSION = 'v2.20.0';
+const DEFAULT_PREVIEW_SAMPLE = `窗外细雨轻叩玻璃，壁炉里的木柴发出细微的噼啪声。
+[[BUBBLE|type=对白|name=林晚（示例）|mood=温柔]]
+雨这么大，快进来烤烤火。正文里点我的头像或名字，就能直接换配色和样式。
 [[END]]
-[[BUBBLE|type=心声|mood=警觉]]
-门外的脚步声停在第三级台阶，并不是熟客。
+[[BUBBLE|type=心声|name=沈砚（示例）|mood=警觉]]
+心声默认带虚线和思考点，换到「柔焦胶片」连真图头像也能一眼分清现实与独白。
 [[END]]
-[[BUBBLE|type=对白|mood=欣喜]]
-太好了，你把那本旧笔记完整带回来了！
+[[BUBBLE|type=对白|name=沈砚（示例）|mood=平静]]
+长对话怕卡顿的话，在「通用」里限定只精渲最近几层，更早的楼层会自动轻渲染。
 [[END]]
-[[BUBBLE|type=心声|mood=委屈]]
-明明说过不会再一个人涉险的……
+[[BUBBLE|type=心声|name=林晚（示例）|mood=委屈]]
+要是把规则删乱了别慌，点「恢复标准规则」就行，不会冲掉自己新建的规则。
 [[END]]
-[[BUBBLE|type=对白|mood=愤怒]]
-谁允许你擅自动那份封存档案的？
+[[BUBBLE|type=对白|name=林晚（示例）|mood=欣喜]]
+多行对白里写 **加粗**、*斜体* 都能原生兼容，换酒馆皮肤时右上角开「自动」就会跟着切。
 [[END]]
-[[BUBBLE|type=心声|mood=偏执]]
-哪怕全世界都背过身去，你也只能留在我视线之内。
+[[BUBBLE|type=心声|name=沈砚（示例）|mood=笃定]]
+切换「交替左右」或「按人定边」，再把气泡最大宽度拉到 80% 左右，聊天感会立刻出来。
 [[END]]
-「如果开启了引号规则，连不写标签的普通对话也会自动成泡。」`;
+「如果开启了直角引号规则，连不写标签的普通对话也会自动成泡。」`;
 
 const MAIN_TABS = [
     {
@@ -151,6 +154,8 @@ let previewFocusStyleId = '';
 let previewFocusPaletteId = '';
 let previewFocusMotionId = '';
 let previewFocusChar = '';
+let previewActors = [DEMO_CHAR_KEY, DEMO_CHAR_2_KEY];
+let previewNextSlot = 0;
 let paletteSearch = '';
 let paletteFilter = 'all'; // all | enabled | custom
 
@@ -589,6 +594,8 @@ export function openSettingsModal() {
         previewFocusPaletteId = '';
         previewFocusMotionId = '';
         previewFocusChar = '';
+        previewActors = [DEMO_CHAR_KEY, DEMO_CHAR_2_KEY];
+        previewNextSlot = 0;
         renderModalContent();
     };
     modalOverlay.querySelectorAll('#stbs-canvas-filter .stbs-pill').forEach((btn) => {
@@ -756,6 +763,13 @@ function renderModalContent({ resetScroll = false } = {}) {
                 previewFocusChar,
                 setPreviewChar: (name) => {
                     previewFocusChar = name;
+                    if (!name) {
+                        previewActors = [DEMO_CHAR_KEY, DEMO_CHAR_2_KEY];
+                        previewNextSlot = 0;
+                    } else if (!previewActors.includes(name)) {
+                        previewActors[previewNextSlot] = name;
+                        previewNextSlot = (previewNextSlot + 1) % 2;
+                    }
                     previewFocusStyleId = '';
                     previewFocusPaletteId = '';
                     previewFocusMotionId = '';
@@ -907,16 +921,23 @@ function renderLiveCanvas() {
     injectCustomStylesCss();
     swapBtn.style.display = 'none';
 
-    const isDemoFocus = !previewFocusChar || previewFocusChar === DEMO_CHAR_KEY;
-    const focusCharLabel = previewFocusChar === DEMO_CHAR_KEY ? demoDisplay : previewFocusChar;
+    const resolveActorSlot = (slotVal) => {
+        if (!slotVal || slotVal === DEMO_CHAR_KEY) return { name: demoDisplay, key: DEMO_CHAR_KEY };
+        if (slotVal === DEMO_CHAR_2_KEY) return { name: DEMO_CHAR_2_NAME, key: DEMO_CHAR_2_KEY };
+        return { name: slotVal, key: '' };
+    };
+    const slot0 = resolveActorSlot(previewActors[0]);
+    const slot1 = resolveActorSlot(previewActors[1]);
+    const hasCustomActor = previewActors[0] !== DEMO_CHAR_KEY || previewActors[1] !== DEMO_CHAR_2_KEY;
     const focusPal = previewFocusPaletteId ? allPalettes.find((p) => p.id === previewFocusPaletteId) : null;
     const focusStyle = previewFocusStyleId ? allStyles.find((st) => st.id === previewFocusStyleId) : null;
     const focusMotion = previewFocusMotionId ? allMotions.find((mt) => mt.id === previewFocusMotionId) : null;
-    const hasFocus = Boolean(focusPal || focusStyle || focusMotion || (previewFocusChar && previewFocusChar !== DEMO_CHAR_KEY));
+    const hasFocus = Boolean(focusPal || focusStyle || focusMotion || hasCustomActor);
     resetBtn.style.display = hasFocus ? 'inline-flex' : 'none';
 
+    const actorTag = hasCustomActor ? `${slot0.name} / ${slot1.name}` : '';
     const tags = [
-        focusCharLabel || '',
+        actorTag,
         focusStyle ? focusStyle.name : '',
         focusPal ? focusPal.name : '',
         focusMotion ? focusMotion.name : '',
@@ -925,9 +946,10 @@ function renderLiveCanvas() {
         ? `预览 · ${tags.join(' / ')}`
         : (s.enabled ? `预览 · ${canvasMode === 'dark' ? '深色' : '浅色'}` : '预览（已停用）');
 
-    // 统一走真实规则解析器：编辑样例实时生效，选中谁就由谁来演整套样例
+    // 统一走真实规则解析器 + 真实对齐追踪器：双示例角色轮替替换、实时呈现所有样式与对齐模式
     const rawSample = (s.previewSampleText && s.previewSampleText.trim()) ? s.previewSampleText : DEFAULT_PREVIEW_SAMPLE;
     const parsed = testParseText(rawSample, s.ruleGroups);
+    const previewAlignTracker = createAlignTracker({ isPreview: true });
     parsed.forEach((item) => {
         if (item.kind === 'narration') {
             if (previewFilter !== 'all') return;
@@ -938,10 +960,19 @@ function renderLiveCanvas() {
             return;
         }
         if (previewFilter !== 'all' && item.type !== previewFilter) return;
-        const explicitName = (item.name && item.name !== '未知') ? item.name : '';
-        const useRealFocus = !isDemoFocus;
-        const actorName = useRealFocus ? previewFocusChar : (explicitName || demoDisplay);
-        const actorKey = useRealFocus ? '' : (explicitName ? '' : DEMO_CHAR_KEY);
+        const rawNm = (item.name && item.name !== '未知') ? item.name.trim() : '';
+        let actorName = slot0.name;
+        let actorKey = slot0.key;
+        if (!rawNm || rawNm === DEMO_CHAR_NAME || rawNm === demoDisplay) {
+            actorName = slot0.name;
+            actorKey = slot0.key;
+        } else if (rawNm === DEMO_CHAR_2_NAME) {
+            actorName = slot1.name;
+            actorKey = slot1.key;
+        } else {
+            actorName = rawNm;
+            actorKey = '';
+        }
         const el = buildBubbleElement({
             type: item.type,
             rawName: actorName,
@@ -949,6 +980,7 @@ function renderLiveCanvas() {
             rawMood: item.mood,
             bodyText: item.body,
             themeMode: canvasMode,
+            alignTracker: previewAlignTracker,
             isPreview: true,
         });
         applyPreviewOverrides(el, {
@@ -1048,6 +1080,10 @@ function renderVisualBaseSub(body) {
         inp.click();
     };
 
+    const curFontCustom = Boolean(s.customFontSizeEnabled);
+    const curFontSize = Math.max(11, Math.min(24, Number(s.customFontSize) || 15));
+    const curMaxWidth = Math.max(40, Math.min(100, Math.round(Number(s.bubbleMaxWidth) || 100)));
+
     const layoutCard = document.createElement('div');
     layoutCard.className = 'stbs-card';
     layoutCard.innerHTML = `
@@ -1056,6 +1092,35 @@ function renderVisualBaseSub(body) {
             <span style="font-size:12px; color:var(--stbs-ui-muted);">气泡密度</span>
             <div class="stbs-pills">
                 ${[['compact', '紧凑'], ['normal', '标准'], ['relaxed', '宽松']].map(([k, lb]) => `<button type="button" class="stbs-pill stbs-dens-pill ${(s.density || 'normal') === k ? 'active' : ''}" data-d="${k}">${lb}</button>`).join('')}
+            </div>
+        </div>
+        <div class="stbs-row">
+            <span style="font-size:12px; color:var(--stbs-ui-muted);">正文字号</span>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <div class="stbs-pills">
+                    <button type="button" class="stbs-pill stbs-fs-mode ${!curFontCustom ? 'active' : ''}" data-m="follow">跟随酒馆</button>
+                    <button type="button" class="stbs-pill stbs-fs-mode ${curFontCustom ? 'active' : ''}" data-m="custom">自定义</button>
+                </div>
+                ${curFontCustom ? `
+                    <div class="stbs-num-stepper">
+                        <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-fs-dec">−</button>
+                        <input type="number" step="0.5" min="11" max="24" class="stbs-input" id="stbs-fs-num" value="${curFontSize}" />
+                        <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-fs-inc">+</button>
+                        <span class="stbs-num-unit">px</span>
+                    </div>
+                ` : ''}
+            </div>
+        </div>
+        <div class="stbs-row">
+            <span style="font-size:12px; color:var(--stbs-ui-muted);">最大宽度</span>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <div class="stbs-pills">
+                    ${[65, 80, 100].map((w) => `<button type="button" class="stbs-pill stbs-mw-pill ${curMaxWidth === w ? 'active' : ''}" data-w="${w}">${w === 100 ? '铺满' : `${w}%`}</button>`).join('')}
+                </div>
+                <div class="stbs-num-stepper">
+                    <input type="number" min="40" max="100" step="5" class="stbs-input" id="stbs-mw-num" value="${curMaxWidth}" title="40%–100%" />
+                    <span class="stbs-num-unit">%</span>
+                </div>
             </div>
         </div>
         <div class="stbs-row">
@@ -1074,6 +1139,14 @@ function renderVisualBaseSub(body) {
         </div>
     `;
     const vpickSlot = layoutCard.querySelector('#stbs-layout-vpick-slot');
+    renderAlignModePicker(vpickSlot, {
+        settings: s,
+        onSelect: (val) => {
+            if ((getSettings().bubbleAlignMode || 'left') === val) return;
+            getSettings().bubbleAlignMode = val;
+            saveSettings(); onRerenderAll(); renderModalContent();
+        },
+    });
     renderMoodDisplayPicker(vpickSlot, {
         settings: s,
         effMode,
@@ -1096,6 +1169,30 @@ function renderVisualBaseSub(body) {
     layoutCard.querySelectorAll('.stbs-dens-pill').forEach((btn) => {
         btn.onclick = () => { getSettings().density = btn.dataset.d; saveSettings(); onRerenderAll(); renderModalContent(); };
     });
+    const setFontSize = (v) => {
+        const clamped = Math.max(11, Math.min(24, Math.round((Number(v) || 15) * 2) / 2));
+        getSettings().customFontSize = clamped;
+        saveSettings(); onRerenderAll(); renderModalContent();
+    };
+    layoutCard.querySelectorAll('.stbs-fs-mode').forEach((btn) => {
+        btn.onclick = () => {
+            getSettings().customFontSizeEnabled = btn.dataset.m === 'custom';
+            saveSettings(); onRerenderAll(); renderModalContent();
+        };
+    });
+    const fsNum = layoutCard.querySelector('#stbs-fs-num');
+    if (fsNum) fsNum.onchange = (e) => setFontSize(e.target.value);
+    const fsDec = layoutCard.querySelector('#stbs-fs-dec');
+    if (fsDec) fsDec.onclick = () => setFontSize((Number(getSettings().customFontSize) || 15) - 0.5);
+    const fsInc = layoutCard.querySelector('#stbs-fs-inc');
+    if (fsInc) fsInc.onclick = () => setFontSize((Number(getSettings().customFontSize) || 15) + 0.5);
+    const setMaxWidth = (v) => {
+        const clamped = Math.max(40, Math.min(100, Math.round(Number(v) || 100)));
+        getSettings().bubbleMaxWidth = clamped;
+        saveSettings(); onRerenderAll(); renderModalContent();
+    };
+    layoutCard.querySelectorAll('.stbs-mw-pill').forEach((btn) => { btn.onclick = () => setMaxWidth(btn.dataset.w); });
+    layoutCard.querySelector('#stbs-mw-num').onchange = (e) => setMaxWidth(e.target.value);
     layoutCard.querySelectorAll('.stbs-avm-pill').forEach((btn) => {
         btn.onclick = () => { getSettings().avatarMode = btn.dataset.v; saveSettings(); onRerenderAll(); renderModalContent(); };
     });

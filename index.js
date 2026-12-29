@@ -16,11 +16,12 @@ import { isIdbRef, resolveIdbAvatarUrl } from './src/avatar-store.js';
 import { resolveMoodIcon, createMoodIconElement } from './src/mood-icons.js';
 import { injectCustomStylesCss } from './src/styles.js';
 import { syncMotionRootClasses, resolveBubbleMotion } from './src/motion.js';
+import { createAlignTracker, resetSessionSpeakerSides } from './src/layout.js';
 import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.19.0';
+const ASSET_VERSION = '2.20.0';
 
 function syncDisplayRootClasses() {
     const s = getSettings();
@@ -39,6 +40,34 @@ function syncDisplayRootClasses() {
     else if (s.moodDisplayMode === 'icon') html.classList.add('stbs-mdisp-icon');
     if (s.narrationStyle === 'line') html.classList.add('stbs-narr-line');
     else if (s.narrationStyle === 'paper') html.classList.add('stbs-narr-paper');
+
+    // 正文字号（跟随酒馆 / 自定义 px）与气泡横向最大宽度（40%–100%）
+    if (s.customFontSizeEnabled) {
+        const fs = Math.max(11, Math.min(24, Number(s.customFontSize) || 15));
+        html.style.setProperty('--stbs-font-size', `${fs}px`);
+    } else {
+        html.style.removeProperty('--stbs-font-size');
+    }
+    const mw = Math.max(40, Math.min(100, Math.round(Number(s.bubbleMaxWidth) || 100)));
+    if (mw < 100) html.style.setProperty('--stbs-max-width', `${mw}%`);
+    else html.style.removeProperty('--stbs-max-width');
+}
+
+/**
+ * 统一校准当前聊天全部楼层的气泡左右站位（支持全部居左 / 交替左右 / 按人定边 + 自己永远靠右 + 单人锁边）
+ */
+function syncChatBubbleAlignments() {
+    resetSessionSpeakerSides();
+    const tracker = createAlignTracker({ isPreview: false });
+    let unknownCounter = 0;
+    document.querySelectorAll('#chat .mes .stbs-bubble').forEach((bbl) => {
+        const displayName = bbl.dataset.stbsName || '';
+        const unknown = isUnknownName(displayName);
+        const uIdx = unknown ? unknownCounter++ : 0;
+        const canonical = bbl.dataset.stbsNorm || (unknown ? '' : (resolveCanonicalName(displayName) || normalizeName(displayName)));
+        const right = tracker.next({ canonicalNorm: canonical, rawName: displayName, unknown, unknownIndex: uIdx });
+        bbl.classList.toggle('stbs-align-right', right);
+    });
 }
 
 /**
@@ -174,6 +203,7 @@ function renderMessageById(mesId, { streaming = false } = {}) {
         fallbackSpeaker: getMessageSpeakerName(mesEl),
         onGenderUpdated: applyGenderUpdateToDom,
     });
+    syncChatBubbleAlignments();
     // 新楼层落盘后顺带将超出最近 N 层的旧楼降级为轻渲染/跳过
     if (!streaming && Number(settings.renderLimit) > 0 && messages.length > Number(settings.renderLimit)) {
         syncAllFloorTiers(messages, settings);
@@ -209,6 +239,7 @@ function renderLastMessageStreaming() {
         fallbackSpeaker: getMessageSpeakerName(last),
         onGenderUpdated: applyGenderUpdateToDom,
     });
+    syncChatBubbleAlignments();
 }
 
 /**
@@ -249,6 +280,7 @@ function renderAllVisibleMessages() {
             });
         }
     });
+    syncChatBubbleAlignments();
 }
 
 /**

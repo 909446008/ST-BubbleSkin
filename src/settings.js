@@ -205,8 +205,15 @@ export function createDefaultSettings() {
             /** soft（轻柔推荐） | normal（标准） | vivid（醒目） */
             intensity: 'soft',
         },
-        /** 是否让 {{user}} 角色气泡靠右显示（默认 false：全部左对齐） */
+        /** 是否让 {{user}} 角色气泡永远靠右显示（最高优先级，与全局对齐模式解耦） */
         alignUserRight: false,
+        /** 全局对齐模式：left（全部居左） | alternate（交替左右） | fixed_speaker（按人定边） */
+        bubbleAlignMode: 'left',
+        /** 气泡正文字号：默认跟随酒馆主题，开启自定义后按 px 精确控制 */
+        customFontSizeEnabled: false,
+        customFontSize: 15,
+        /** 气泡横向最大宽度占比（40%–100%，默认 100% 全展开） */
+        bubbleMaxWidth: 100,
         /** 全局随机盐（点击“全员重摇”时更新，让所有未手动锁定的角色集体换装） */
         globalSeedSalt: '',
         /** 当前激活的场景主题预设名（仅作展示标记） */
@@ -381,6 +388,8 @@ function ensureBuiltinRulesMigrated(settings) {
 
 export const DEMO_CHAR_KEY = '__stbs_demo__';
 export const DEMO_CHAR_NAME = '林晚（示例）';
+export const DEMO_CHAR_2_KEY = '__stbs_demo_2__';
+export const DEMO_CHAR_2_NAME = '沈砚（示例）';
 
 export function createDemoCharacterOverride() {
     return {

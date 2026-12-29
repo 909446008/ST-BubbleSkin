@@ -528,6 +528,7 @@ export function buildBubbleElement({
     unknownIndex = 0,
     messageSeed = '',
     alignUserRight = false,
+    alignTracker = null,
     userName = '',
     contextText = '',
     knownNames = [],
@@ -560,12 +561,9 @@ export function buildBubbleElement({
         }
     }
 
-    const isUserBubble = Boolean(
-        alignUserRight &&
-        userName &&
-        !unknown &&
-        norm === normalizeName(userName),
-    );
+    const isAlignRight = alignTracker
+        ? alignTracker.next({ canonicalNorm: norm, rawName: displayName, overrideKey, unknown, unknownIndex })
+        : Boolean(alignUserRight && userName && !unknown && norm === normalizeName(userName));
 
     const settings = getSettings();
     const thoughtStyle = settings.thoughtAvatarStyle || 'quiet';
@@ -589,7 +587,7 @@ export function buildBubbleElement({
         `stbs-m-${motionInfo.id}`,
         motionInfo.feel !== 'default' ? `stbs-mfeel-${motionInfo.feel}` : '',
         streaming ? 'stbs-streaming' : '',
-        isUserBubble ? 'stbs-align-right' : '',
+        isAlignRight ? 'stbs-align-right' : '',
     ].filter(Boolean).join(' ');
 
     root.style.setProperty('--stbs-m-dur', `${motionInfo.durationSec}s`);

@@ -156,7 +156,7 @@ html.stbs-dens-relaxed .stbs-bubble { margin: 18px 0; gap: 13px; }
 html.stbs-dens-relaxed .stbs-body { padding: 13px 17px; font-size: 1.03em; line-height: 1.78; }
 
 html.stbs-hide-avatar .stbs-avatar { display: none !important; }
-html.stbs-hide-avatar .stbs-col { max-width: min(78ch, 100%); }
+html.stbs-hide-avatar .stbs-col { max-width: min(78ch, var(--stbs-max-width, 100%)); }
 html.stbs-hide-heart .stbs-heart { display: none !important; }
 html.stbs-hide-mood .stbs-mood,
 html.stbs-hide-mood .stbs-mood-ico { display: none !important; }
@@ -210,7 +210,7 @@ html.stbs-narr-paper .stbs-narration {
     flex-direction: column;
     align-items: flex-start;
     gap: 5px;
-    max-width: min(74ch, calc(100% - 52px));
+    max-width: min(74ch, calc(100% - 52px), max(120px, var(--stbs-max-width, 100%)));
     min-width: 0;
 }
 
@@ -344,7 +344,7 @@ html.stbs-narr-paper .stbs-narration {
     background: var(--stbs-bg);
     border: 1px solid color-mix(in srgb, var(--stbs-border) 72%, transparent);
     color: var(--stbs-text);
-    font-size: 0.98em;
+    font-size: var(--stbs-font-size, 0.98em);
     line-height: 1.65;
     word-break: break-word;
     overflow-wrap: anywhere;
@@ -4020,4 +4020,37 @@ html.stbs-ui-theme-light .stbs-st-act-trim { color: #7e22ce; }
         padding: 8px 8px !important;
         font-size: 12px !important;
     }
+}
+
+/* ---------- 对齐方式 3 格微缩卡片 + 字号/宽度步进控件 ---------- */
+.stbs-align-mini {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    max-width: 96px;
+    padding: 3px 4px;
+}
+.stbs-align-bar {
+    height: 5px;
+    border-radius: 99px;
+    background: var(--stbs-ui-muted);
+    opacity: 0.55;
+}
+.stbs-align-bar.is-a { background: #8b5cf6; opacity: 0.85; }
+.stbs-align-bar.is-b { background: #38bdf8; opacity: 0.85; }
+.stbs-align-bar.is-r { align-self: flex-end; }
+.stbs-num-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.stbs-num-stepper .stbs-input {
+    width: 62px;
+    padding: 4px 5px;
+    text-align: center;
+}
+.stbs-num-unit {
+    font-size: 11px;
+    color: var(--stbs-ui-muted);
 }

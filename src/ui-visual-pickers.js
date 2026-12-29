@@ -32,6 +32,12 @@ export const NARRATION_STYLE_OPTIONS = [
     { id: 'paper', name: '纸底' },
 ];
 
+export const ALIGN_MODE_OPTIONS = [
+    { id: 'left', name: '全部居左' },
+    { id: 'alternate', name: '交替左右' },
+    { id: 'fixed_speaker', name: '按人定边' },
+];
+
 export const SCENE_PRESETS = [
     {
         id: 'omni', name: '全部风格', enableStyles: null, sampleStyle: '',
@@ -207,4 +213,28 @@ export function renderScenePresetPicker(host, { settings, effMode, onSelect }) {
         grid.appendChild(btn);
     });
     host.appendChild(grid);
+}
+
+export function renderAlignModePicker(host, { settings, onSelect }) {
+    const cur = settings.bubbleAlignMode || 'left';
+    const barsMap = {
+        left: '<span class="stbs-align-bar is-a" style="width:66%;"></span><span class="stbs-align-bar is-b" style="width:52%;"></span><span class="stbs-align-bar is-a" style="width:74%;"></span>',
+        alternate: '<span class="stbs-align-bar is-a" style="width:62%;"></span><span class="stbs-align-bar is-b is-r" style="width:56%;"></span><span class="stbs-align-bar is-a" style="width:68%;"></span>',
+        fixed_speaker: '<span class="stbs-align-bar is-a" style="width:60%;"></span><span class="stbs-align-bar is-a" style="width:48%;"></span><span class="stbs-align-bar is-b is-r" style="width:64%;"></span>',
+    };
+    const wrap = document.createElement('div');
+    wrap.className = 'stbs-tstyle-section';
+    wrap.innerHTML = `
+        <div class="stbs-tstyle-head">对齐方式</div>
+        <div class="stbs-vpick-grid" id="stbs-opt-align-grid" role="radiogroup" aria-label="对齐方式">
+            ${ALIGN_MODE_OPTIONS.map((opt) => `
+                <button type="button" class="stbs-tstyle-card stbs-vpick-card ${cur === opt.id ? 'active' : ''}" data-al="${opt.id}" role="radio" aria-checked="${cur === opt.id ? 'true' : 'false'}">
+                    <span class="stbs-vpick-stage"><span class="stbs-align-mini">${barsMap[opt.id]}</span></span>
+                    <span class="stbs-tstyle-label">${opt.name}</span>
+                </button>
+            `).join('')}
+        </div>
+    `;
+    wrap.querySelectorAll('.stbs-vpick-card').forEach((btn) => { btn.onclick = () => onSelect(btn.dataset.al || 'left'); });
+    host.appendChild(wrap);
 }
