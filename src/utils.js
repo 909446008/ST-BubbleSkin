@@ -243,3 +243,23 @@ export function escapeHtml(str) {
 export function deepClone(obj) {
     return JSON.parse(JSON.stringify(obj));
 }
+
+/**
+ * 判断按 Esc 时是否应忽略关闭面板（保护中文输入法取消未上屏候选词、输入框编辑与顶层子浮层）
+ */
+export function shouldIgnoreEscClose(e, { isMainModal = false } = {}) {
+    if (!e || e.key !== 'Escape') return true;
+    if (e.isComposing || e.keyCode === 229) return true;
+    const isEditable = (el) => {
+        if (!el || typeof el !== 'object') return false;
+        const tag = String(el.tagName || '').toUpperCase();
+        return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(el.isContentEditable);
+    };
+    if (isEditable(e.target) || (typeof document !== 'undefined' && isEditable(document.activeElement))) {
+        return true;
+    }
+    if (isMainModal && typeof document !== 'undefined' && document.querySelector('.stbs-av-lightbox-mask')) {
+        return true;
+    }
+    return false;
+}

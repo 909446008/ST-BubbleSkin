@@ -2,7 +2,7 @@
  * ST-BubbleSkin · 情绪图标选择器（离线速选 + Iconify 在线中英文检索 + 透明贴纸上传）
  */
 
-import { escapeHtml } from './utils.js';
+import { escapeHtml, shouldIgnoreEscClose } from './utils.js';
 import { saveStickerBlob } from './avatar-store.js';
 import {
     ICONIFY_COLLECTIONS,
@@ -56,7 +56,7 @@ export function openMoodIconPicker({ currentIcon = '', title = '选择图标', o
         mask.remove();
         document.removeEventListener('keydown', onEsc);
     };
-    const onEsc = (e) => { if (e.key === 'Escape') close(); };
+    const onEsc = (e) => { if (!shouldIgnoreEscClose(e)) close(); };
     document.addEventListener('keydown', onEsc);
     mask.onclick = (e) => { if (e.target === mask) close(); };
     card.querySelector('#stbs-icp-close').onclick = close;

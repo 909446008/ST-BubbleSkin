@@ -2,7 +2,7 @@
  * ST-BubbleSkin · 角色外观紧凑选择弹层（配色 / 样式 / 对白&心声双动效）与真随机重摇
  */
 
-import { escapeHtml } from './utils.js';
+import { escapeHtml, shouldIgnoreEscClose } from './utils.js';
 import { getAllPalettes, getEnabledPalettes, getAllStyles, getEnabledStyles } from './palettes.js';
 import { getAllMotions } from './motion.js';
 
@@ -55,7 +55,7 @@ function mountPickerModal(title, bodyHtml, widthPx = 360) {
     document.body.appendChild(mask);
 
     const close = () => { mask.remove(); document.removeEventListener('keydown', onEsc); };
-    const onEsc = (e) => { if (e.key === 'Escape') close(); };
+    const onEsc = (e) => { if (!shouldIgnoreEscClose(e)) close(); };
     document.addEventListener('keydown', onEsc);
     mask.onclick = (e) => { if (e.target === mask) close(); };
     card.querySelector('.stbs-cp-close').onclick = close;

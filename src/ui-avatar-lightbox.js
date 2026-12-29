@@ -2,7 +2,7 @@
  * ST-BubbleSkin · 256×256 原图头像预览浮层与 IndexedDB 头像库管理弹窗
  */
 
-import { escapeHtml } from './utils.js';
+import { escapeHtml, shouldIgnoreEscClose } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
 import { resolveAssetOrAvatarUrl } from './aliases.js';
 import {
@@ -69,7 +69,7 @@ export function openAvatarLightbox({ ref, title = '头像预览', notify, onLock
         mask.remove();
         document.removeEventListener('keydown', onEsc);
     };
-    const onEsc = (e) => { if (e.key === 'Escape') close(); };
+    const onEsc = (e) => { if (!shouldIgnoreEscClose(e)) close(); };
     document.addEventListener('keydown', onEsc);
     mask.onclick = (e) => { if (e.target === mask) close(); };
     card.querySelector('.stbs-lb-close').onclick = close;
@@ -207,7 +207,7 @@ export function openAvatarSourceDialog({ title = '设置头像', currentUrl = ''
     document.body.appendChild(mask);
 
     const close = () => { mask.remove(); document.removeEventListener('keydown', onEsc); };
-    const onEsc = (e) => { if (e.key === 'Escape') close(); };
+    const onEsc = (e) => { if (!shouldIgnoreEscClose(e)) close(); };
     document.addEventListener('keydown', onEsc);
     mask.onclick = (e) => { if (e.target === mask) close(); };
     card.querySelector('.stbs-as-close').onclick = close;

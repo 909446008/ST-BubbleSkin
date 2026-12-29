@@ -27,14 +27,14 @@ export function createDefaultRuleGroups() {
             {
                 id: 'builtin-block-angle',
                 name: '尖括号块 <<BUBBLE|...>> ... <<END>>',
-                enabled: true,
+                enabled: false,
                 builtin: true,
                 openPattern: '^\\s*<<BUBBLE\\|([^>\\r\\n]+)>>\\s*$',
                 closePattern: '^\\s*<<END>>\\s*$',
                 desc: '<<BUBBLE|type=对白|name=林晚|mood=温柔>> ... <<END>>',
             },
         ],
-        /** 对白组单行/行内兼容规则 */
+        /** 对白组规则 */
         dialogueRules: [
             {
                 id: 'builtin-dlg-cjk-4',
@@ -61,7 +61,7 @@ export function createDefaultRuleGroups() {
             {
                 id: 'builtin-dlg-angle-pipe',
                 name: '尖括号三段 <对话|姓名|正文>',
-                enabled: true,
+                enabled: false,
                 builtin: true,
                 pattern: '^[\\s]*[<＜\\[](?:对话|对白|说话|台词|talk)[|｜丨]([^|｜丨>＞\\]]+)[|｜丨]([\\s\\S]+?)[>＞\\]]?[\\s]*$',
                 nameGroup: 1,
@@ -83,7 +83,7 @@ export function createDefaultRuleGroups() {
             {
                 id: 'builtin-dlg-quote-cjk',
                 name: '直角引号 「…」 / 『…』',
-                enabled: true,
+                enabled: false,
                 builtin: true,
                 pattern: '^\\s*[「『]([^」』]+)[」』]\\s*$',
                 nameGroup: 0,
@@ -94,7 +94,7 @@ export function createDefaultRuleGroups() {
             {
                 id: 'builtin-dlg-quote-double',
                 name: '双引号 “…” / ““…”” / "…"',
-                enabled: true,
+                enabled: false,
                 builtin: true,
                 pattern: '^\\s*[“"]{1,2}([^”"]+)[”"]{1,2}[。！？!?…]?\\s*$',
                 nameGroup: 0,
@@ -103,7 +103,7 @@ export function createDefaultRuleGroups() {
                 desc: '独占行双引号或双层引号对白，自动归属当前角色',
             },
         ],
-        /** 心声组单行/行内兼容规则 */
+        /** 心声组规则 */
         thoughtRules: [
             {
                 id: 'builtin-tht-cjk-4',
@@ -130,7 +130,7 @@ export function createDefaultRuleGroups() {
             {
                 id: 'builtin-tht-angle-pipe',
                 name: '尖括号三段 <心声|姓名|正文>',
-                enabled: true,
+                enabled: false,
                 builtin: true,
                 pattern: '^[\\s]*[<＜\\[](?:心声|内心|独白|心理|想法|thought|inner)[|｜丨]([^|｜丨>＞\\]]+)[|｜丨]([\\s\\S]+?)[>＞\\]]?[\\s]*$',
                 nameGroup: 1,
@@ -334,21 +334,27 @@ export function getSettingsVersion() {
  */
 function ensureBuiltinRulesMigrated(settings) {
     const defGroups = createDefaultRuleGroups();
-    if (!settings.ruleGroups) {
+    if (!settings.ruleGroups || typeof settings.ruleGroups !== 'object') {
         settings.ruleGroups = defGroups;
+        settings.rulesInitialized = true;
         return;
     }
     for (const key of ['blockRules', 'dialogueRules', 'thoughtRules']) {
         if (!Array.isArray(settings.ruleGroups[key])) {
             settings.ruleGroups[key] = deepClone(defGroups[key]);
-            continue;
         }
-        const existingIds = new Set(settings.ruleGroups[key].map((r) => r && r.id));
-        for (const defRule of defGroups[key]) {
-            if (!existingIds.has(defRule.id)) {
-                settings.ruleGroups[key].push(deepClone(defRule));
+    }
+    // 仅首次未初始化时补齐默认规则；用户主动删除任意规则后不再强行复活
+    if (!settings.rulesInitialized) {
+        for (const key of ['blockRules', 'dialogueRules', 'thoughtRules']) {
+            const existingIds = new Set(settings.ruleGroups[key].map((r) => r && r.id));
+            for (const defRule of defGroups[key]) {
+                if (!existingIds.has(defRule.id)) {
+                    settings.ruleGroups[key].push(deepClone(defRule));
+                }
             }
         }
+        settings.rulesInitialized = true;
     }
 }
 

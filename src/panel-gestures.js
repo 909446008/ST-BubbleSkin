@@ -3,6 +3,7 @@
  */
 
 import { getSettings, saveSettings } from './settings.js';
+import { shouldIgnoreEscClose } from './utils.js';
 
 const MIN_W = 360;
 const MIN_H = 440;
@@ -203,7 +204,8 @@ export function bindPanelGestures(overlay, modal, { onClose }) {
         }
     };
     const onKeyDown = (e) => {
-        if (e.key === 'Escape') onClose();
+        if (shouldIgnoreEscClose(e, { isMainModal: true })) return;
+        onClose();
     };
     window.addEventListener('resize', onWinResize);
     document.addEventListener('keydown', onKeyDown);

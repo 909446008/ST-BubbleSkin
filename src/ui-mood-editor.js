@@ -2,7 +2,7 @@
  * ST-BubbleSkin · 情绪色系居中紧凑编辑浮层（实时预览胶囊形态 + 配色 + 外置图标）
  */
 
-import { escapeHtml } from './utils.js';
+import { escapeHtml, shouldIgnoreEscClose } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
 import { MOOD_SHAPES, normalizeMood, saveMoodBucketStyle, synthesizeMoodColorsFromHex } from './palettes.js';
 import { resolveMoodIcon, createMoodIconElement, normalizeIconMoodKey } from './mood-icons.js';
@@ -157,7 +157,7 @@ export function openMoodBucketEditorModal({ bucket, mode = 'dark', onSaved, noti
     paintWords();
 
     const close = () => { mask.remove(); document.removeEventListener('keydown', onEsc); };
-    const onEsc = (e) => { if (e.key === 'Escape') close(); };
+    const onEsc = (e) => { if (!shouldIgnoreEscClose(e)) close(); };
     document.addEventListener('keydown', onEsc);
     mask.onclick = (e) => { if (e.target === mask) close(); };
     card.querySelector('#stbs-me-close').onclick = close;
