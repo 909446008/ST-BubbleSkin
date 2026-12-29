@@ -1,78 +1,137 @@
 /**
- * ST-BubbleSkin · 统一 AI 模型客户端中心
- * - 全插件唯一模型配置与调用入口（样式工坊 / 色卡工坊 / 格式工坊 / 性别补全 全部共享）
- * - 支持：
- *     1. 酒馆当前 API (generateQuietPrompt)
- *     2. 自定义轻量 OpenAI 兼容小模型（支持 GET /v1/models 一键拉取模型列表 + ⚡ 测试连接实测延迟）
+ * ST-BubbleSkin · 统一多模型 AI 客户端中心（多方案管理 + 按功能路由）
  */
 
 import { getSettings, saveSettings, getSTContext } from './settings.js';
 
-/**
- * 规范化 OpenAI 兼容接口的 Base URL（去掉末尾 / 或 /chat/completions 或 /models）
- */
+export const AI_TASK_META = [
+    { id: 'style', label: '生成样式' },
+    { id: 'palette', label: '生成配色' },
+    { id: 'format', label: '生成格式规则' },
+    { id: 'mood', label: '心情批量分桶' },
+    { id: 'avatarPrompt', label: '头像提示词编写' },
+    { id: 'gender', label: '性别辅助识别' },
+    { id: 'alias', label: '称呼别名识别' },
+];
+
 export function normalizeApiBaseUrl(rawUrl) {
     let u = String(rawUrl || '').trim().replace(/\/+$/, '');
     u = u.replace(/\/chat\/completions$/i, '').replace(/\/models$/i, '').replace(/\/+$/, '');
     return u;
 }
 
-/**
- * 构造 chat/completions 与 models 端点
- */
 export function resolveEndpoints(rawUrl) {
     const base = normalizeApiBaseUrl(rawUrl);
     if (!base) return { base: '', chatUrl: '', modelsUrl: '' };
     const hasVer = /\/v\d+(?:beta\d*)?$/i.test(base);
     const root = hasVer ? base : `${base}/v1`;
-    return {
-        base,
-        chatUrl: `${root}/chat/completions`,
-        modelsUrl: `${root}/models`,
-    };
+    return { base, chatUrl: `${root}/chat/completions`, modelsUrl: `${root}/models` };
 }
 
 /**
- * 获取当前 AI 配置摘要（供各工坊顶部状态条展示）
+ * 确保至少有一套模型方案（首次自动从旧版 gender.customApi* 无痛迁移）
  */
-export function getAiConfigSummary() {
-    const g = getSettings().gender || {};
-    if (g.aiProvider === 'custom_openai') {
-        const model = (g.customModel || '').trim() || '未选择模型';
-        const url = normalizeApiBaseUrl(g.customApiUrl) || '未配置接口地址';
+export function ensureAiProfiles() {
+    const s = getSettings();
+    if (!Array.isArray(s.aiProfiles)) s.aiProfiles = [];
+    if (s.aiProfiles.length === 0) {
+        const g = s.gender || {};
+        s.aiProfiles.push({
+            id: 'default-main',
+            name: g.aiProvider === 'custom_openai' ? '默认自定义模型' : '当前聊天接口',
+            provider: g.aiProvider === 'custom_openai' ? 'custom_openai' : 'st_quiet',
+            apiUrl: g.customApiUrl || '',
+            apiKey: g.customApiKey || '',
+            model: g.customModel || '',
+            fetchedModels: Array.isArray(g.fetchedModels) ? [...g.fetchedModels] : [],
+        });
+        s.aiDefaultProfileId = 'default-main';
+    }
+    if (!s.aiDefaultProfileId || !s.aiProfiles.some((p) => p.id === s.aiDefaultProfileId)) {
+        s.aiDefaultProfileId = s.aiProfiles[0].id;
+    }
+    return s.aiProfiles;
+}
+
+export function getAiProfiles() {
+    return ensureAiProfiles();
+}
+
+export function getProfileById(profileId) {
+    const list = ensureAiProfiles();
+    return list.find((p) => p.id === profileId) || list.find((p) => p.id === getSettings().aiDefaultProfileId) || list[0];
+}
+
+export function getActiveProfileForTask(task = '') {
+    const s = getSettings();
+    ensureAiProfiles();
+    const routedId = task && s.aiRoutes ? s.aiRoutes[task] : '';
+    return getProfileById(routedId || s.aiDefaultProfileId);
+}
+
+export function createAiProfile(partial = {}) {
+    const list = ensureAiProfiles();
+    const item = {
+        id: `llm-${Date.now().toString(36)}`,
+        name: String(partial.name || `模型方案 ${list.length + 1}`).trim(),
+        provider: partial.provider === 'st_quiet' ? 'st_quiet' : 'custom_openai',
+        apiUrl: String(partial.apiUrl || '').trim(),
+        apiKey: String(partial.apiKey || '').trim(),
+        model: String(partial.model || '').trim(),
+        fetchedModels: [],
+    };
+    list.push(item);
+    saveSettings();
+    return item;
+}
+
+export function deleteAiProfile(profileId) {
+    const s = getSettings();
+    const list = ensureAiProfiles();
+    if (list.length <= 1) throw new Error('至少保留一套模型方案');
+    s.aiProfiles = list.filter((p) => p.id !== profileId);
+    if (s.aiDefaultProfileId === profileId) s.aiDefaultProfileId = s.aiProfiles[0].id;
+    if (s.aiRoutes) {
+        for (const k of Object.keys(s.aiRoutes)) {
+            if (s.aiRoutes[k] === profileId) s.aiRoutes[k] = '';
+        }
+    }
+    saveSettings();
+}
+
+export function getAiConfigSummary(task = '') {
+    const p = getActiveProfileForTask(task);
+    if (p.provider === 'custom_openai') {
+        const model = (p.model || '').trim() || '未选择模型';
+        const url = normalizeApiBaseUrl(p.apiUrl) || '未配置接口地址';
         return {
             provider: 'custom_openai',
-            label: `自定义模型 · ${model}`,
+            profileName: p.name,
+            label: `${p.name} · ${model}`,
             detail: url,
-            ready: Boolean(g.customApiUrl && g.customModel),
+            ready: Boolean(p.apiUrl && p.model),
         };
     }
     const ctx = getSTContext();
     const hasQuiet = Boolean(ctx && typeof ctx.generateQuietPrompt === 'function');
     return {
         provider: 'st_quiet',
-        label: '当前聊天接口',
+        profileName: p.name,
+        label: `${p.name}（当前聊天接口）`,
         detail: hasQuiet ? '可用' : '不可用，请切换为自定义接口',
         ready: hasQuiet,
     };
 }
 
-/**
- * 一键从 OpenAI 兼容接口拉取可用模型列表（GET /v1/models）
- * 自动尝试主路径与无 /v1 回退，排序后存入 settings.gender.fetchedModels
- */
-export async function fetchAvailableModels(overrideUrl = null, overrideKey = null) {
-    const g = getSettings().gender || {};
-    const apiUrl = overrideUrl !== null ? overrideUrl : (g.customApiUrl || '');
-    const apiKey = overrideKey !== null ? overrideKey : (g.customApiKey || '');
+export async function fetchAvailableModels(overrideUrl = null, overrideKey = null, profileId = null) {
+    const p = profileId ? getProfileById(profileId) : getActiveProfileForTask();
+    const apiUrl = overrideUrl !== null ? overrideUrl : (p.apiUrl || '');
+    const apiKey = overrideKey !== null ? overrideKey : (p.apiKey || '');
     const { base, modelsUrl } = resolveEndpoints(apiUrl);
-    if (!base) {
-        throw new Error('请先填写接口地址');
-    }
+    if (!base) throw new Error('请先填写接口地址');
 
     const headers = {};
     if (apiKey.trim()) headers.Authorization = `Bearer ${apiKey.trim()}`;
-
     const tryUrls = Array.from(new Set([modelsUrl, `${base}/models`]));
     let lastErr = null;
     let payload = null;
@@ -94,63 +153,50 @@ export async function fetchAvailableModels(overrideUrl = null, overrideKey = nul
             clearTimeout(timer);
         }
     }
-
-    if (!payload) {
-        throw new Error(`获取模型列表失败：${lastErr?.message || '网络异常'}`);
-    }
+    if (!payload) throw new Error(`获取模型列表失败：${lastErr?.message || '网络异常'}`);
 
     const rawList = Array.isArray(payload.data)
         ? payload.data
         : (Array.isArray(payload.models) ? payload.models : (Array.isArray(payload) ? payload : []));
-
     const ids = Array.from(new Set(
-        rawList
-            .map((item) => (typeof item === 'string' ? item : (item?.id || item?.name || '')))
-            .map((s) => String(s).trim())
-            .filter(Boolean),
+        rawList.map((it) => (typeof it === 'string' ? it : (it?.id || it?.name || ''))).map((s) => String(s).trim()).filter(Boolean),
     )).sort((a, b) => a.localeCompare(b));
+    if (ids.length === 0) throw new Error('接口返回成功，但模型列表为空');
 
-    if (ids.length === 0) {
-        throw new Error('接口返回成功，但模型列表为空');
-    }
-
-    g.fetchedModels = ids;
-    if (!g.customModel || !ids.includes(g.customModel)) {
-        // 优先挑一个常见的轻量快速模型作为默认建议
+    p.fetchedModels = ids;
+    if (!p.model) {
         const prefer = ids.find((m) => /mini|flash|haiku|turbo|lite|deepseek-chat/i.test(m));
-        if (!g.customModel) g.customModel = prefer || ids[0];
+        p.model = prefer || ids[0];
     }
     saveSettings();
     return ids;
 }
 
-/**
- * 统一发送对话补全请求
- */
 export async function requestAiCompletion({
     systemPrompt = '',
     userPrompt = '',
+    messages: customMessages = null,
     temperature = 0.7,
     maxTokens = 800,
     timeoutMs = 35000,
-    provider = null,
+    task = '',
+    profileId = null,
 }) {
-    const g = getSettings().gender || {};
-    const useProvider = provider || g.aiProvider || 'st_quiet';
-
-    if (useProvider === 'custom_openai') {
-        const { chatUrl } = resolveEndpoints(g.customApiUrl || '');
-        const model = (g.customModel || '').trim();
+    const p = profileId ? getProfileById(profileId) : getActiveProfileForTask(task);
+    if (p.provider === 'custom_openai') {
+        const { chatUrl } = resolveEndpoints(p.apiUrl || '');
+        const model = (p.model || '').trim();
         if (!chatUrl || !model) {
-            throw new Error('请先在「AI 助手 → 模型」中完成接口与模型配置');
+            throw new Error(`请先完善模型方案「${p.name}」的接口地址与模型`);
         }
         const headers = { 'Content-Type': 'application/json' };
-        if ((g.customApiKey || '').trim()) {
-            headers.Authorization = `Bearer ${g.customApiKey.trim()}`;
-        }
-        const messages = [];
-        if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
-        messages.push({ role: 'user', content: userPrompt });
+        if ((p.apiKey || '').trim()) headers.Authorization = `Bearer ${p.apiKey.trim()}`;
+        const msgs = Array.isArray(customMessages) && customMessages.length > 0
+            ? customMessages
+            : [
+                ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+                { role: 'user', content: userPrompt },
+            ];
 
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -159,16 +205,11 @@ export async function requestAiCompletion({
                 method: 'POST',
                 headers,
                 signal: controller.signal,
-                body: JSON.stringify({
-                    model,
-                    temperature,
-                    max_tokens: maxTokens,
-                    messages,
-                }),
+                body: JSON.stringify({ model, temperature, max_tokens: maxTokens, messages: msgs }),
             });
             if (!res.ok) {
                 const errText = await res.text().catch(() => '');
-                throw new Error(`模型接口返回 HTTP ${res.status}${errText ? ` (${errText.slice(0, 100)})` : ''}`);
+                throw new Error(`HTTP ${res.status}${errText ? ` (${errText.slice(0, 100)})` : ''}`);
             }
             const data = await res.json();
             return String(data?.choices?.[0]?.message?.content || '');
@@ -181,7 +222,9 @@ export async function requestAiCompletion({
     if (!ctx || typeof ctx.generateQuietPrompt !== 'function') {
         throw new Error('当前环境不支持聊天接口静默调用，请切换为自定义接口');
     }
-    const combined = systemPrompt ? `${systemPrompt}\n\n${userPrompt}` : userPrompt;
+    const combined = Array.isArray(customMessages) && customMessages.length > 0
+        ? customMessages.map((m) => m.content).join('\n\n')
+        : (systemPrompt ? `${systemPrompt}\n\n${userPrompt}` : userPrompt);
     const out = await ctx.generateQuietPrompt({
         quietPrompt: combined,
         quietToLoud: false,
@@ -191,11 +234,8 @@ export async function requestAiCompletion({
     return String(out || '');
 }
 
-/**
- * 一键测试当前 AI 模型连接，返回真实延迟 (ms) 与回复片段
- */
-export async function testAiConnection() {
-    const g = getSettings().gender || {};
+export async function testAiConnection(profileId = null) {
+    const p = profileId ? getProfileById(profileId) : getActiveProfileForTask();
     const t0 = Date.now();
     const reply = await requestAiCompletion({
         systemPrompt: 'Reply with OK only.',
@@ -203,14 +243,12 @@ export async function testAiConnection() {
         temperature: 0,
         maxTokens: 12,
         timeoutMs: 15000,
-        provider: g.aiProvider || 'st_quiet',
+        profileId: p.id,
     });
-    const latencyMs = Date.now() - t0;
-    const modelLabel = g.aiProvider === 'custom_openai' ? (g.customModel || '自定义模型') : '当前聊天接口';
     return {
         ok: true,
-        latencyMs,
-        modelLabel,
+        latencyMs: Date.now() - t0,
+        modelLabel: p.provider === 'custom_openai' ? `${p.name} · ${p.model}` : p.name,
         reply: reply.trim().slice(0, 40) || 'OK',
     };
 }

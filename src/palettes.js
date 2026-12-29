@@ -2,8 +2,8 @@
  * ST-BubbleSkin · 色卡池、样式与色组双维度分配、三层心情路由、导入对比度检查
  */
 
-import { hashString, normalizeName, contrastRatio, deepClone, toHalfWidth } from './utils.js';
-import { getSettings } from './settings.js';
+import { hashString, normalizeName, contrastRatio, parseColor, deepClone, toHalfWidth } from './utils.js';
+import { getSettings, saveSettings } from './settings.js';
 import { requestAiCompletion } from './ai-client.js';
 
 let defaultPack = null;
@@ -94,10 +94,88 @@ export function getEnabledPalettes() {
 }
 
 /**
- * 获取所有心情家族桶
+ * 获取所有心情家族桶（内置 10 桶 + 用户自定义情绪色系）
  */
 export function getMoodBuckets() {
-    return (defaultPack && Array.isArray(defaultPack.moodBuckets)) ? defaultPack.moodBuckets : [];
+    const builtins = (defaultPack && Array.isArray(defaultPack.moodBuckets)) ? defaultPack.moodBuckets : [];
+    const customs = Array.isArray(getSettings().customMoodBuckets) ? getSettings().customMoodBuckets : [];
+    return [
+        ...builtins.map((b) => ({ ...b, isBuiltin: true })),
+        ...customs.map((b) => ({ ...b, isBuiltin: false })),
+    ];
+}
+
+/**
+ * 新建自定义情绪色系（自动由单主色合成日/夜高对比度胶囊配色）
+ */
+export function createCustomMoodBucket({ name, accentHex, keywords = [] }) {
+    const cleanName = String(name || '').trim().slice(0, 12);
+    if (!cleanName) throw new Error('请填写情绪色系名称');
+    const rgb = parseColor(accentHex || '#8b5cf6') || { r: 139, g: 92, b: 246 };
+    const { r, g, b } = rgb;
+    const mix = (a, t, w) => Math.round(a * (1 - w) + t * w);
+    const dkText = `rgb(${mix(r, 255, 0.72)}, ${mix(g, 255, 0.72)}, ${mix(b, 255, 0.72)})`;
+    const ltText = `rgb(${mix(r, 15, 0.45)}, ${mix(g, 23, 0.45)}, ${mix(b, 42, 0.45)})`;
+    const kws = Array.isArray(keywords)
+        ? keywords
+        : String(keywords || '').split(/[,，、\s\r\n]+/).map((s) => s.trim()).filter(Boolean);
+    const item = {
+        id: `cmood-${Date.now().toString(36)}`,
+        name: cleanName,
+        accentHex: accentHex || '#8b5cf6',
+        dark: { bg: `rgba(${r}, ${g}, ${b}, 0.25)`, border: `rgba(${mix(r, 255, 0.25)}, ${mix(g, 255, 0.25)}, ${mix(b, 255, 0.25)}, 0.58)`, text: dkText },
+        light: { bg: `rgba(${r}, ${g}, ${b}, 0.14)`, border: `rgba(${r}, ${g}, ${b}, 0.45)`, text: ltText },
+        keywords: kws,
+        isBuiltin: false,
+    };
+    const s = getSettings();
+    if (!Array.isArray(s.customMoodBuckets)) s.customMoodBuckets = [];
+    s.customMoodBuckets.push(item);
+    saveSettings();
+    return item;
+}
+
+export function deleteCustomMoodBucket(bucketId) {
+    const s = getSettings();
+    s.customMoodBuckets = (s.customMoodBuckets || []).filter((b) => b.id !== bucketId);
+    if (s.moodOverrides) {
+        for (const [k, v] of Object.entries(s.moodOverrides)) {
+            if (v === bucketId) delete s.moodOverrides[k];
+        }
+    }
+    saveSettings();
+}
+
+/**
+ * AI 批量将 1 个或多个心情词归入当前情绪色系，返回 [{ word, bucketId }] 供用户微调确认
+ */
+export async function classifyMoodsWithAI(rawInput) {
+    const words = Array.from(new Set(
+        String(rawInput || '')
+            .split(/[,，、;；|\r\n]+/)
+            .map((w) => normalizeMood(w))
+            .filter(Boolean),
+    ));
+    if (words.length === 0) throw new Error('请输入至少一个心情词');
+    const buckets = getMoodBuckets();
+    const bucketDesc = buckets.map((b) => `- ${b.id}: ${b.name}（${(b.keywords || []).slice(0, 6).join('、')}）`).join('\n');
+    const raw = await requestAiCompletion({
+        task: 'mood',
+        systemPrompt: '你是情绪分类助手。严格只输出 JSON 数组，不要输出任何额外解释或代码块以外文字。',
+        userPrompt: `可选情绪色系：\n${bucketDesc}\n\n请将以下心情词逐一归入最贴切的一个色系 ID：\n${words.join('、')}\n\n返回格式：[{"word":"原词","bucketId":"色系id"}]`,
+        temperature: 0.1,
+        maxTokens: Math.min(800, 80 + words.length * 40),
+        timeoutMs: 25000,
+    });
+    const m = raw.match(/\[[\s\S]*\]/);
+    if (!m) throw new Error('模型未返回有效分类 JSON');
+    const arr = JSON.parse(m[0]);
+    const validIds = new Set(buckets.map((b) => b.id));
+    return words.map((w) => {
+        const hit = arr.find((x) => normalizeMood(x?.word) === w);
+        const bid = hit && validIds.has(hit.bucketId) ? hit.bucketId : (resolveMoodBucket(w)?.bucket?.id || buckets[0].id);
+        return { word: w, bucketId: bid };
+    });
 }
 
 /**
@@ -379,11 +457,11 @@ export async function generatePalettesWithAI({ requirement = '', count = 3, prov
     const userMsg = `请按以下主题创作 ${num} 套风格统一又彼此区分度高的角色气泡双模色组（每套含日间和夜间高对比度 7 槽位色值）：\n主题：${themeHint}\n只输出合法 JSON 对象。`;
 
     const rawText = await requestAiCompletion({
+        task: 'palette',
         systemPrompt: systemMsg,
         userPrompt: userMsg,
         temperature: 0.85,
         maxTokens: 1400,
-        provider: useProvider,
     });
 
     const sClean = String(rawText || '').trim();

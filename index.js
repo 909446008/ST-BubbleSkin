@@ -16,7 +16,7 @@ import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.2.0';
+const ASSET_VERSION = '2.3.0';
 
 function syncDisplayRootClasses() {
     const s = getSettings();
@@ -250,6 +250,7 @@ async function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
     const { isUnknownName, normalizeName } = await import('./src/utils.js');
     const { resolveGender } = await import('./src/gender.js');
     const { resolveCanonicalName, resolveAvatarImageUrl } = await import('./src/aliases.js');
+    const { isIdbRef, resolveIdbAvatarUrl } = await import('./src/avatar-store.js');
     const settings = getSettings();
     const ctx = getSTContext();
     const userName = ctx?.name1 || '';
@@ -339,18 +340,29 @@ async function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
         const avEl = bbl.querySelector('.stbs-avatar');
         if (avEl) {
             const oldImg = avEl.querySelector('.stbs-avatar-img');
-            const imgUrl = !unknown ? resolveAvatarImageUrl(canonical, displayName) : '';
-            if (imgUrl) {
-                if (oldImg) {
-                    if (oldImg.getAttribute('src') !== imgUrl) oldImg.src = imgUrl;
+            const moodBucketId = moodResult?.bucket?.id || bbl.dataset.stbsMoodBucket || '';
+            const imgRef = !unknown ? resolveAvatarImageUrl(canonical, displayName, moodBucketId) : '';
+            const applyAvSrc = (srcUrl) => {
+                const curImg = avEl.querySelector('.stbs-avatar-img');
+                if (curImg) {
+                    if (curImg.getAttribute('src') !== srcUrl) curImg.src = srcUrl;
                 } else {
                     const img = document.createElement('img');
                     img.className = 'stbs-avatar-img';
-                    img.src = imgUrl;
+                    img.src = srcUrl;
                     img.alt = displayName;
                     img.loading = 'lazy';
                     img.onerror = () => img.remove();
                     avEl.appendChild(img);
+                }
+            };
+            if (imgRef) {
+                if (isIdbRef(imgRef)) {
+                    const cached = resolveIdbAvatarUrl(imgRef, (u) => applyAvSrc(u));
+                    if (cached) applyAvSrc(cached);
+                    else if (oldImg) oldImg.remove();
+                } else {
+                    applyAvSrc(imgRef);
                 }
             } else if (oldImg) {
                 oldImg.remove();
@@ -472,7 +484,7 @@ async function bootstrap() {
         initUI({ rerenderAll: triggerFullRefresh });
         bindHostEvents();
         setTimeout(() => renderAllVisibleMessages(), 350);
-        console.log(MODULE_TAG, '已就绪 (v2.2.0)');
+        console.log(MODULE_TAG, '已就绪 (v2.3.0)');
     } catch (err) {
         console.error(MODULE_TAG, '初始化失败:', err);
     }

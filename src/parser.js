@@ -22,6 +22,7 @@ import { resolveCharacterVisual, resolveMoodBucket } from './palettes.js';
 import { resolveGender, scheduleGenderInference } from './gender.js';
 import { resolveBubbleMotion } from './motion.js';
 import { resolveCanonicalName, scheduleAliasInference, resolveAvatarImageUrl } from './aliases.js';
+import { isIdbRef, resolveIdbAvatarUrl } from './avatar-store.js';
 
 /** 绝不穿透解析的标签（保护代码块、思维链、脚本与已渲染气泡） */
 const SKIP_TAGS = new Set(['PRE', 'CODE', 'SCRIPT', 'STYLE', 'TEXTAREA', 'DETAILS', 'SUMMARY', 'SVG']);
@@ -625,15 +626,25 @@ export function buildBubbleElement({
     if (glyph.length >= 2) glyphEl.classList.add('stbs-glyph-duo');
     avatar.appendChild(glyphEl);
 
-    const imgUrl = !unknown ? resolveAvatarImageUrl(norm, displayName) : '';
-    if (imgUrl) {
-        const img = document.createElement('img');
-        img.className = 'stbs-avatar-img';
-        img.src = imgUrl;
-        img.alt = displayName;
-        img.loading = 'lazy';
-        img.onerror = () => img.remove();
-        avatar.appendChild(img);
+    const moodBucketId = moodResult?.bucket?.id || '';
+    const imgRef = !unknown ? resolveAvatarImageUrl(norm, displayName, moodBucketId) : '';
+    if (imgRef) {
+        const mountImg = (srcUrl) => {
+            if (!srcUrl || avatar.querySelector('.stbs-avatar-img')) return;
+            const img = document.createElement('img');
+            img.className = 'stbs-avatar-img';
+            img.src = srcUrl;
+            img.alt = displayName;
+            img.loading = 'lazy';
+            img.onerror = () => img.remove();
+            avatar.appendChild(img);
+        };
+        if (isIdbRef(imgRef)) {
+            const cached = resolveIdbAvatarUrl(imgRef, (loadedUrl) => mountImg(loadedUrl));
+            if (cached) mountImg(cached);
+        } else {
+            mountImg(imgRef);
+        }
     }
 
     const heart = document.createElement('span');

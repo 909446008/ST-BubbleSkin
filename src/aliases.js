@@ -139,12 +139,12 @@ export function scheduleAliasInference(rawName, knownNames, contextText, onMappe
     ].join('\n');
 
     requestAiCompletion({
+        task: 'alias',
         systemPrompt: 'Match a character alias to one exact name from the list, or output NONE. Output only the name or NONE.',
         userPrompt: prompt,
         temperature: 0,
         maxTokens: 24,
         timeoutMs: 15000,
-        provider: s.gender?.aiProvider || 'st_quiet',
     }).then((out) => {
         const ans = normalizeName(String(out || '').trim());
         const cur = getSettings();
@@ -164,23 +164,31 @@ export function scheduleAliasInference(rawName, knownNames, contextText, onMappe
 }
 
 /**
- * 解析角色真实头像图片 URL（优先级：手动自定义 URL -> 酒馆主角色/{{user}}头像 -> null 走文字头像）
+ * 解析角色头像（4 级回退链）：
+ * 1. 当前心情所属情绪桶专属头像 (moodAvatars[moodBucketId])
+ * 2. 角色整体主头像 (avatarUrl)
+ * 3. 酒馆当前角色卡 / {{user}} 头像（avatarMode === 'auto_card'）
+ * 4. 空串（自动回退文字首字圆圈）
  */
-export function resolveAvatarImageUrl(canonicalNorm, rawName = '') {
+export function resolveAvatarImageUrl(canonicalNorm, rawName = '', moodBucketId = '') {
     const s = getSettings();
     const norm = canonicalNorm || normalizeName(rawName);
     if (!norm) return '';
 
-    const manualUrl = s.characterOverrides?.[norm]?.avatarUrl;
-    if (manualUrl && typeof manualUrl === 'string' && manualUrl.trim()) {
-        return manualUrl.trim();
+    const ov = s.characterOverrides?.[norm];
+    if (ov) {
+        if (moodBucketId && ov.moodAvatars && typeof ov.moodAvatars[moodBucketId] === 'string' && ov.moodAvatars[moodBucketId].trim()) {
+            return ov.moodAvatars[moodBucketId].trim();
+        }
+        if (typeof ov.avatarUrl === 'string' && ov.avatarUrl.trim()) {
+            return ov.avatarUrl.trim();
+        }
     }
 
     if (s.avatarMode !== 'auto_card') return '';
     const ctx = getSTContext();
     if (!ctx) return '';
 
-    // 1) 当前角色卡主角色头像
     const ch = Array.isArray(ctx.characters) ? ctx.characters[ctx.characterId] : null;
     if (ch) {
         const cardNorm = normalizeName(ch.name || ctx.name2 || '');
@@ -189,7 +197,6 @@ export function resolveAvatarImageUrl(canonicalNorm, rawName = '') {
         }
     }
 
-    // 2) 当前用户 ({{user}}) 头像
     const userNorm = normalizeName(ctx.name1 || '');
     if (userNorm && userNorm === norm) {
         const ua = globalThis.user_avatar || ctx.user_avatar;

@@ -214,6 +214,22 @@ export function createDefaultSettings() {
         aliases: {},
         aliasSessionCache: {},
         aliasBlocklist: [],
+        /** 自定义情绪色系 */
+        customMoodBuckets: [],
+        /** 多语言模型方案管理 + 按功能路由（空串=跟随默认模型） */
+        aiProfiles: [],
+        aiDefaultProfileId: '',
+        aiRoutes: {
+            style: '',
+            palette: '',
+            format: '',
+            avatarPrompt: '',
+            gender: '',
+            alias: '',
+            mood: '',
+        },
+        /** 各 AI 功能的自定义提示词覆盖（二期提示词编辑器直接使用） */
+        aiPrompts: {},
         /** 样式启用状态与自定义/AI 生成样式池 */
         disabledStyles: [],
         customStyles: [],

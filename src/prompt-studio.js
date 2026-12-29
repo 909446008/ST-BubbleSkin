@@ -228,11 +228,11 @@ export async function generateFormatAndRulesWithAI({ requirement = '', provider 
     const userMsg = `用户的格式想法或待兼容示例：\n${req}\n\n请一次性设计配套的酒馆格式提示词、精准的 JS 正则映射规则（dialogueRules / thoughtRules）以及可立即测试命中的 sampleOutput。只输出单个合法 JSON 对象。`;
 
     const rawText = await requestAiCompletion({
+        task: 'format',
         systemPrompt: systemMsg,
         userPrompt: userMsg,
         temperature: 0.4,
         maxTokens: 1400,
-        provider: useProvider,
     });
 
     const parsed = extractJsonObject(rawText);

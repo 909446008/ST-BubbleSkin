@@ -163,12 +163,12 @@ async function callModelForGender(displayName, contextText) {
 
     try {
         const content = await requestAiCompletion({
+            task: 'gender',
             systemPrompt: 'You classify character gender from context. Output only one word: female, male, or unknown.',
             userPrompt: prompt,
             temperature: 0,
             maxTokens: 16,
             timeoutMs: 15000,
-            provider: gCfg.aiProvider || 'st_quiet',
         });
         return parseInferredGender(content);
     } catch {

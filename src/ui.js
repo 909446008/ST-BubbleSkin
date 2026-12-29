@@ -61,8 +61,11 @@ import {
 } from './parser.js';
 import { bindPanelGestures } from './panel-gestures.js';
 import { renderVisualStyleEditor } from './style-editor.js';
+import { renderCharsUnifiedSub } from './ui-characters.js';
+import { renderCharsMoodSub as renderCharsMoodPanel } from './ui-moods.js';
+import { renderAiModelHubSub as renderAiModelPanel } from './ui-models.js';
 
-const APP_VERSION = 'v2.2.0';
+const APP_VERSION = 'v2.3.0';
 const DEFAULT_PREVIEW_SAMPLE = `酒馆的木门被推开，风铃轻响了一声。
 [[BUBBLE|type=对白|name=林晚|mood=温柔]]
 外面雨这么大，快进来烤烤火吧。
@@ -102,9 +105,8 @@ const MAIN_TABS = [
         icon: '◎',
         label: '角色',
         subs: [
-            { id: 'list', label: '角色管理' },
+            { id: 'list', label: '角色列表' },
             { id: 'mood', label: '心情色标' },
-            { id: 'gender', label: '性别识别' },
         ],
     },
     {
@@ -903,11 +905,25 @@ function renderModalContent({ resetScroll = false } = {}) {
         else if (currentSub === 'tht') renderRulesSingleGroupSub(body, '心声规则', 'thoughtRules', '心声');
         else if (currentSub === 'block_test') renderRulesBlockAndTestSub(body);
     } else if (activeMainTab === 'chars') {
-        if (currentSub === 'list') renderCharsListSub(body);
-        else if (currentSub === 'mood') renderCharsMoodSub(body);
-        else if (currentSub === 'gender') renderCharsGenderSub(body);
+        if (currentSub === 'mood') {
+            renderCharsMoodPanel(body, { mode: eff, notify, onRerenderAll, renderModalContent });
+        } else {
+            renderCharsUnifiedSub(body, {
+                previewFocusChar,
+                setPreviewChar: (name) => {
+                    previewFocusChar = name;
+                    previewFocusStyleId = '';
+                    previewFocusPaletteId = '';
+                    previewFocusMotionId = '';
+                    renderModalContent();
+                },
+                notify,
+                onRerenderAll,
+                renderModalContent,
+            });
+        }
     } else if (activeMainTab === 'ai') {
-        if (currentSub === 'model') renderAiModelHubSub(body);
+        if (currentSub === 'model') renderAiModelPanel(body, { notify, renderModalContent });
         else if (currentSub === 'style') renderAiStyleSub(body);
         else if (currentSub === 'palette') renderAiPaletteSub(body);
         else if (currentSub === 'format') renderAiFormatSub(body);
@@ -1061,8 +1077,8 @@ function renderLiveCanvas() {
     });
 }
 
-function createAiStatusBanner() {
-    const summary = getAiConfigSummary();
+function createAiStatusBanner(task = '') {
+    const summary = getAiConfigSummary(task);
     const div = document.createElement('div');
     div.className = 'stbs-ai-banner';
     div.innerHTML = `
@@ -2619,7 +2635,7 @@ function renderAiStyleSub(body) {
         </div>
     `;
     body.appendChild(card);
-    card.querySelector('#stbs-as-banner').appendChild(createAiStatusBanner());
+    card.querySelector('#stbs-as-banner').appendChild(createAiStatusBanner('style'));
 
     const statusEl = card.querySelector('#stbs-as-status');
     const actEl = card.querySelector('#stbs-as-actions');
@@ -2684,7 +2700,7 @@ function renderAiPaletteSub(body) {
         </div>
     `;
     body.appendChild(card);
-    card.querySelector('#stbs-ap-banner').appendChild(createAiStatusBanner());
+    card.querySelector('#stbs-ap-banner').appendChild(createAiStatusBanner('palette'));
 
     const statusEl = card.querySelector('#stbs-ap-status');
     const resWrap = card.querySelector('#stbs-ap-results');
@@ -2798,7 +2814,7 @@ function renderAiFormatSub(body) {
         </div>
     `;
     body.appendChild(card);
-    card.querySelector('#stbs-fa-banner').appendChild(createAiStatusBanner());
+    card.querySelector('#stbs-fa-banner').appendChild(createAiStatusBanner('format'));
 
     const statusEl = card.querySelector('#stbs-fa-status');
     const resultWrap = card.querySelector('#stbs-fa-result');

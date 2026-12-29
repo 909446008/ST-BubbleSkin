@@ -221,11 +221,11 @@ export async function generateStyleWithAI({ requirement = '', provider } = {}) {
     const userMsg = `请设计一款独特好看的聊天气泡 CSS 样式配方，风格要求：${themeHint}。\n只输出符合上述 schema 的单个 JSON 对象，注意善用 var(--stbs-bg)、var(--stbs-bg2)、var(--stbs-border)、var(--stbs-accent) 与 color-mix()，保证日间和夜间模式都好看、不吃字。`;
 
     const rawText = await requestAiCompletion({
+        task: 'style',
         systemPrompt: systemMsg,
         userPrompt: userMsg,
         temperature: 0.9,
         maxTokens: 700,
-        provider: useProvider,
     });
 
     const parsed = extractJsonObject(rawText);
