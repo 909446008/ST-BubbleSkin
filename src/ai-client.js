@@ -38,11 +38,11 @@ export function resolveEndpoints(rawUrl) {
 export function getAiConfigSummary() {
     const g = getSettings().gender || {};
     if (g.aiProvider === 'custom_openai') {
-        const model = (g.customModel || '').trim() || '未选模型';
-        const url = normalizeApiBaseUrl(g.customApiUrl) || '未填地址';
+        const model = (g.customModel || '').trim() || '未选择模型';
+        const url = normalizeApiBaseUrl(g.customApiUrl) || '未配置接口地址';
         return {
             provider: 'custom_openai',
-            label: `轻量小模型 · ${model}`,
+            label: `自定义模型 · ${model}`,
             detail: url,
             ready: Boolean(g.customApiUrl && g.customModel),
         };
@@ -51,8 +51,8 @@ export function getAiConfigSummary() {
     const hasQuiet = Boolean(ctx && typeof ctx.generateQuietPrompt === 'function');
     return {
         provider: 'st_quiet',
-        label: '酒馆当前 API',
-        detail: hasQuiet ? 'generateQuietPrompt 就绪' : '未检测到酒馆 API（请切到自定义轻量模型）',
+        label: '当前聊天接口',
+        detail: hasQuiet ? '可用' : '不可用，请切换为自定义接口',
         ready: hasQuiet,
     };
 }
@@ -67,7 +67,7 @@ export async function fetchAvailableModels(overrideUrl = null, overrideKey = nul
     const apiKey = overrideKey !== null ? overrideKey : (g.customApiKey || '');
     const { base, modelsUrl } = resolveEndpoints(apiUrl);
     if (!base) {
-        throw new Error('请先填写 API Base URL（例如 https://newapi.apizy.icu/v1）');
+        throw new Error('请先填写接口地址');
     }
 
     const headers = {};
@@ -96,7 +96,7 @@ export async function fetchAvailableModels(overrideUrl = null, overrideKey = nul
     }
 
     if (!payload) {
-        throw new Error(`拉取模型列表失败：${lastErr?.message || '网络异常或跨域限制'}`);
+        throw new Error(`获取模型列表失败：${lastErr?.message || '网络异常'}`);
     }
 
     const rawList = Array.isArray(payload.data)
@@ -142,7 +142,7 @@ export async function requestAiCompletion({
         const { chatUrl } = resolveEndpoints(g.customApiUrl || '');
         const model = (g.customModel || '').trim();
         if (!chatUrl || !model) {
-            throw new Error('请先在「🤖 AI工坊 → 🔌 模型」里填写 API 地址并选择模型');
+            throw new Error('请先在「AI 助手 → 模型」中完成接口与模型配置');
         }
         const headers = { 'Content-Type': 'application/json' };
         if ((g.customApiKey || '').trim()) {
@@ -179,7 +179,7 @@ export async function requestAiCompletion({
 
     const ctx = getSTContext();
     if (!ctx || typeof ctx.generateQuietPrompt !== 'function') {
-        throw new Error('当前环境未检测到酒馆 generateQuietPrompt，请切到「自定义轻量小模型」模式');
+        throw new Error('当前环境不支持聊天接口静默调用，请切换为自定义接口');
     }
     const combined = systemPrompt ? `${systemPrompt}\n\n${userPrompt}` : userPrompt;
     const out = await ctx.generateQuietPrompt({
@@ -206,7 +206,7 @@ export async function testAiConnection() {
         provider: g.aiProvider || 'st_quiet',
     });
     const latencyMs = Date.now() - t0;
-    const modelLabel = g.aiProvider === 'custom_openai' ? (g.customModel || '自定义模型') : '酒馆当前 API';
+    const modelLabel = g.aiProvider === 'custom_openai' ? (g.customModel || '自定义模型') : '当前聊天接口';
     return {
         ok: true,
         latencyMs,

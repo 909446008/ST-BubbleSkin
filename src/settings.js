@@ -17,126 +17,126 @@ export function createDefaultRuleGroups() {
         blockRules: [
             {
                 id: 'builtin-block-brackets',
-                name: '默认块标记 [[BUBBLE|...]] ... [[END]]',
+                name: '标准块 [[BUBBLE|...]] ... [[END]]',
                 enabled: true,
                 builtin: true,
                 openPattern: '^\\s*\\[\\[BUBBLE\\|([^\\]\\r\\n]+)\\]\\]\\s*$',
                 closePattern: '^\\s*\\[\\[END\\]\\]\\s*$',
-                desc: '推荐格式：[[BUBBLE|type=对白|name=林晚|mood=温柔]] ... [[END]]（可省略 mood）',
+                desc: '[[BUBBLE|type=对白|name=林晚|mood=温柔]] ... [[END]]',
             },
             {
                 id: 'builtin-block-angle',
-                name: '兼容旧块标记 <<BUBBLE|...>> ... <<END>>',
+                name: '尖括号块 <<BUBBLE|...>> ... <<END>>',
                 enabled: true,
                 builtin: true,
                 openPattern: '^\\s*<<BUBBLE\\|([^>\\r\\n]+)>>\\s*$',
                 closePattern: '^\\s*<<END>>\\s*$',
-                desc: '向下兼容尖括号块格式（若未被 DOMPurify 清洗时生效）',
+                desc: '<<BUBBLE|type=对白|name=林晚|mood=温柔>> ... <<END>>',
             },
         ],
-        /** 对白组单行/行内兼容规则（匹配多角色卡旧格式，可同时开启多条） */
+        /** 对白组单行/行内兼容规则 */
         dialogueRules: [
             {
                 id: 'builtin-dlg-cjk-4',
-                name: '旧格式【对话|姓名|心情|正文】',
+                name: '方括号四段【对话|姓名|心情|正文】',
                 enabled: true,
                 builtin: true,
                 pattern: '^[\\s]*[【\\[](?:对话|对白|说话|台词|speech|dialogue)[|｜]([^|｜】\\]]+)[|｜]([^|｜】\\]]{1,12})[|｜]([\\s\\S]+?)[】\\]][\\s]*$',
                 nameGroup: 1,
                 moodGroup: 2,
                 bodyGroup: 3,
-                desc: '兼容 4 段历史对白，如【对话|知薇|温柔|你回来啦。】',
+                desc: '示例：【对话|知薇|温柔|你回来啦。】',
             },
             {
                 id: 'builtin-dlg-cjk-3',
-                name: '旧格式【对话|姓名|正文】（无心情）',
+                name: '方括号三段【对话|姓名|正文】',
                 enabled: true,
                 builtin: true,
                 pattern: '^[\\s]*[【\\[](?:对话|对白|说话|台词|speech|dialogue)[|｜]([^|｜】\\]]+)[|｜]([\\s\\S]+?)[】\\]][\\s]*$',
                 nameGroup: 1,
                 moodGroup: 0,
                 bodyGroup: 2,
-                desc: '兼容无心情无性别的历史对白，如【对话|知薇|你回来啦。】',
+                desc: '示例：【对话|知薇|你回来啦。】',
             },
             {
                 id: 'builtin-dlg-angle-pipe',
-                name: '旧脚本 <对话|姓名|正文> / [对话|姓名|正文]',
+                name: '尖括号三段 <对话|姓名|正文>',
                 enabled: true,
                 builtin: true,
                 pattern: '^[\\s]*[<＜\\[](?:对话|对白|说话|台词|talk)[|｜丨]([^|｜丨>＞\\]]+)[|｜丨]([\\s\\S]+?)[>＞\\]]?[\\s]*$',
                 nameGroup: 1,
                 moodGroup: 0,
                 bodyGroup: 2,
-                desc: '无缝兼容旧主题工坊脚本的 <对话|知薇|你回来啦。> 及半全角错括号',
+                desc: '示例：<对话|知薇|你回来啦。>',
             },
             {
                 id: 'builtin-dlg-colon',
-                name: '可选：姓名：「对白」（默认关闭）',
+                name: '剧本冒号 姓名：「对白」',
                 enabled: false,
                 builtin: true,
                 pattern: '^\\s*([^\\s:：\\[\\]【】<>]{1,12})\\s*[:：]\\s*[「“]([^」”]+)[」”]\\s*$',
                 nameGroup: 1,
                 moodGroup: 0,
                 bodyGroup: 2,
-                desc: '适合传统剧本式历史记录，如 林晚：「快进来吧。」（按需开启）',
+                desc: '示例：林晚：「快进来吧。」',
             },
             {
                 id: 'builtin-dlg-quote-cjk',
-                name: '老聊天纯「」/『』对白（无姓名自动取本楼角色）',
+                name: '直角引号 「…」 / 『…』',
                 enabled: true,
                 builtin: true,
                 pattern: '^\\s*[「『]([^」』]+)[」』]\\s*$',
                 nameGroup: 0,
                 moodGroup: 0,
                 bodyGroup: 1,
-                desc: '兼容最早无美化、无姓名无心情的「对白」/『对白』独占行；自动归属当前发言角色',
+                desc: '独占行无署名对白，自动归属当前角色',
             },
             {
                 id: 'builtin-dlg-quote-double',
-                name: '老聊天纯“...”/"..."双引号对白（无姓名自动取本楼角色）',
+                name: '双引号 “…” / "…"',
                 enabled: true,
                 builtin: true,
                 pattern: '^\\s*[“"]([^”"]+)[”"]\\s*$',
                 nameGroup: 0,
                 moodGroup: 0,
                 bodyGroup: 1,
-                desc: '兼容最早无美化、无姓名无心情的纯双引号独占行（同时兼容酒馆 <q> 标签）',
+                desc: '独占行无署名对白，自动归属当前角色',
             },
         ],
-        /** 心声组单行/行内兼容规则（匹配多角色卡旧格式，可同时开启多条） */
+        /** 心声组单行/行内兼容规则 */
         thoughtRules: [
             {
                 id: 'builtin-tht-cjk-4',
-                name: '旧格式【心声|姓名|心情|正文】',
+                name: '方括号四段【心声|姓名|心情|正文】',
                 enabled: true,
                 builtin: true,
                 pattern: '^[\\s]*[【\\[](?:心声|内心|独白|心理|想法|thought|inner)[|｜]([^|｜】\\]]+)[|｜]([^|｜】\\]]{1,12})[|｜]([\\s\\S]+?)[】\\]][\\s]*$',
                 nameGroup: 1,
                 moodGroup: 2,
                 bodyGroup: 3,
-                desc: '兼容 4 段历史心声，如【心声|沈砚|口是心非|她应该还没发现。】',
+                desc: '示例：【心声|沈砚|警觉|她应该还没发现。】',
             },
             {
                 id: 'builtin-tht-cjk-3',
-                name: '旧格式【心声|姓名|正文】（无心情）',
+                name: '方括号三段【心声|姓名|正文】',
                 enabled: true,
                 builtin: true,
                 pattern: '^[\\s]*[【\\[](?:心声|内心|独白|心理|想法|thought|inner)[|｜]([^|｜】\\]]+)[|｜]([\\s\\S]+?)[】\\]][\\s]*$',
                 nameGroup: 1,
                 moodGroup: 0,
                 bodyGroup: 2,
-                desc: '兼容无心情无性别的历史心声，如【心声|角色姓名|心声内容】',
+                desc: '示例：【心声|沈砚|她应该还没发现。】',
             },
             {
                 id: 'builtin-tht-angle-pipe',
-                name: '旧脚本 <心声|姓名|正文> / [心声|姓名|正文]',
+                name: '尖括号三段 <心声|姓名|正文>',
                 enabled: true,
                 builtin: true,
                 pattern: '^[\\s]*[<＜\\[](?:心声|内心|独白|心理|想法|thought|inner)[|｜丨]([^|｜丨>＞\\]]+)[|｜丨]([\\s\\S]+?)[>＞\\]]?[\\s]*$',
                 nameGroup: 1,
                 moodGroup: 0,
                 bodyGroup: 2,
-                desc: '无缝兼容旧主题工坊脚本的 <心声|知薇|内容> 及半全角错括号',
+                desc: '示例：<心声|沈砚|她应该还没发现。>',
             },
         ],
     };
@@ -219,23 +219,32 @@ export function getSTContext() {
 }
 
 /**
- * 深度补全缺省字段，确保升级旧配置不会崩
+ * 就地补全缺省字段（不替换顶层对象引用，防止外部已持有的 settings 引用变成孤儿对象）
  */
-function mergeDefaults(target, defaults) {
-    if (Array.isArray(defaults)) {
-        return Array.isArray(target) ? target : deepClone(defaults);
+function mergeDefaultsInPlace(target, defaults) {
+    if (!target || typeof target !== 'object' || Array.isArray(target)) {
+        return deepClone(defaults);
     }
-    if (defaults && typeof defaults === 'object') {
-        const out = (target && typeof target === 'object' && !Array.isArray(target)) ? { ...target } : {};
-        for (const key of Object.keys(defaults)) {
-            out[key] = mergeDefaults(out[key], defaults[key]);
+    for (const key of Object.keys(defaults)) {
+        const defVal = defaults[key];
+        const curVal = target[key];
+        if (curVal === undefined || curVal === null) {
+            target[key] = deepClone(defVal);
+        } else if (Array.isArray(defVal)) {
+            if (!Array.isArray(curVal)) target[key] = deepClone(defVal);
+        } else if (defVal && typeof defVal === 'object') {
+            if (typeof curVal !== 'object' || Array.isArray(curVal)) {
+                target[key] = deepClone(defVal);
+            } else {
+                mergeDefaultsInPlace(curVal, defVal);
+            }
         }
-        return out;
     }
-    return target !== undefined ? target : defaults;
+    return target;
 }
 
 let cachedSettings = null;
+let initializedHostRef = null;
 
 /**
  * 增量补齐插件升级后新增的内置规则（不覆盖用户对已有规则的开关状态）
@@ -261,35 +270,40 @@ function ensureBuiltinRulesMigrated(settings) {
 }
 
 /**
- * 读取并初始化配置（优先写入 SillyTavern extensionSettings，无 ST 环境时降级 localStorage）
+ * 读取并初始化配置（稳定返回同一对象引用，彻底杜绝闭包修改丢失）
  */
 export function getSettings() {
-    const defaults = createDefaultSettings();
     const ctx = getSTContext();
     if (ctx && ctx.extensionSettings) {
-        if (!ctx.extensionSettings[EXTENSION_KEY]) {
-            // 如果之前在 localStorage 存过，平滑迁移过来
+        const hostObj = ctx.extensionSettings[EXTENSION_KEY];
+        if (hostObj && hostObj === initializedHostRef && cachedSettings === hostObj) {
+            return cachedSettings;
+        }
+        const defaults = createDefaultSettings();
+        if (!hostObj || typeof hostObj !== 'object') {
             let fallback = null;
             try {
                 const raw = localStorage.getItem(LOCAL_FALLBACK_KEY);
                 if (raw) fallback = JSON.parse(raw);
             } catch { /* ignore */ }
-            ctx.extensionSettings[EXTENSION_KEY] = mergeDefaults(fallback, defaults);
+            ctx.extensionSettings[EXTENSION_KEY] = mergeDefaultsInPlace(fallback || {}, defaults);
         } else {
-            ctx.extensionSettings[EXTENSION_KEY] = mergeDefaults(ctx.extensionSettings[EXTENSION_KEY], defaults);
+            mergeDefaultsInPlace(hostObj, defaults);
         }
         ensureBuiltinRulesMigrated(ctx.extensionSettings[EXTENSION_KEY]);
         cachedSettings = ctx.extensionSettings[EXTENSION_KEY];
+        initializedHostRef = cachedSettings;
         return cachedSettings;
     }
 
     if (!cachedSettings) {
+        const defaults = createDefaultSettings();
         let saved = null;
         try {
             const raw = localStorage.getItem(LOCAL_FALLBACK_KEY);
             if (raw) saved = JSON.parse(raw);
         } catch { /* ignore */ }
-        cachedSettings = mergeDefaults(saved, defaults);
+        cachedSettings = mergeDefaultsInPlace(saved || {}, defaults);
         ensureBuiltinRulesMigrated(cachedSettings);
     }
     return cachedSettings;
@@ -303,6 +317,7 @@ export function saveSettings() {
     const ctx = getSTContext();
     if (ctx && ctx.extensionSettings) {
         ctx.extensionSettings[EXTENSION_KEY] = settings;
+        initializedHostRef = settings;
         if (typeof ctx.saveSettingsDebounced === 'function') {
             ctx.saveSettingsDebounced();
         }
@@ -334,12 +349,13 @@ export function importSettingsBundle(obj) {
     }
     const incoming = obj.format === 'ST-BubbleSkin-Config' && obj.settings ? obj.settings : obj;
     const defaults = createDefaultSettings();
-    const merged = mergeDefaults(incoming, defaults);
+    const merged = mergeDefaultsInPlace(deepClone(incoming), defaults);
     const ctx = getSTContext();
     if (ctx && ctx.extensionSettings) {
         ctx.extensionSettings[EXTENSION_KEY] = merged;
     }
     cachedSettings = merged;
+    initializedHostRef = merged;
     saveSettings();
     return merged;
 }

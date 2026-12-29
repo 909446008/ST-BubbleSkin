@@ -15,7 +15,7 @@ import { normalizeStyleRecipe } from './styles.js';
 export const BUILTIN_PALETTE_SOURCES = [
     {
         id: 'oriental-36',
-        name: '🎋 东方雅色 36 选（月白墨青·墨玉·靛金等双模精修）',
+        name: '东方雅色（36 套）',
         license: 'MIT',
         url: 'https://cdn.jsdelivr.net/gh/909446008/ST-BubbleSkin@main/palettes/oriental-palettes.json',
         mirrors: [
@@ -26,7 +26,7 @@ export const BUILTIN_PALETTE_SOURCES = [
     },
     {
         id: 'community-pack',
-        name: '🏮 精选社区色卡（国风·和风·马卡龙·赛博 16 套）',
+        name: '精选社区（16 套）',
         license: 'MIT / CC-BY-4.0',
         url: 'https://cdn.jsdelivr.net/gh/909446008/ST-BubbleSkin@main/palettes/community-palettes.json',
         mirrors: [
@@ -37,7 +37,7 @@ export const BUILTIN_PALETTE_SOURCES = [
     },
     {
         id: 'catppuccin',
-        name: '🐱 Catppuccin 官方开源色板（14 套莫兰迪）',
+        name: 'Catppuccin（14 套）',
         license: 'MIT',
         url: 'https://cdn.jsdelivr.net/gh/catppuccin/palette@main/palette.json',
         mirrors: [
@@ -47,7 +47,7 @@ export const BUILTIN_PALETTE_SOURCES = [
     },
     {
         id: 'open-color',
-        name: '🎨 Open Color 官方开源色板（13 色系）',
+        name: 'Open Color（13 套）',
         license: 'MIT',
         url: 'https://cdn.jsdelivr.net/gh/yeun/open-color@master/open-color.json',
         mirrors: [
@@ -57,7 +57,7 @@ export const BUILTIN_PALETTE_SOURCES = [
     },
     {
         id: 'coolors-open',
-        name: '🌈 Coolors 开源色带库（4 色方案自动双模合成）',
+        name: 'Coolors 色带库',
         license: 'MIT',
         url: 'https://cdn.jsdelivr.net/gh/CristhGunners/Coolors@master/source/data/palette.json',
         mirrors: [
@@ -70,7 +70,7 @@ export const BUILTIN_PALETTE_SOURCES = [
 export const BUILTIN_STYLE_SOURCES = [
     {
         id: 'community-styles',
-        name: '✨ 精选社区样式包（手账·宣纸·终端·机甲等 8 款）',
+        name: '社区精选样式（8 款）',
         license: 'MIT',
         url: 'https://cdn.jsdelivr.net/gh/909446008/ST-BubbleSkin@main/palettes/community-styles.json',
         mirrors: [

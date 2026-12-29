@@ -16,6 +16,34 @@ import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
+const ASSET_VERSION = '2.0.1';
+
+/**
+ * 强制加载带版本号的 style.css，彻底绕过 Safari / 浏览器对无 query 样式表的陈旧缓存
+ */
+function ensureFreshStylesheet() {
+    try {
+        const versionedHref = new URL(`./style.css?v=${ASSET_VERSION}`, import.meta.url).href;
+        const links = Array.from(document.querySelectorAll('link[rel="stylesheet"]'));
+        let matched = false;
+        for (const link of links) {
+            const href = link.getAttribute('href') || '';
+            if (/ST-BubbleSkin\/style\.css(?:\?|$)/i.test(href)) {
+                if (!href.includes(`v=${ASSET_VERSION}`)) {
+                    link.href = versionedHref;
+                }
+                matched = true;
+            }
+        }
+        if (!matched && !document.getElementById('stbs-versioned-css')) {
+            const link = document.createElement('link');
+            link.id = 'stbs-versioned-css';
+            link.rel = 'stylesheet';
+            link.href = versionedHref;
+            document.head.appendChild(link);
+        }
+    } catch { /* ignore */ }
+}
 
 let streamTimer = null;
 let isInitialized = false;
@@ -328,6 +356,7 @@ async function bootstrap() {
     if (isInitialized) return;
     isInitialized = true;
     try {
+        ensureFreshStylesheet();
         await loadDefaultPalettePack();
         getSettings();
         injectCustomStylesCss();
@@ -335,7 +364,7 @@ async function bootstrap() {
         initUI({ rerenderAll: triggerFullRefresh });
         bindHostEvents();
         setTimeout(() => renderAllVisibleMessages(), 350);
-        console.log(MODULE_TAG, '已就绪 (v2.0.0)');
+        console.log(MODULE_TAG, '已就绪 (v2.0.1)');
     } catch (err) {
         console.error(MODULE_TAG, '初始化失败:', err);
     }

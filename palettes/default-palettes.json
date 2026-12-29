@@ -24,20 +24,20 @@
     }
   ],
   "styles": [
-    { "id": "pill", "name": "圆润泡泡", "badge": "经典", "desc": "柔和饱满圆角 + 方向小尾巴" },
-    { "id": "card", "name": "直角卡片", "badge": "利落", "desc": "切角卡片 + 左侧强调色条" },
-    { "id": "glass", "name": "玻璃拟态", "badge": "通透", "desc": "轻量毛玻璃 + 顶部高光细线" },
-    { "id": "double", "name": "双线描边", "badge": "典雅", "desc": "外框偏置双线 + 书签精致感" },
-    { "id": "gradient", "name": "渐变斜切", "badge": "深邃", "desc": "135° 双色景深渐变 + 柔光边" },
-    { "id": "stamp", "name": "邮票齿边", "badge": "复古", "desc": "双层虚线邮票框 + 复古质感" },
-    { "id": "folded", "name": "信笺折角", "badge": "原创", "desc": "右上角立体折纸三角 + 细纹纸感" },
-    { "id": "neon", "name": "霓虹细框", "badge": "原创", "desc": "暗夜外发光细边 + 顶部霓虹光带" },
-    { "id": "scroll", "name": "云锦卷轴", "badge": "原创", "desc": "上下双饰边线 + 古风奇幻卷轴感" },
-    { "id": "letter-center", "name": "书简诗笺", "badge": "文艺", "desc": "居中对称双线信封 + 衬线大引号水印" },
-    { "id": "rail-left", "name": "侧署竖排", "badge": "古风", "desc": "姓名竖排在气泡左侧色条旁，古籍书签感" },
-    { "id": "edge-rider", "name": "骑边铭牌", "badge": "立体", "desc": "姓名胶囊半压气泡上边框，层次紧凑立体" },
-    { "id": "minimal-line", "name": "素线引语", "badge": "极简", "desc": "去背景底框，仅留色条引语与纯净文字" },
-    { "id": "scroll-ornate", "name": "古卷印笺", "badge": "宋体", "desc": "衬线宋体排版 + 双框线 + 雕花印记" }
+    { "id": "pill", "name": "圆润气泡", "badge": "经典", "desc": "圆角底框与指向角标" },
+    { "id": "card", "name": "直角卡片", "badge": "利落", "desc": "利落切角与左侧色条" },
+    { "id": "glass", "name": "玻璃拟态", "badge": "通透", "desc": "磨砂半透与高光边线" },
+    { "id": "double", "name": "双线描边", "badge": "典雅", "desc": "外框偏置双线边框" },
+    { "id": "gradient", "name": "渐变斜切", "badge": "质感", "desc": "双色斜向渐变底面" },
+    { "id": "stamp", "name": "邮票齿边", "badge": "复古", "desc": "双层虚线邮票边框" },
+    { "id": "folded", "name": "信笺折角", "badge": "纸笺", "desc": "右上角立体折纸切角" },
+    { "id": "neon", "name": "霓虹细框", "badge": "光效", "desc": "细线霓虹外发光边" },
+    { "id": "scroll", "name": "云锦卷轴", "badge": "卷轴", "desc": "上下对称双饰线框" },
+    { "id": "letter-center", "name": "书简诗笺", "badge": "文艺", "desc": "居中对称双线与引号水印" },
+    { "id": "rail-left", "name": "侧署竖排", "badge": "古风", "desc": "姓名竖排于气泡左侧" },
+    { "id": "edge-rider", "name": "骑边铭牌", "badge": "立体", "desc": "姓名胶囊半叠上边框" },
+    { "id": "minimal-line", "name": "素线引语", "badge": "极简", "desc": "无背景框，保留左侧色条" },
+    { "id": "scroll-ornate", "name": "古卷印笺", "badge": "宋体", "desc": "衬线宋体排版与印章角饰" }
   ],
   "characterPalettes": [
     {
