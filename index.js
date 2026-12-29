@@ -1,0 +1,306 @@
+/**
+ * ST-BubbleSkin · SillyTavern / Luker UI Extension 主入口
+ *
+ * 特性：
+ * - 零构建原生 ES Module，直接通过 GitHub URL 安装到 SillyTavern / Luker
+ * - 不劫持原生 Markdown 渲染，不修改原始消息文本，与生图脚本 100% 共存
+ * - 流式渲染节流 + 整楼定稿 + 主题自适应实时更新
+ */
+
+import { detectHostThemeMode } from './src/utils.js';
+import { getSettings, getSTContext } from './src/settings.js';
+import { loadDefaultPalettePack } from './src/palettes.js';
+import { renderMessageElement } from './src/parser.js';
+import { initUI } from './src/ui.js';
+
+const MODULE_TAG = '[ST-BubbleSkin]';
+
+let streamTimer = null;
+let isInitialized = false;
+
+/**
+ * 解析当前生效的明暗模式
+ */
+function getEffectiveThemeMode() {
+    const mode = getSettings().themeMode || 'auto';
+    if (mode === 'dark' || mode === 'light') return mode;
+    return detectHostThemeMode();
+}
+
+/**
+ * 更新当前页面已渲染气泡中某角色的性别角标（异步补全回写后零闪动更新）
+ */
+function applyGenderUpdateToDom(normName, gender) {
+    const nodes = document.querySelectorAll(`.stbs-bubble[data-stbs-norm="${CSS.escape(normName)}"]`);
+    nodes.forEach((bbl) => {
+        bbl.dataset.stbsGender = gender;
+        const heart = bbl.querySelector('.stbs-heart');
+        if (heart) {
+            heart.className = `stbs-heart stbs-heart-${gender}`;
+        }
+        const av = bbl.querySelector('.stbs-avatar');
+        if (av) {
+            const dn = bbl.dataset.stbsName || normName;
+            av.title = `${dn}${gender === 'female' ? ' · 女' : gender === 'male' ? ' · 男' : ' · 未知'}`;
+        }
+    });
+}
+
+/**
+ * 渲染指定楼层 ID 的消息
+ */
+function renderMessageById(mesId, { streaming = false } = {}) {
+    if (mesId === undefined || mesId === null) return;
+    const mesEl = document.querySelector(`#chat .mes[mesid="${mesId}"]`);
+    if (!mesEl) return;
+    const mesText = mesEl.querySelector('.mes_text');
+    if (!mesText) return;
+    renderMessageElement(mesText, {
+        streaming,
+        themeMode: getEffectiveThemeMode(),
+        messageSeed: `mes-${mesId}`,
+        onGenderUpdated: applyGenderUpdateToDom,
+    });
+}
+
+/**
+ * 渲染当前聊天中最后一条消息（供流式输出调用）
+ */
+function renderLastMessageStreaming() {
+    const messages = document.querySelectorAll('#chat .mes');
+    if (messages.length === 0) return;
+    const last = messages[messages.length - 1];
+    const mesId = last.getAttribute('mesid') || String(messages.length - 1);
+    const mesText = last.querySelector('.mes_text');
+    if (!mesText) return;
+    renderMessageElement(mesText, {
+        streaming: true,
+        themeMode: getEffectiveThemeMode(),
+        messageSeed: `mes-${mesId}`,
+        onGenderUpdated: applyGenderUpdateToDom,
+    });
+}
+
+/**
+ * 全量扫描并渲染当前聊天可见楼层
+ */
+function renderAllVisibleMessages() {
+    const settings = getSettings();
+    const themeMode = getEffectiveThemeMode();
+
+    // 若用户关闭了插件或改了色卡/覆盖设置，需要从酒馆重刷或就地刷新已渲染气泡
+    const messages = document.querySelectorAll('#chat .mes');
+    messages.forEach((mesEl, idx) => {
+        const mesId = mesEl.getAttribute('mesid') || String(idx);
+        const mesText = mesEl.querySelector('.mes_text');
+        if (!mesText) return;
+
+        // 如果已经有气泡，先把样式/主题/覆盖配置即时重算（免刷整楼且不伤生图 <img>）
+        const existingBubbles = mesText.querySelectorAll('.stbs-bubble');
+        if (existingBubbles.length > 0 && settings.enabled) {
+            refreshExistingBubbles(existingBubbles, themeMode, `mes-${mesId}`);
+        } else if (settings.enabled) {
+            renderMessageElement(mesText, {
+                streaming: false,
+                themeMode,
+                messageSeed: `mes-${mesId}`,
+                onGenderUpdated: applyGenderUpdateToDom,
+            });
+        }
+    });
+}
+
+/**
+ * 当用户调整色卡、重摇、切换日夜模式或切换对齐方式时，原地热更新所有现有气泡的视觉样式
+ * （绝不破坏气泡内部的原生 Markdown 节点或生图插件 <img>！）
+ */
+async function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
+    const { resolveCharacterVisual, resolveMoodBucket } = await import('./src/palettes.js');
+    const { isUnknownName, normalizeName } = await import('./src/utils.js');
+    const { resolveGender } = await import('./src/gender.js');
+    const settings = getSettings();
+    const ctx = getSTContext();
+    const userName = ctx?.name1 || '';
+    let unknownCounter = 0;
+
+    bubbles.forEach((bbl) => {
+        const displayName = bbl.dataset.stbsName || '';
+        const type = bbl.dataset.stbsType || 'dialogue';
+        const rawMood = bbl.dataset.stbsMood || '';
+        const unknown = isUnknownName(displayName);
+        const uIdx = unknown ? unknownCounter++ : 0;
+
+        const { palette, style } = resolveCharacterVisual({
+            rawName: displayName,
+            isUnknown: unknown,
+            unknownIndex: uIdx,
+            messageSeed,
+        });
+        const moodResult = rawMood ? resolveMoodBucket(rawMood) : null;
+        const genderInfo = resolveGender(displayName, unknown);
+
+        const isUserBubble = Boolean(
+            settings.alignUserRight &&
+            userName &&
+            !unknown &&
+            normalizeName(displayName) === normalizeName(userName),
+        );
+
+        const isStreaming = bbl.classList.contains('stbs-streaming');
+        bbl.className = [
+            'stbs-bubble',
+            type === 'thought' ? 'stbs-thought' : 'stbs-dialogue',
+            `stbs-style-${style?.id || 'pill'}`,
+            `stbs-theme-${themeMode}`,
+            isStreaming ? 'stbs-streaming' : '',
+            isUserBubble ? 'stbs-align-right' : '',
+        ].filter(Boolean).join(' ');
+
+        bbl.dataset.stbsStyle = style?.id || 'pill';
+        bbl.dataset.stbsPalette = palette?.id || '';
+        bbl.dataset.stbsGender = genderInfo.gender;
+
+        const pColors = palette ? (palette[themeMode] || palette.dark || palette.light) : null;
+        if (pColors) {
+            bbl.style.setProperty('--stbs-bg', pColors.bg);
+            bbl.style.setProperty('--stbs-bg2', pColors.bg2 || pColors.bg);
+            bbl.style.setProperty('--stbs-text', pColors.text);
+            bbl.style.setProperty('--stbs-border', pColors.border);
+            bbl.style.setProperty('--stbs-accent', pColors.accent);
+            bbl.style.setProperty('--stbs-av-bg', pColors.avatarBg);
+            bbl.style.setProperty('--stbs-av-text', pColors.avatarText || '#1e1e2e');
+        }
+
+        if (moodResult?.bucket) {
+            const mColors = moodResult.bucket[themeMode] || moodResult.bucket.dark;
+            if (mColors) {
+                bbl.style.setProperty('--stbs-mood-bg', mColors.bg);
+                bbl.style.setProperty('--stbs-mood-border', mColors.border);
+                bbl.style.setProperty('--stbs-mood-text', mColors.text);
+            }
+            const moodEl = bbl.querySelector('.stbs-mood');
+            if (moodEl) moodEl.title = `情绪桶：${moodResult.bucket.name}`;
+        }
+
+        const heart = bbl.querySelector('.stbs-heart');
+        if (heart) heart.className = `stbs-heart stbs-heart-${genderInfo.gender}`;
+    });
+}
+
+/**
+ * 如果用户开关了插件或修改了规则分组，尝试让酒馆重新格式化可见楼层，否则热刷新
+ */
+function triggerFullRefresh() {
+    const ctx = getSTContext();
+    const settings = getSettings();
+    if (ctx && typeof ctx.reloadCurrentChat === 'function' && !settings.enabled) {
+        // 禁用插件时通知重新渲染原始文本
+        ctx.reloadCurrentChat();
+        return;
+    }
+    renderAllVisibleMessages();
+}
+
+/**
+ * 流式节流调度（约 90ms，防止每次 token 触发重排掉帧）
+ */
+function scheduleStreamRender() {
+    if (streamTimer) return;
+    streamTimer = setTimeout(() => {
+        streamTimer = null;
+        requestAnimationFrame(() => renderLastMessageStreaming());
+    }, 90);
+}
+
+/**
+ * 绑定 SillyTavern / Luker 事件总线
+ */
+function bindHostEvents() {
+    const ctx = getSTContext();
+    const eventSource = ctx?.eventSource || globalThis.eventSource;
+    const eventTypes = ctx?.eventTypes || ctx?.event_types || globalThis.event_types;
+
+    if (!eventSource || !eventTypes) {
+        console.warn(MODULE_TAG, '未检测到 SillyTavern eventSource，启用兜底观察器');
+        return;
+    }
+
+    const onRendered = (mesId) => {
+        // 稍微延后一个微任务，确保酒馆原生格式化与正则插件已落地
+        requestAnimationFrame(() => renderMessageById(mesId, { streaming: false }));
+    };
+
+    if (eventTypes.CHARACTER_MESSAGE_RENDERED) {
+        eventSource.on(eventTypes.CHARACTER_MESSAGE_RENDERED, onRendered);
+    }
+    if (eventTypes.USER_MESSAGE_RENDERED) {
+        eventSource.on(eventTypes.USER_MESSAGE_RENDERED, onRendered);
+    }
+    if (eventTypes.MESSAGE_UPDATED) {
+        eventSource.on(eventTypes.MESSAGE_UPDATED, onRendered);
+    }
+    if (eventTypes.MESSAGE_SWIPED) {
+        eventSource.on(eventTypes.MESSAGE_SWIPED, onRendered);
+    }
+    if (eventTypes.STREAM_TOKEN_RECEIVED) {
+        eventSource.on(eventTypes.STREAM_TOKEN_RECEIVED, scheduleStreamRender);
+    }
+    if (eventTypes.GENERATION_ENDED) {
+        eventSource.on(eventTypes.GENERATION_ENDED, () => {
+            if (streamTimer) {
+                clearTimeout(streamTimer);
+                streamTimer = null;
+            }
+            setTimeout(() => renderAllVisibleMessages(), 120);
+        });
+    }
+    if (eventTypes.CHAT_CHANGED) {
+        eventSource.on(eventTypes.CHAT_CHANGED, () => {
+            setTimeout(() => renderAllVisibleMessages(), 160);
+        });
+    }
+    if (eventTypes.MORE_MESSAGES_LOADED) {
+        eventSource.on(eventTypes.MORE_MESSAGES_LOADED, () => {
+            setTimeout(() => renderAllVisibleMessages(), 120);
+        });
+    }
+    if (eventTypes.APP_READY) {
+        eventSource.on(eventTypes.APP_READY, () => {
+            setTimeout(() => renderAllVisibleMessages(), 200);
+        });
+    }
+
+    // 监听系统深浅色与酒馆主题类名切换，自动模式下实时响应
+    if (window.matchMedia) {
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+            if (getSettings().themeMode === 'auto') renderAllVisibleMessages();
+        });
+    }
+    const themeObs = new MutationObserver(() => {
+        if (getSettings().themeMode === 'auto') {
+            renderAllVisibleMessages();
+        }
+    });
+    themeObs.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+}
+
+async function bootstrap() {
+    if (isInitialized) return;
+    isInitialized = true;
+    try {
+        await loadDefaultPalettePack();
+        getSettings();
+        initUI({ rerenderAll: triggerFullRefresh });
+        bindHostEvents();
+        setTimeout(() => renderAllVisibleMessages(), 350);
+        console.log(MODULE_TAG, '已就绪 (v1.0.0)');
+    } catch (err) {
+        console.error(MODULE_TAG, '初始化失败:', err);
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootstrap);
+} else {
+    bootstrap();
+}

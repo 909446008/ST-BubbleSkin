@@ -1,0 +1,1166 @@
+/**
+ * ST-BubbleSkin · 界面交互层
+ * - 可拖拽吸附悬浮按钮（可一键隐藏）
+ * - 魔法棒（#extensionsMenu）常驻入口 + 扩展抽屉快捷入口
+ * - 点击气泡头像/姓名就地弹出「角色快捷菜单」（一键重摇 / 切色组 / 切样式 / 切性别）
+ * - 完整 4 Tab 配置弹窗：
+ *     1. 色卡与外观（日/夜/自动、对齐、悬浮球、9 样式开关、色卡编辑/导入/导出+对比度告警）
+ *     2. 规则分组（块级规则 + 对白组 + 心声组，独立开关/增删 + 实时正则测试器）
+ *     3. 心情映射（手动把任意心情词归桶 + 8 大情绪家族预览）
+ *     4. 角色覆盖与性别（手动锁色组/样式/性别、一键重摇、三层性别设置与会话缓存提升为全局）
+ */
+
+import { escapeHtml, normalizeName, detectHostThemeMode } from './utils.js';
+import {
+    getSettings,
+    saveSettings,
+    createDefaultRuleGroups,
+    exportSettingsBundle,
+    importSettingsBundle,
+} from './settings.js';
+import {
+    getAllPalettes,
+    getAllStyles,
+    getMoodBuckets,
+    normalizeMood,
+    validatePalette,
+    normalizeImportedPalette,
+    exportPalettePackJson,
+    resolveCharacterVisual,
+} from './palettes.js';
+import {
+    getCurrentChatKey,
+    resolveGender,
+    promoteGenderToGlobal,
+} from './gender.js';
+import { testParseText, buildBubbleElement } from './parser.js';
+
+let onRerenderAll = () => {};
+let activeTab = 'appearance';
+let modalOverlay = null;
+let quickPop = null;
+
+function notify(msg, type = 'info') {
+    try {
+        if (typeof globalThis.toastr !== 'undefined' && typeof globalThis.toastr[type] === 'function') {
+            globalThis.toastr[type](msg, 'ST-BubbleSkin');
+            return;
+        }
+    } catch { /* ignore */ }
+    console.log(`[ST-BubbleSkin][${type}]`, msg);
+}
+
+function downloadJson(filename, dataObj) {
+    const blob = new Blob([JSON.stringify(dataObj, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function initUI({ rerenderAll }) {
+    onRerenderAll = rerenderAll;
+    mountFab();
+    mountWandMenu();
+    mountDrawerEntry();
+    bindQuickPopoverTrigger();
+}
+
+/* ==========================================================================
+ * 1. 可拖拽吸附悬浮按钮 (FAB)
+ * ========================================================================== */
+export function syncFabVisibility() {
+    const fab = document.getElementById('stbs-fab');
+    if (!fab) return;
+    const s = getSettings();
+    fab.classList.toggle('stbs-fab-hidden', !s.fabVisible);
+}
+
+function applyFabPosition(fab) {
+    const pos = getSettings().fabPos || { side: 'right', topPercent: 68 };
+    const topPx = Math.max(56, Math.min(window.innerHeight - 60, (window.innerHeight * (pos.topPercent || 68)) / 100));
+    fab.style.top = `${Math.round(topPx)}px`;
+    if (pos.side === 'left') {
+        fab.style.left = '10px';
+        fab.style.right = 'auto';
+    } else {
+        fab.style.right = '10px';
+        fab.style.left = 'auto';
+    }
+}
+
+function mountFab() {
+    if (document.getElementById('stbs-fab')) return;
+    const fab = document.createElement('button');
+    fab.id = 'stbs-fab';
+    fab.type = 'button';
+    fab.title = 'ST-BubbleSkin 气泡美化设置（可拖拽移动）';
+    fab.textContent = '💬';
+    document.body.appendChild(fab);
+    applyFabPosition(fab);
+    syncFabVisibility();
+
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let startY = 0;
+    let startLeft = 0;
+    let startTop = 0;
+
+    fab.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        dragging = true;
+        moved = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        const rect = fab.getBoundingClientRect();
+        startLeft = rect.left;
+        startTop = rect.top;
+        fab.setPointerCapture(e.pointerId);
+    });
+
+    fab.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (!moved && Math.hypot(dx, dy) > 6) {
+            moved = true;
+            fab.classList.add('stbs-fab-dragging');
+        }
+        if (!moved) return;
+        const nextLeft = Math.max(6, Math.min(window.innerWidth - 50, startLeft + dx));
+        const nextTop = Math.max(48, Math.min(window.innerHeight - 54, startTop + dy));
+        fab.style.left = `${Math.round(nextLeft)}px`;
+        fab.style.right = 'auto';
+        fab.style.top = `${Math.round(nextTop)}px`;
+    });
+
+    const endDrag = (e) => {
+        if (!dragging) return;
+        dragging = false;
+        fab.classList.remove('stbs-fab-dragging');
+        try { fab.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+        if (moved) {
+            const rect = fab.getBoundingClientRect();
+            const side = (rect.left + rect.width / 2) < window.innerWidth / 2 ? 'left' : 'right';
+            const topPercent = Math.round((rect.top / Math.max(1, window.innerHeight)) * 100);
+            const s = getSettings();
+            s.fabPos = { side, topPercent: Math.max(8, Math.min(90, topPercent)) };
+            saveSettings();
+            applyFabPosition(fab);
+        } else {
+            openSettingsModal();
+        }
+    };
+
+    fab.addEventListener('pointerup', endDrag);
+    fab.addEventListener('pointercancel', endDrag);
+    window.addEventListener('resize', () => applyFabPosition(fab));
+}
+
+/* ==========================================================================
+ * 2. 魔法棒菜单（#extensionsMenu）常驻入口 & 扩展设置抽屉入口
+ * ========================================================================== */
+function mountWandMenu() {
+    const tryInject = () => {
+        const menu = document.getElementById('extensionsMenu');
+        if (!menu || document.getElementById('stbs-wand-item')) return;
+        const item = document.createElement('div');
+        item.id = 'stbs-wand-item';
+        item.className = 'list-group-item flex-container flexGap5 interactable';
+        item.tabIndex = 0;
+        item.innerHTML = `<i class="fa-solid fa-comments"></i><span>气泡美化 (BubbleSkin)</span>`;
+        item.addEventListener('click', () => {
+            openSettingsModal();
+        });
+        menu.appendChild(item);
+    };
+    tryInject();
+    // 兼容 Luker/ST 延迟渲染魔法棒菜单
+    const obs = new MutationObserver(() => tryInject());
+    obs.observe(document.body, { childList: true, subtree: true });
+    setTimeout(() => obs.disconnect(), 15000);
+}
+
+function mountDrawerEntry() {
+    const tryInject = () => {
+        const container = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
+        if (!container || document.getElementById('stbs-drawer-entry')) return;
+        const wrap = document.createElement('div');
+        wrap.id = 'stbs-drawer-entry';
+        wrap.className = 'inline-drawer';
+        wrap.innerHTML = `
+            <div class="inline-drawer-toggle inline-drawer-header">
+                <b>💬 ST-BubbleSkin 气泡美化</b>
+                <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+            </div>
+            <div class="inline-drawer-content">
+                <div class="stbs-drawer-box">
+                    <div class="stbs-muted">对话/心声气泡美化、多规则分组兼容、双维度哈希配色与一键重摇。</div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" class="menu_button" id="stbs-drawer-open">打开气泡设置面板</button>
+                        <button type="button" class="menu_button" id="stbs-drawer-toggle-fab">切换悬浮按钮</button>
+                    </div>
+                </div>
+            </div>
+        `;
+        container.appendChild(wrap);
+        wrap.querySelector('#stbs-drawer-open').addEventListener('click', () => openSettingsModal());
+        wrap.querySelector('#stbs-drawer-toggle-fab').addEventListener('click', () => {
+            const s = getSettings();
+            s.fabVisible = !s.fabVisible;
+            saveSettings();
+            syncFabVisibility();
+            notify(s.fabVisible ? '已显示悬浮按钮' : '已隐藏悬浮按钮（可从魔法棒随时打开）');
+        });
+    };
+    tryInject();
+    setTimeout(tryInject, 2500);
+}
+
+/* ==========================================================================
+ * 3. 聊天内点击气泡头像/姓名就地弹出「角色快捷换装 / 重摇菜单」
+ * ========================================================================== */
+function closeQuickPopover() {
+    if (quickPop) {
+        quickPop.remove();
+        quickPop = null;
+    }
+}
+
+function bindQuickPopoverTrigger() {
+    document.addEventListener('click', (e) => {
+        if (quickPop && !quickPop.contains(e.target)) {
+            const clickedTrigger = e.target.closest?.('.stbs-avatar, .stbs-name');
+            if (!clickedTrigger) closeQuickPopover();
+        }
+        const trigger = e.target.closest?.('.stbs-avatar, .stbs-name');
+        if (!trigger) return;
+        const bubble = trigger.closest('.stbs-bubble');
+        if (!bubble) return;
+        const displayName = bubble.dataset.stbsName || '';
+        const norm = bubble.dataset.stbsNorm || '';
+        if (!norm || displayName === '未知') {
+            notify('未知角色按当前消息顺序临时分配，不支持锁定覆盖', 'warning');
+            return;
+        }
+        e.stopPropagation();
+        openQuickPopover(bubble, trigger.getBoundingClientRect(), displayName, norm);
+    });
+}
+
+function openQuickPopover(bubble, rect, displayName, norm) {
+    closeQuickPopover();
+    const s = getSettings();
+    const ov = s.characterOverrides[norm] || {};
+    const palettes = getAllPalettes();
+    const styles = getAllStyles();
+    const currentGender = ov.gender || resolveGender(displayName, false).gender;
+
+    const pop = document.createElement('div');
+    pop.id = 'stbs-quick-pop';
+    pop.innerHTML = `
+        <div class="stbs-qp-head">
+            <span class="stbs-qp-title">🎭 ${escapeHtml(displayName)}</span>
+            <button type="button" class="stbs-qp-close" aria-label="关闭">×</button>
+        </div>
+        <div class="stbs-qp-row">
+            <label>气泡色组</label>
+            <select id="stbs-qp-palette">
+                <option value="">✨ 自动（确定性哈希）</option>
+                ${palettes.map((p) => `<option value="${escapeHtml(p.id)}" ${ov.paletteId === p.id ? 'selected' : ''}>${escapeHtml(p.name)}${p.enabled ? '' : ' (已禁用)'}</option>`).join('')}
+            </select>
+        </div>
+        <div class="stbs-qp-row">
+            <label>气泡样式</label>
+            <select id="stbs-qp-style">
+                <option value="">✨ 自动（独立哈希）</option>
+                ${styles.map((st) => `<option value="${escapeHtml(st.id)}" ${ov.styleId === st.id ? 'selected' : ''}>${escapeHtml(st.name)} · ${escapeHtml(st.badge)}</option>`).join('')}
+            </select>
+        </div>
+        <div class="stbs-qp-row">
+            <label>性别角标（全局锁）</label>
+            <div class="stbs-qp-gender-group">
+                <button type="button" class="stbs-qp-gbtn ${currentGender === 'female' ? 'active' : ''}" data-g="female">❤️ 女</button>
+                <button type="button" class="stbs-qp-gbtn ${currentGender === 'male' ? 'active' : ''}" data-g="male">💙 男</button>
+                <button type="button" class="stbs-qp-gbtn ${currentGender === 'unknown' ? 'active' : ''}" data-g="unknown">🩶 未知</button>
+            </div>
+        </div>
+        <div class="stbs-qp-actions">
+            <button type="button" class="stbs-btn-primary" id="stbs-qp-reroll">🎲 重摇外观</button>
+            <button type="button" id="stbs-qp-open-all">⚙️ 全部设置</button>
+        </div>
+    `;
+
+    document.body.appendChild(pop);
+    quickPop = pop;
+
+    // 定位防出屏
+    const popRect = pop.getBoundingClientRect();
+    let left = rect.left;
+    let top = rect.bottom + 8;
+    if (left + popRect.width > window.innerWidth - 10) {
+        left = window.innerWidth - popRect.width - 10;
+    }
+    if (top + popRect.height > window.innerHeight - 10) {
+        top = Math.max(10, rect.top - popRect.height - 8);
+    }
+    pop.style.left = `${Math.max(10, Math.round(left))}px`;
+    pop.style.top = `${Math.round(top)}px`;
+
+    const ensureOv = () => {
+        if (!s.characterOverrides[norm]) s.characterOverrides[norm] = {};
+        return s.characterOverrides[norm];
+    };
+
+    pop.querySelector('.stbs-qp-close').onclick = closeQuickPopover;
+
+    pop.querySelector('#stbs-qp-palette').onchange = (ev) => {
+        const val = ev.target.value;
+        const target = ensureOv();
+        if (val) target.paletteId = val;
+        else delete target.paletteId;
+        saveSettings();
+        onRerenderAll();
+    };
+
+    pop.querySelector('#stbs-qp-style').onchange = (ev) => {
+        const val = ev.target.value;
+        const target = ensureOv();
+        if (val) target.styleId = val;
+        else delete target.styleId;
+        saveSettings();
+        onRerenderAll();
+    };
+
+    pop.querySelectorAll('.stbs-qp-gbtn').forEach((btn) => {
+        btn.onclick = () => {
+            const g = btn.dataset.g;
+            const target = ensureOv();
+            target.gender = g;
+            saveSettings();
+            pop.querySelectorAll('.stbs-qp-gbtn').forEach((b) => b.classList.toggle('active', b === btn));
+            onRerenderAll();
+        };
+    });
+
+    pop.querySelector('#stbs-qp-reroll').onclick = () => {
+        const target = ensureOv();
+        delete target.paletteId;
+        delete target.styleId;
+        target.rerollSalt = (Number(target.rerollSalt) || 0) + 1;
+        saveSettings();
+        pop.querySelector('#stbs-qp-palette').value = '';
+        pop.querySelector('#stbs-qp-style').value = '';
+        onRerenderAll();
+        notify(`已为「${displayName}」重摇样式与色组`);
+    };
+
+    pop.querySelector('#stbs-qp-open-all').onclick = () => {
+        closeQuickPopover();
+        activeTab = 'characters';
+        openSettingsModal();
+    };
+}
+
+/* ==========================================================================
+ * 4. 完整配置弹窗 Modal
+ * ========================================================================== */
+export function openSettingsModal() {
+    closeQuickPopover();
+    if (modalOverlay) {
+        renderModalContent();
+        return;
+    }
+
+    modalOverlay = document.createElement('div');
+    modalOverlay.id = 'stbs-modal-overlay';
+    modalOverlay.innerHTML = `
+        <div id="stbs-modal" role="dialog" aria-label="ST-BubbleSkin 设置">
+            <div class="stbs-m-head">
+                <div class="stbs-m-title">
+                    <span>💬 ST-BubbleSkin</span>
+                    <span class="stbs-m-ver">v1.0.0</span>
+                </div>
+                <button type="button" class="stbs-m-close" id="stbs-m-close">×</button>
+            </div>
+            <div class="stbs-m-tabs">
+                <button type="button" class="stbs-m-tab" data-tab="appearance">🎨 色卡与外观</button>
+                <button type="button" class="stbs-m-tab" data-tab="rules">🧩 规则分组</button>
+                <button type="button" class="stbs-m-tab" data-tab="moods">💊 心情映射</button>
+                <button type="button" class="stbs-m-tab" data-tab="characters">🎭 角色与性别</button>
+            </div>
+            <div class="stbs-m-body" id="stbs-m-body"></div>
+        </div>
+    `;
+    document.body.appendChild(modalOverlay);
+
+    modalOverlay.addEventListener('click', (e) => {
+        if (e.target === modalOverlay) closeSettingsModal();
+    });
+    modalOverlay.querySelector('#stbs-m-close').onclick = closeSettingsModal;
+    modalOverlay.querySelectorAll('.stbs-m-tab').forEach((btn) => {
+        btn.onclick = () => {
+            activeTab = btn.dataset.tab;
+            renderModalContent();
+        };
+    });
+
+    renderModalContent();
+}
+
+export function closeSettingsModal() {
+    if (modalOverlay) {
+        modalOverlay.remove();
+        modalOverlay = null;
+    }
+}
+
+function getEffectiveThemeMode() {
+    const mode = getSettings().themeMode || 'auto';
+    return mode === 'auto' ? detectHostThemeMode() : mode;
+}
+
+function renderModalContent() {
+    if (!modalOverlay) return;
+    modalOverlay.querySelectorAll('.stbs-m-tab').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.tab === activeTab);
+    });
+    const body = modalOverlay.querySelector('#stbs-m-body');
+    body.innerHTML = '';
+
+    if (activeTab === 'appearance') renderAppearanceTab(body);
+    else if (activeTab === 'rules') renderRulesTab(body);
+    else if (activeTab === 'moods') renderMoodsTab(body);
+    else if (activeTab === 'characters') renderCharactersTab(body);
+}
+
+/* ---------- Tab 1: 色卡与外观 ---------- */
+function renderAppearanceTab(body) {
+    const s = getSettings();
+    const styles = getAllStyles();
+    const palettes = getAllPalettes();
+    const effMode = getEffectiveThemeMode();
+
+    // 基础外观开关卡片
+    const baseCard = document.createElement('div');
+    baseCard.className = 'stbs-card';
+    baseCard.innerHTML = `
+        <div class="stbs-card-title">
+            <span>⚙️ 基础外观与交互</span>
+            <div style="display:flex; gap:6px;">
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-cfg-export">导出全量配置</button>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-cfg-import">导入全量配置</button>
+            </div>
+        </div>
+        <div class="stbs-grid-2">
+            <label class="stbs-switch"><input type="checkbox" id="stbs-opt-enabled" ${s.enabled ? 'checked' : ''} /> 启用气泡美化渲染</label>
+            <label class="stbs-switch"><input type="checkbox" id="stbs-opt-fab" ${s.fabVisible ? 'checked' : ''} /> 显示可拖拽悬浮按钮</label>
+            <label class="stbs-switch"><input type="checkbox" id="stbs-opt-user-right" ${s.alignUserRight ? 'checked' : ''} /> {{user}} 角色气泡靠右对齐</label>
+            <div class="stbs-row">
+                <span style="font-size:12px; color:#cbd5e1;">日间 / 夜间模式</span>
+                <select class="stbs-select" id="stbs-opt-theme" style="width:auto; min-width:130px;">
+                    <option value="auto" ${s.themeMode === 'auto' ? 'selected' : ''}>自动（当前：${effMode === 'dark' ? '夜间' : '日间'}）</option>
+                    <option value="dark" ${s.themeMode === 'dark' ? 'selected' : ''}>夜间模式</option>
+                    <option value="light" ${s.themeMode === 'light' ? 'selected' : ''}>日间模式</option>
+                </select>
+            </div>
+        </div>
+    `;
+    body.appendChild(baseCard);
+
+    baseCard.querySelector('#stbs-opt-enabled').onchange = (e) => {
+        s.enabled = e.target.checked; saveSettings(); onRerenderAll();
+    };
+    baseCard.querySelector('#stbs-opt-fab').onchange = (e) => {
+        s.fabVisible = e.target.checked; saveSettings(); syncFabVisibility();
+    };
+    baseCard.querySelector('#stbs-opt-user-right').onchange = (e) => {
+        s.alignUserRight = e.target.checked; saveSettings(); onRerenderAll();
+    };
+    baseCard.querySelector('#stbs-opt-theme').onchange = (e) => {
+        s.themeMode = e.target.value; saveSettings(); onRerenderAll(); renderModalContent();
+    };
+    baseCard.querySelector('#stbs-cfg-export').onclick = () => {
+        downloadJson('ST-BubbleSkin-config.json', exportSettingsBundle());
+        notify('已导出全量配置 JSON');
+    };
+    baseCard.querySelector('#stbs-cfg-import').onclick = () => {
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = '.json,application/json';
+        inp.onchange = async () => {
+            const f = inp.files?.[0];
+            if (!f) return;
+            try {
+                const obj = JSON.parse(await f.text());
+                importSettingsBundle(obj);
+                syncFabVisibility();
+                onRerenderAll();
+                renderModalContent();
+                notify('配置导入成功', 'success');
+            } catch (err) {
+                notify(`导入失败：${err.message}`, 'error');
+            }
+        };
+        inp.click();
+    };
+
+    // 9 种样式池开关
+    const styleCard = document.createElement('div');
+    styleCard.className = 'stbs-card';
+    const disabledStyles = new Set(s.disabledStyles || []);
+    styleCard.innerHTML = `
+        <div class="stbs-card-title"><span>✨ 样式池（9 种形态，可按需禁用）</span></div>
+        <div class="stbs-grid-3">
+            ${styles.map((st) => `
+                <label class="stbs-palette-item ${disabledStyles.has(st.id) ? 'disabled' : ''}" style="cursor:pointer;">
+                    <div class="stbs-row">
+                        <span style="font-weight:700;">${escapeHtml(st.name)}</span>
+                        <input type="checkbox" class="stbs-style-toggle" data-id="${escapeHtml(st.id)}" ${!disabledStyles.has(st.id) ? 'checked' : ''} />
+                    </div>
+                    <div class="stbs-muted">${escapeHtml(st.badge)} · ${escapeHtml(st.desc)}</div>
+                </label>
+            `).join('')}
+        </div>
+    `;
+    body.appendChild(styleCard);
+    styleCard.querySelectorAll('.stbs-style-toggle').forEach((chk) => {
+        chk.onchange = () => {
+            const set = new Set(s.disabledStyles || []);
+            if (chk.checked) set.delete(chk.dataset.id);
+            else set.add(chk.dataset.id);
+            s.disabledStyles = Array.from(set);
+            saveSettings();
+            onRerenderAll();
+            renderModalContent();
+        };
+    });
+
+    // 色卡池管理 + 导入导出 + 对比度检查
+    const palCard = document.createElement('div');
+    palCard.className = 'stbs-card';
+    palCard.innerHTML = `
+        <div class="stbs-card-title">
+            <span>🎨 角色色组池（共 ${palettes.length} 套 · 当前预览：${effMode === 'dark' ? '夜间' : '日间'}）</span>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-pal-import">导入色卡 JSON</button>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-pal-export">导出色卡 JSON</button>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-pal-reset">重置内置编辑</button>
+            </div>
+        </div>
+        <div id="stbs-pal-warn"></div>
+        <div class="stbs-grid-2" id="stbs-pal-list"></div>
+    `;
+    body.appendChild(palCard);
+
+    const listEl = palCard.querySelector('#stbs-pal-list');
+    palettes.forEach((p) => {
+        const c = p[effMode] || p.dark;
+        const item = document.createElement('div');
+        item.className = `stbs-palette-item ${p.enabled ? '' : 'disabled'}`;
+        item.innerHTML = `
+            <div class="stbs-row">
+                <span style="font-weight:700;">${escapeHtml(p.name)} <span class="stbs-muted">${p.isBuiltin ? '内置' : '自定义'}</span></span>
+                <div style="display:flex; gap:5px; align-items:center;">
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-pal-edit">编辑</button>
+                    ${!p.isBuiltin ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-pal-del">删</button>' : ''}
+                    <input type="checkbox" class="stbs-pal-toggle" ${p.enabled ? 'checked' : ''} title="启用/禁用此色组" />
+                </div>
+            </div>
+            <div class="stbs-swatches">
+                <span class="stbs-swatch" style="background:${escapeHtml(c.bg)}" title="底色 ${escapeHtml(c.bg)}"></span>
+                <span class="stbs-swatch" style="background:${escapeHtml(c.text)}" title="正文色 ${escapeHtml(c.text)}"></span>
+                <span class="stbs-swatch" style="background:${escapeHtml(c.border)}" title="边框色 ${escapeHtml(c.border)}"></span>
+                <span class="stbs-swatch" style="background:${escapeHtml(c.accent)}" title="装饰色 ${escapeHtml(c.accent)}"></span>
+                <span class="stbs-swatch" style="background:${escapeHtml(c.avatarBg)}" title="头像底色 ${escapeHtml(c.avatarBg)}"></span>
+                <span class="stbs-muted" style="margin-left:auto;">${escapeHtml(p.id)}</span>
+            </div>
+        `;
+        item.querySelector('.stbs-pal-toggle').onchange = (ev) => {
+            const set = new Set(s.disabledPalettes || []);
+            if (ev.target.checked) set.delete(p.id);
+            else set.add(p.id);
+            s.disabledPalettes = Array.from(set);
+            saveSettings();
+            onRerenderAll();
+            renderModalContent();
+        };
+        item.querySelector('.stbs-pal-edit').onclick = () => openPaletteEditor(p, effMode);
+        const delBtn = item.querySelector('.stbs-pal-del');
+        if (delBtn) {
+            delBtn.onclick = () => {
+                s.customPalettes = (s.customPalettes || []).filter((x) => x.id !== p.id);
+                saveSettings();
+                onRerenderAll();
+                renderModalContent();
+            };
+        }
+        listEl.appendChild(item);
+    });
+
+    palCard.querySelector('#stbs-pal-export').onclick = () => {
+        downloadJson('ST-BubbleSkin-palettes.json', exportPalettePackJson());
+        notify('已导出色卡池 JSON');
+    };
+    palCard.querySelector('#stbs-pal-reset').onclick = () => {
+        s.editedBuiltinPalettes = {};
+        s.disabledPalettes = [];
+        saveSettings();
+        onRerenderAll();
+        renderModalContent();
+        notify('已恢复内置色组默认配色');
+    };
+    palCard.querySelector('#stbs-pal-import').onclick = () => {
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = '.json,application/json';
+        inp.onchange = async () => {
+            const f = inp.files?.[0];
+            if (!f) return;
+            try {
+                const raw = JSON.parse(await f.text());
+                const arr = Array.isArray(raw) ? raw : (Array.isArray(raw.characterPalettes) ? raw.characterPalettes : [raw]);
+                const warnings = [];
+                let imported = 0;
+                const existingCustom = s.customPalettes || [];
+                for (const item of arr) {
+                    const check = validatePalette(item);
+                    if (!check.valid) {
+                        warnings.push(`跳过无效条目 (${item?.name || item?.id || '未知'}): ${check.errors.join('；')}`);
+                        continue;
+                    }
+                    warnings.push(...check.warnings);
+                    const normPal = normalizeImportedPalette(item);
+                    const idx = existingCustom.findIndex((x) => x.id === normPal.id);
+                    if (idx >= 0) existingCustom[idx] = normPal;
+                    else existingCustom.push(normPal);
+                    imported++;
+                }
+                s.customPalettes = existingCustom;
+                saveSettings();
+                onRerenderAll();
+                renderModalContent();
+                if (warnings.length > 0) {
+                    const warnBox = modalOverlay?.querySelector('#stbs-pal-warn');
+                    if (warnBox) {
+                        warnBox.innerHTML = `<div class="stbs-warn-box"><b>⚠️ 已导入 ${imported} 套色组，但有对比度/字段提醒（不阻塞使用）：</b><br>${warnings.map(escapeHtml).join('<br>')}</div>`;
+                    }
+                    notify(`已导入 ${imported} 套色组（含 ${warnings.length} 条警告）`, 'warning');
+                } else {
+                    notify(`成功导入 ${imported} 套色组`, 'success');
+                }
+            } catch (err) {
+                notify(`色卡 JSON 解析失败：${err.message}`, 'error');
+            }
+        };
+        inp.click();
+    };
+}
+
+/** 轻量内置/自定义色组编辑弹窗 */
+function openPaletteEditor(palette, mode) {
+    const s = getSettings();
+    const c = palette[mode] || palette.dark;
+    const editor = document.createElement('div');
+    editor.className = 'stbs-card';
+    editor.style.borderColor = '#8b5cf6';
+    editor.innerHTML = `
+        <div class="stbs-card-title">
+            <span>✏️ 编辑色组：${escapeHtml(palette.name)}（${mode === 'dark' ? '夜间' : '日间'}模式）</span>
+            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ed-cancel">取消</button>
+        </div>
+        <div class="stbs-grid-3">
+            <label>气泡底色 <input type="color" id="stbs-ed-bg" value="${escapeHtml(c.bg)}" /></label>
+            <label>副底色(渐变) <input type="color" id="stbs-ed-bg2" value="${escapeHtml(c.bg2 || c.bg)}" /></label>
+            <label>正文色 <input type="color" id="stbs-ed-text" value="${escapeHtml(c.text)}" /></label>
+            <label>边框色 <input type="color" id="stbs-ed-border" value="${escapeHtml(c.border)}" /></label>
+            <label>装饰/姓名色 <input type="color" id="stbs-ed-accent" value="${escapeHtml(c.accent)}" /></label>
+            <label>头像底色 <input type="color" id="stbs-ed-avbg" value="${escapeHtml(c.avatarBg)}" /></label>
+        </div>
+        <div id="stbs-ed-warn"></div>
+        <div class="stbs-row">
+            <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-ed-save">保存此配色</button>
+        </div>
+    `;
+    const body = modalOverlay.querySelector('#stbs-m-body');
+    body.prepend(editor);
+    body.scrollTop = 0;
+
+    editor.querySelector('#stbs-ed-cancel').onclick = () => editor.remove();
+    editor.querySelector('#stbs-ed-save').onclick = () => {
+        const updatedMode = {
+            ...c,
+            bg: editor.querySelector('#stbs-ed-bg').value,
+            bg2: editor.querySelector('#stbs-ed-bg2').value,
+            text: editor.querySelector('#stbs-ed-text').value,
+            border: editor.querySelector('#stbs-ed-border').value,
+            accent: editor.querySelector('#stbs-ed-accent').value,
+            avatarBg: editor.querySelector('#stbs-ed-avbg').value,
+        };
+        const updatedPal = { ...palette, [mode]: updatedMode };
+        const check = validatePalette(updatedPal);
+        if (check.warnings.length > 0) {
+            notify(check.warnings[0], 'warning');
+        }
+        if (palette.isBuiltin) {
+            if (!s.editedBuiltinPalettes) s.editedBuiltinPalettes = {};
+            const prev = s.editedBuiltinPalettes[palette.id] || {};
+            s.editedBuiltinPalettes[palette.id] = { ...prev, [mode]: updatedMode };
+        } else {
+            s.customPalettes = (s.customPalettes || []).map((x) => (x.id === palette.id ? { ...x, [mode]: updatedMode } : x));
+        }
+        saveSettings();
+        onRerenderAll();
+        renderModalContent();
+        notify('色组已保存', 'success');
+    };
+}
+
+/* ---------- Tab 2: 规则分组（块级 + 对白组 + 心声组 + 实时测试器） ---------- */
+function renderRulesTab(body) {
+    const s = getSettings();
+    const rg = s.ruleGroups;
+
+    const topInfo = document.createElement('div');
+    topInfo.className = 'stbs-card';
+    topInfo.innerHTML = `
+        <div class="stbs-card-title">
+            <span>🧩 自定义格式规则分组（多规则可同时开启，无缝兼容历史聊天）</span>
+            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-rules-reset">恢复默认规则</button>
+        </div>
+        <div class="stbs-muted">
+            默认开启 <code>[[BUBBLE|...]] ... [[END]]</code> 块标记，同时内置历史单行 <code>【对话|姓名|正文】</code> 与 <code>【心声|姓名|正文】</code> 兼容规则（无心情、无性别自动优雅降级）。你可以为不同角色卡在「对白组」或「心声组」添加任意多条正则规则并单独开关。
+        </div>
+    `;
+    body.appendChild(topInfo);
+    topInfo.querySelector('#stbs-rules-reset').onclick = () => {
+        s.ruleGroups = createDefaultRuleGroups();
+        saveSettings();
+        onRerenderAll();
+        renderModalContent();
+        notify('已恢复默认规则分组');
+    };
+
+    // 1) 块级规则组
+    const blockCard = document.createElement('div');
+    blockCard.className = 'stbs-card';
+    blockCard.innerHTML = `<div class="stbs-card-title"><span>📦 块级多行规则（支持多行正文与流式输出）</span></div>`;
+    (rg.blockRules || []).forEach((r) => {
+        const el = document.createElement('div');
+        el.className = 'stbs-rule-item';
+        el.innerHTML = `
+            <div class="stbs-row">
+                <label class="stbs-switch"><input type="checkbox" ${r.enabled ? 'checked' : ''} /> <b>${escapeHtml(r.name)}</b></label>
+            </div>
+            <div class="stbs-muted">${escapeHtml(r.desc || '')}</div>
+            <div class="stbs-code-line">开始: ${escapeHtml(r.openPattern)}</div>
+            <div class="stbs-code-line">结束: ${escapeHtml(r.closePattern)}</div>
+        `;
+        el.querySelector('input').onchange = (e) => {
+            r.enabled = e.target.checked; saveSettings(); onRerenderAll();
+        };
+        blockCard.appendChild(el);
+    });
+    body.appendChild(blockCard);
+
+    // 2) 对白组 & 心声组单行规则渲染辅助
+    const renderSingleGroup = (title, groupKey, badge) => {
+        const card = document.createElement('div');
+        card.className = 'stbs-card';
+        card.innerHTML = `
+            <div class="stbs-card-title">
+                <span>${title}</span>
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary stbs-add-rule">+ 新增${badge}规则</button>
+            </div>
+        `;
+        const list = rg[groupKey] || [];
+        list.forEach((r) => {
+            const el = document.createElement('div');
+            el.className = 'stbs-rule-item';
+            el.innerHTML = `
+                <div class="stbs-row">
+                    <label class="stbs-switch"><input type="checkbox" ${r.enabled ? 'checked' : ''} /> <b>${escapeHtml(r.name)}</b></label>
+                    <div style="display:flex; gap:5px;">
+                        ${!r.builtin ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-del-rule">删除</button>' : '<span class="stbs-muted">内置</span>'}
+                    </div>
+                </div>
+                ${r.desc ? `<div class="stbs-muted">${escapeHtml(r.desc)}</div>` : ''}
+                <div class="stbs-code-line">${escapeHtml(r.pattern)}</div>
+                <div class="stbs-muted">捕获组索引：姓名 #${r.nameGroup || 0} ｜ 心情 #${r.moodGroup || 0}（0=无心情）｜ 正文 #${r.bodyGroup || 0}</div>
+            `;
+            el.querySelector('input').onchange = (e) => {
+                r.enabled = e.target.checked; saveSettings(); onRerenderAll();
+            };
+            const delBtn = el.querySelector('.stbs-del-rule');
+            if (delBtn) {
+                delBtn.onclick = () => {
+                    rg[groupKey] = list.filter((x) => x.id !== r.id);
+                    saveSettings();
+                    onRerenderAll();
+                    renderModalContent();
+                };
+            }
+            card.appendChild(el);
+        });
+
+        card.querySelector('.stbs-add-rule').onclick = () => {
+            const form = document.createElement('div');
+            form.className = 'stbs-rule-item';
+            form.style.borderColor = '#8b5cf6';
+            form.innerHTML = `
+                <div style="font-weight:700;">新增${badge}匹配规则</div>
+                <input class="stbs-input" id="r-name" placeholder="规则名称，例如：古风括号对白" />
+                <input class="stbs-input" id="r-pat" placeholder="正则表达式，例如：^\\【(.+?)\\】\\s*(.+)$" />
+                <div class="stbs-grid-3">
+                    <label>姓名组号 <input type="number" min="0" class="stbs-input" id="r-ng" value="1" /></label>
+                    <label>心情组号(0无) <input type="number" min="0" class="stbs-input" id="r-mg" value="0" /></label>
+                    <label>正文组号 <input type="number" min="1" class="stbs-input" id="r-bg" value="2" /></label>
+                </div>
+                <div style="display:flex; gap:8px;">
+                    <button type="button" class="stbs-btn stbs-btn-primary stbs-btn-sm" id="r-save">保存并启用</button>
+                    <button type="button" class="stbs-btn stbs-btn-sm" id="r-cancel">取消</button>
+                </div>
+            `;
+            card.appendChild(form);
+            form.querySelector('#r-cancel').onclick = () => form.remove();
+            form.querySelector('#r-save').onclick = () => {
+                const name = form.querySelector('#r-name').value.trim();
+                const pattern = form.querySelector('#r-pat').value.trim();
+                if (!name || !pattern) return notify('请填写规则名称与正则表达式', 'warning');
+                try { new RegExp(pattern, 'u'); } catch (err) { return notify(`正则语法错误: ${err.message}`, 'error'); }
+                rg[groupKey].push({
+                    id: `custom-${Date.now().toString(36)}`,
+                    name,
+                    enabled: true,
+                    builtin: false,
+                    pattern,
+                    nameGroup: Number(form.querySelector('#r-ng').value) || 0,
+                    moodGroup: Number(form.querySelector('#r-mg').value) || 0,
+                    bodyGroup: Number(form.querySelector('#r-bg').value) || 1,
+                    desc: '用户自定义规则',
+                });
+                saveSettings();
+                onRerenderAll();
+                renderModalContent();
+                notify(`已添加${badge}规则：${name}`, 'success');
+            };
+        };
+
+        body.appendChild(card);
+    };
+
+    renderSingleGroup('💬 对白规则组（可同时开启多条）', 'dialogueRules', '对白');
+    renderSingleGroup('💭 心声规则组（可同时开启多条）', 'thoughtRules', '心声');
+
+    // 3) 实时规则测试器
+    const testCard = document.createElement('div');
+    testCard.className = 'stbs-card';
+    testCard.innerHTML = `
+        <div class="stbs-card-title">
+            <span>🧪 规则实时测试器</span>
+            <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-run-test">立即解析预览</button>
+        </div>
+        <textarea class="stbs-textarea" id="stbs-test-input">酒馆的木门被推开，雨声灌了进来。
+[[BUBBLE|type=对白|name=林晚|mood=温柔]]
+这么大的雨，怎么还站在门口？
+[[END]]
+【心声|沈砚|她应该还没翻到最后一页。】
+【对话|知薇|你回来啦。】</textarea>
+        <div id="stbs-test-out"></div>
+    `;
+    body.appendChild(testCard);
+    const runTest = () => {
+        const raw = testCard.querySelector('#stbs-test-input').value;
+        const parsed = testParseText(raw, s.ruleGroups);
+        const out = testCard.querySelector('#stbs-test-out');
+        out.innerHTML = '';
+        const mode = getEffectiveThemeMode();
+        parsed.forEach((item) => {
+            if (item.kind === 'narration') {
+                const p = document.createElement('div');
+                p.className = 'stbs-muted';
+                p.style.padding = '4px 8px';
+                p.textContent = `[旁白] ${item.body}`;
+                out.appendChild(p);
+            } else {
+                out.appendChild(buildBubbleElement({
+                    type: item.type,
+                    rawName: item.name,
+                    rawMood: item.mood,
+                    bodyText: item.body,
+                    themeMode: mode,
+                }));
+            }
+        });
+    };
+    testCard.querySelector('#stbs-run-test').onclick = runTest;
+    runTest();
+}
+
+/* ---------- Tab 3: 心情映射 ---------- */
+function renderMoodsTab(body) {
+    const s = getSettings();
+    const buckets = getMoodBuckets();
+    const mode = getEffectiveThemeMode();
+    const overrides = s.moodOverrides || {};
+
+    const infoCard = document.createElement('div');
+    infoCard.className = 'stbs-card';
+    infoCard.innerHTML = `
+        <div class="stbs-card-title"><span>💊 8 大情绪家族桶（与角色色组完全解耦）</span></div>
+        <div class="stbs-muted">路由优先级：手动映射 → 内置中文情绪词根语义归桶 → 陌生词确定性哈希兜底。</div>
+        <div class="stbs-grid-2">
+            ${buckets.map((b) => {
+                const c = b[mode] || b.dark;
+                return `
+                    <div class="stbs-palette-item">
+                        <div class="stbs-row">
+                            <span class="stbs-mood" style="--stbs-mood-bg:${escapeHtml(c.bg)};--stbs-mood-border:${escapeHtml(c.border)};--stbs-mood-text:${escapeHtml(c.text)};">${escapeHtml(b.name)}</span>
+                            <span class="stbs-muted">${escapeHtml(b.id)}</span>
+                        </div>
+                        <div class="stbs-muted">代表词根：${escapeHtml((b.keywords || []).slice(0, 10).join('、'))}…</div>
+                    </div>
+                `;
+            }).join('')}
+        </div>
+    `;
+    body.appendChild(infoCard);
+
+    const mapCard = document.createElement('div');
+    mapCard.className = 'stbs-card';
+    mapCard.innerHTML = `
+        <div class="stbs-card-title"><span>🎯 手动指定心情词归桶</span></div>
+        <div class="stbs-row">
+            <input class="stbs-input" id="stbs-mood-word" placeholder="输入心情词，例如：病娇 / 吃醋 / 摆烂" style="flex:1; min-width:160px;" />
+            <select class="stbs-select" id="stbs-mood-bucket" style="width:auto; min-width:140px;">
+                ${buckets.map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join('')}
+            </select>
+            <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-mood-add">添加映射</button>
+        </div>
+        <div id="stbs-mood-list" style="display:flex; flex-direction:column; gap:6px;"></div>
+    `;
+    body.appendChild(mapCard);
+
+    mapCard.querySelector('#stbs-mood-add').onclick = () => {
+        const w = normalizeMood(mapCard.querySelector('#stbs-mood-word').value);
+        const bid = mapCard.querySelector('#stbs-mood-bucket').value;
+        if (!w) return notify('请输入心情词', 'warning');
+        s.moodOverrides[w] = bid;
+        saveSettings();
+        onRerenderAll();
+        renderModalContent();
+    };
+
+    const listEl = mapCard.querySelector('#stbs-mood-list');
+    const entries = Object.entries(overrides);
+    if (entries.length === 0) {
+        listEl.innerHTML = '<div class="stbs-muted">暂无手动心情映射，目前全部由内置语义词根与稳定哈希自动归桶。</div>';
+    } else {
+        entries.forEach(([word, bid]) => {
+            const b = buckets.find((x) => x.id === bid);
+            const row = document.createElement('div');
+            row.className = 'stbs-row stbs-rule-item';
+            row.innerHTML = `
+                <span><b>${escapeHtml(word)}</b> → ${escapeHtml(b ? b.name : bid)}</span>
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger">删除</button>
+            `;
+            row.querySelector('button').onclick = () => {
+                delete s.moodOverrides[word];
+                saveSettings();
+                onRerenderAll();
+                renderModalContent();
+            };
+            listEl.appendChild(row);
+        });
+    }
+}
+
+/* ---------- Tab 4: 角色覆盖（手动锁 + 重摇）与三层性别 ---------- */
+function renderCharactersTab(body) {
+    const s = getSettings();
+    const palettes = getAllPalettes();
+    const styles = getAllStyles();
+    const overrides = s.characterOverrides || {};
+
+    // 1) 新增/修改角色手动覆盖
+    const addCard = document.createElement('div');
+    addCard.className = 'stbs-card';
+    addCard.innerHTML = `
+        <div class="stbs-card-title"><span>🎭 角色覆盖与一键重摇（也可在聊天中直接点击气泡头像操作）</span></div>
+        <div class="stbs-grid-2">
+            <input class="stbs-input" id="stbs-ch-name" placeholder="角色姓名，如：林晚" />
+            <select class="stbs-select" id="stbs-ch-pal">
+                <option value="">色组：自动哈希</option>
+                ${palettes.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('')}
+            </select>
+            <select class="stbs-select" id="stbs-ch-sty">
+                <option value="">样式：自动哈希</option>
+                ${styles.map((st) => `<option value="${escapeHtml(st.id)}">${escapeHtml(st.name)} (${escapeHtml(st.badge)})</option>`).join('')}
+            </select>
+            <select class="stbs-select" id="stbs-ch-gen">
+                <option value="">性别：按优先级自动</option>
+                <option value="female">❤️ 女性（红心）</option>
+                <option value="male">💙 男性（蓝心）</option>
+                <option value="unknown">🩶 未知（灰心）</option>
+            </select>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-ch-save">保存角色锁定</button>
+            <button type="button" class="stbs-btn" id="stbs-ch-reroll-new">🎲 直接重摇该角色</button>
+        </div>
+        <div id="stbs-ch-list" style="display:flex; flex-direction:column; gap:7px; margin-top:4px;"></div>
+    `;
+    body.appendChild(addCard);
+
+    addCard.querySelector('#stbs-ch-save').onclick = () => {
+        const norm = normalizeName(addCard.querySelector('#stbs-ch-name').value);
+        if (!norm) return notify('请输入有效的角色姓名', 'warning');
+        const next = { ...(s.characterOverrides[norm] || {}) };
+        const pal = addCard.querySelector('#stbs-ch-pal').value;
+        const sty = addCard.querySelector('#stbs-ch-sty').value;
+        const gen = addCard.querySelector('#stbs-ch-gen').value;
+        if (pal) next.paletteId = pal; else delete next.paletteId;
+        if (sty) next.styleId = sty; else delete next.styleId;
+        if (gen) next.gender = gen; else delete next.gender;
+        s.characterOverrides[norm] = next;
+        saveSettings();
+        onRerenderAll();
+        renderModalContent();
+        notify(`已更新角色「${norm}」覆盖设置`, 'success');
+    };
+
+    addCard.querySelector('#stbs-ch-reroll-new').onclick = () => {
+        const norm = normalizeName(addCard.querySelector('#stbs-ch-name').value);
+        if (!norm) return notify('先输入要重摇的角色姓名', 'warning');
+        const next = { ...(s.characterOverrides[norm] || {}) };
+        delete next.paletteId;
+        delete next.styleId;
+        next.rerollSalt = (Number(next.rerollSalt) || 0) + 1;
+        s.characterOverrides[norm] = next;
+        saveSettings();
+        onRerenderAll();
+        renderModalContent();
+        notify(`已重摇「${norm}」的外观`);
+    };
+
+    const listEl = addCard.querySelector('#stbs-ch-list');
+    const entries = Object.entries(overrides);
+    if (entries.length === 0) {
+        listEl.innerHTML = '<div class="stbs-muted">暂无手动角色覆盖；普通角色零配置自动稳定分配。</div>';
+    } else {
+        entries.forEach(([norm, ov]) => {
+            const vis = resolveCharacterVisual({ rawName: norm, isUnknown: false });
+            const row = document.createElement('div');
+            row.className = 'stbs-rule-item';
+            row.innerHTML = `
+                <div class="stbs-row">
+                    <span>
+                        <b>${escapeHtml(norm)}</b>
+                        <span class="stbs-muted">
+                            · 色组：${escapeHtml(vis.palette?.name || '自动')}${ov.paletteId ? '(锁)' : ''}
+                            · 样式：${escapeHtml(vis.style?.name || '自动')}${ov.styleId ? '(锁)' : ''}
+                            · 性别：${ov.gender === 'female' ? '❤️女' : ov.gender === 'male' ? '💙男' : ov.gender === 'unknown' ? '🩶未知' : '自动'}
+                            ${ov.rerollSalt ? `· 已重摇#${ov.rerollSalt}` : ''}
+                        </span>
+                    </span>
+                    <div style="display:flex; gap:5px;">
+                        <button type="button" class="stbs-btn stbs-btn-sm stbs-ov-reroll">🎲 重摇</button>
+                        <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-ov-del">清除</button>
+                    </div>
+                </div>
+            `;
+            row.querySelector('.stbs-ov-reroll').onclick = () => {
+                delete ov.paletteId;
+                delete ov.styleId;
+                ov.rerollSalt = (Number(ov.rerollSalt) || 0) + 1;
+                saveSettings();
+                onRerenderAll();
+                renderModalContent();
+            };
+            row.querySelector('.stbs-ov-del').onclick = () => {
+                delete s.characterOverrides[norm];
+                saveSettings();
+                onRerenderAll();
+                renderModalContent();
+            };
+            listEl.appendChild(row);
+        });
+    }
+
+    // 2) 三层性别记录与可选异步模型补全
+    const g = s.gender;
+    const chatKey = getCurrentChatKey();
+    const curSession = (g.sessionCache && g.sessionCache[chatKey]) || {};
+    const genCard = document.createElement('div');
+    genCard.className = 'stbs-card';
+    genCard.innerHTML = `
+        <div class="stbs-card-title"><span>❤️ 性别记录与可选模型补全</span></div>
+        <div class="stbs-muted">优先级：全局手动映射 → 角色卡只读元数据 → 会话级记录（按 chatId 隔离）→ 可选异步补全 → 未知灰心。</div>
+        <div class="stbs-grid-2">
+            <label class="stbs-switch"><input type="checkbox" id="stbs-g-autorec" ${g.autoRecord ? 'checked' : ''} /> 开启会话级自动记录</label>
+            <label class="stbs-switch"><input type="checkbox" id="stbs-g-ai" ${g.aiInferEnabled ? 'checked' : ''} /> 开启异步模型性别补全（默认关，失败静默）</label>
+        </div>
+        <div class="stbs-row">
+            <span>补全模型来源</span>
+            <select class="stbs-select" id="stbs-g-provider" style="width:auto; min-width:200px;">
+                <option value="st_quiet" ${g.aiProvider === 'st_quiet' ? 'selected' : ''}>酒馆当前 API (generateQuietPrompt)</option>
+                <option value="custom_openai" ${g.aiProvider === 'custom_openai' ? 'selected' : ''}>自定义轻量 OpenAI 兼容小模型</option>
+            </select>
+        </div>
+        <div id="stbs-g-custom-box" style="display:${g.aiProvider === 'custom_openai' ? 'grid' : 'none'};" class="stbs-grid-3">
+            <input class="stbs-input" id="stbs-g-url" placeholder="API Base URL（如 https://newapi.apizy.icu/v1）" value="${escapeHtml(g.customApiUrl || '')}" />
+            <input class="stbs-input" id="stbs-g-key" type="password" placeholder="API Key" value="${escapeHtml(g.customApiKey || '')}" />
+            <input class="stbs-input" id="stbs-g-model" placeholder="轻量模型名（如 gpt-4o-mini）" value="${escapeHtml(g.customModel || '')}" />
+        </div>
+        <div style="margin-top:4px; font-weight:700; font-size:12px;">当前会话已记录性别（${escapeHtml(chatKey)}）：</div>
+        <div id="stbs-g-session-list" style="display:flex; flex-direction:column; gap:6px;"></div>
+    `;
+    body.appendChild(genCard);
+
+    genCard.querySelector('#stbs-g-autorec').onchange = (e) => { g.autoRecord = e.target.checked; saveSettings(); };
+    genCard.querySelector('#stbs-g-ai').onchange = (e) => { g.aiInferEnabled = e.target.checked; saveSettings(); };
+    genCard.querySelector('#stbs-g-provider').onchange = (e) => {
+        g.aiProvider = e.target.value;
+        genCard.querySelector('#stbs-g-custom-box').style.display = g.aiProvider === 'custom_openai' ? 'grid' : 'none';
+        saveSettings();
+    };
+    genCard.querySelector('#stbs-g-url').onchange = (e) => { g.customApiUrl = e.target.value.trim(); saveSettings(); };
+    genCard.querySelector('#stbs-g-key').onchange = (e) => { g.customApiKey = e.target.value.trim(); saveSettings(); };
+    genCard.querySelector('#stbs-g-model').onchange = (e) => { g.customModel = e.target.value.trim(); saveSettings(); };
+
+    const sesEl = genCard.querySelector('#stbs-g-session-list');
+    const sesEntries = Object.entries(curSession);
+    if (sesEntries.length === 0) {
+        sesEl.innerHTML = '<div class="stbs-muted">当前会话暂无自动记录。</div>';
+    } else {
+        sesEntries.forEach(([norm, val]) => {
+            const row = document.createElement('div');
+            row.className = 'stbs-row stbs-rule-item';
+            row.innerHTML = `
+                <span><b>${escapeHtml(norm)}</b> → ${val === 'female' ? '❤️ 女' : val === 'male' ? '💙 男' : '🩶 未知'}</span>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-promote">提升为全局</button>
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-del-ses">删除</button>
+                </div>
+            `;
+            row.querySelector('.stbs-promote').onclick = () => {
+                promoteGenderToGlobal(norm, val);
+                onRerenderAll();
+                renderModalContent();
+                notify(`已将「${norm}」提升为全局性别映射`, 'success');
+            };
+            row.querySelector('.stbs-del-ses').onclick = () => {
+                delete curSession[norm];
+                saveSettings();
+                onRerenderAll();
+                renderModalContent();
+            };
+            sesEl.appendChild(row);
+        });
+    }
+}

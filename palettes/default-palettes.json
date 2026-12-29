@@ -1,0 +1,441 @@
+{
+  "schemaVersion": "1.0.0",
+  "name": "ST-BubbleSkin Default Palette Pack",
+  "description": "默认角色色组与情绪家族胶囊色卡池（含日间/夜间双套高对比度配色与中文情绪词根）。",
+  "license": "CC-BY-4.0 / MIT (see sources)",
+  "sources": [
+    {
+      "name": "The Emotion Dictionary",
+      "url": "https://emotioninside.org/data/",
+      "license": "CC BY 4.0",
+      "usage": "情绪家族的基准色相与情绪色彩联想参考"
+    },
+    {
+      "name": "emotion-design-tokens",
+      "url": "https://github.com/RajKotwal/emotion-design-tokens",
+      "license": "MIT",
+      "usage": "valence / arousal 维度划分与 UI 语义设计令牌参考"
+    },
+    {
+      "name": "KCoEM (Korean/Cross-cultural Emotion Mapping)",
+      "url": "https://zenodo.org/records/21131097",
+      "license": "CC BY 4.0",
+      "usage": "东亚语境细粒度情绪归桶与轻量情绪家族聚类参考"
+    }
+  ],
+  "styles": [
+    { "id": "pill", "name": "圆润泡泡", "badge": "经典", "desc": "柔和饱满圆角 + 方向小尾巴" },
+    { "id": "card", "name": "直角卡片", "badge": "利落", "desc": "切角卡片 + 左侧强调色条" },
+    { "id": "glass", "name": "玻璃拟态", "badge": "通透", "desc": "轻量毛玻璃 + 顶部高光细线" },
+    { "id": "double", "name": "双线描边", "badge": "典雅", "desc": "外框偏置双线 + 书签精致感" },
+    { "id": "gradient", "name": "渐变斜切", "badge": "深邃", "desc": "135° 双色景深渐变 + 柔光边" },
+    { "id": "stamp", "name": "邮票齿边", "badge": "复古", "desc": "双层虚线邮票框 + 复古质感" },
+    { "id": "folded", "name": "信笺折角", "badge": "原创", "desc": "右上角立体折纸三角 + 细纹纸感" },
+    { "id": "neon", "name": "霓虹细框", "badge": "原创", "desc": "暗夜外发光细边 + 顶部霓虹光带" },
+    { "id": "scroll", "name": "云锦卷轴", "badge": "原创", "desc": "上下双饰边线 + 古风奇幻卷轴感" }
+  ],
+  "characterPalettes": [
+    {
+      "id": "wisteria-mist",
+      "name": "紫藤暮霭",
+      "enabled": true,
+      "preferredStyles": ["pill", "folded", "glass"],
+      "dark": {
+        "bg": "#271e38",
+        "bg2": "#1c152b",
+        "text": "#f1eafb",
+        "border": "#6e529e",
+        "accent": "#c099ff",
+        "avatarBg": "#d4b8ff",
+        "avatarText": "#2b1647"
+      },
+      "light": {
+        "bg": "#f5effc",
+        "bg2": "#ebe0fa",
+        "text": "#2c1d45",
+        "border": "#bfa3e8",
+        "accent": "#7447ba",
+        "avatarBg": "#d9c2fb",
+        "avatarText": "#2c184a"
+      }
+    },
+    {
+      "id": "glacier-ink",
+      "name": "冰川墨蓝",
+      "enabled": true,
+      "preferredStyles": ["card", "glass", "neon"],
+      "dark": {
+        "bg": "#18283a",
+        "bg2": "#101d2c",
+        "text": "#e7f1fb",
+        "border": "#3c6f9c",
+        "accent": "#7cc4fa",
+        "avatarBg": "#a8d8ff",
+        "avatarText": "#102a45"
+      },
+      "light": {
+        "bg": "#edf6fd",
+        "bg2": "#dfeefb",
+        "text": "#16304a",
+        "border": "#96c4ea",
+        "accent": "#226ca8",
+        "avatarBg": "#bddff9",
+        "avatarText": "#122d47"
+      }
+    },
+    {
+      "id": "camellia-rose",
+      "name": "山茶绯樱",
+      "enabled": true,
+      "preferredStyles": ["glass", "pill", "folded"],
+      "dark": {
+        "bg": "#361d29",
+        "bg2": "#28131d",
+        "text": "#fcebf2",
+        "border": "#9c4a6d",
+        "accent": "#f68cb7",
+        "avatarBg": "#ffb8d4",
+        "avatarText": "#4a152a"
+      },
+      "light": {
+        "bg": "#fdf0f5",
+        "bg2": "#fae1eb",
+        "text": "#471a2d",
+        "border": "#e6a3bf",
+        "accent": "#bf3f74",
+        "avatarBg": "#f9c5d9",
+        "avatarText": "#4b172c"
+      }
+    },
+    {
+      "id": "amber-hearth",
+      "name": "琥珀炉火",
+      "enabled": true,
+      "preferredStyles": ["double", "stamp", "scroll"],
+      "dark": {
+        "bg": "#342416",
+        "bg2": "#26190e",
+        "text": "#fbf0e4",
+        "border": "#996535",
+        "accent": "#f5b064",
+        "avatarBg": "#ffd099",
+        "avatarText": "#422408"
+      },
+      "light": {
+        "bg": "#fdf5eb",
+        "bg2": "#f9e9d6",
+        "text": "#45290d",
+        "border": "#e3b888",
+        "accent": "#b5671a",
+        "avatarBg": "#f9d6ad",
+        "avatarText": "#44260a"
+      }
+    },
+    {
+      "id": "celadon-jade",
+      "name": "青瓷松烟",
+      "enabled": true,
+      "preferredStyles": ["gradient", "scroll", "card"],
+      "dark": {
+        "bg": "#17302b",
+        "bg2": "#0f221e",
+        "text": "#e6f7f3",
+        "border": "#368070",
+        "accent": "#6ce0c6",
+        "avatarBg": "#a2f0de",
+        "avatarText": "#0d352c"
+      },
+      "light": {
+        "bg": "#ebf9f5",
+        "bg2": "#d9f2eb",
+        "text": "#123830",
+        "border": "#88cfc0",
+        "accent": "#1c806a",
+        "avatarBg": "#b4eadc",
+        "avatarText": "#0f362d"
+      }
+    },
+    {
+      "id": "indigo-starlight",
+      "name": "星夜靛青",
+      "enabled": true,
+      "preferredStyles": ["neon", "gradient", "card"],
+      "dark": {
+        "bg": "#1c2240",
+        "bg2": "#13172e",
+        "text": "#eaeeff",
+        "border": "#4d5eb0",
+        "accent": "#91a4ff",
+        "avatarBg": "#b8c4ff",
+        "avatarText": "#18204d"
+      },
+      "light": {
+        "bg": "#eff2fe",
+        "bg2": "#e0e6fc",
+        "text": "#1d254d",
+        "border": "#a2b0ec",
+        "accent": "#3f53b8",
+        "avatarBg": "#c5cffb",
+        "avatarText": "#1b224a"
+      }
+    },
+    {
+      "id": "crimson-velvet",
+      "name": "绛红丝绒",
+      "enabled": true,
+      "preferredStyles": ["double", "gradient", "scroll"],
+      "dark": {
+        "bg": "#381c1e",
+        "bg2": "#291214",
+        "text": "#fceceb",
+        "border": "#9e434a",
+        "accent": "#f5878f",
+        "avatarBg": "#ffb5ba",
+        "avatarText": "#4a1317"
+      },
+      "light": {
+        "bg": "#fdf0f0",
+        "bg2": "#fae0e1",
+        "text": "#4a181c",
+        "border": "#e6a1a6",
+        "accent": "#bd3c46",
+        "avatarBg": "#f9c2c6",
+        "avatarText": "#4a1519"
+      }
+    },
+    {
+      "id": "moss-parchment",
+      "name": "苔藓羊皮",
+      "enabled": true,
+      "preferredStyles": ["stamp", "folded", "double"],
+      "dark": {
+        "bg": "#242e1d",
+        "bg2": "#192114",
+        "text": "#eef5e8",
+        "border": "#5e7d47",
+        "accent": "#a5d481",
+        "avatarBg": "#c8ebb0",
+        "avatarText": "#213314"
+      },
+      "light": {
+        "bg": "#f3f8ee",
+        "bg2": "#e6f0dc",
+        "text": "#233616",
+        "border": "#aec998",
+        "accent": "#4d7a2d",
+        "avatarBg": "#cbe2b8",
+        "avatarText": "#203314"
+      }
+    },
+    {
+      "id": "coral-sunset",
+      "name": "珊瑚晚霞",
+      "enabled": true,
+      "preferredStyles": ["pill", "gradient", "glass"],
+      "dark": {
+        "bg": "#38211c",
+        "bg2": "#291713",
+        "text": "#fdefec",
+        "border": "#a65644",
+        "accent": "#ff9e85",
+        "avatarBg": "#ffc4b5",
+        "avatarText": "#4a1c12"
+      },
+      "light": {
+        "bg": "#fef2ef",
+        "bg2": "#fbe3dc",
+        "text": "#4a2016",
+        "border": "#eba998",
+        "accent": "#c44f33",
+        "avatarBg": "#fbc8ba",
+        "avatarText": "#4a1d13"
+      }
+    },
+    {
+      "id": "cyan-mirror",
+      "name": "沧溟水镜",
+      "enabled": true,
+      "preferredStyles": ["glass", "neon", "pill"],
+      "dark": {
+        "bg": "#142d36",
+        "bg2": "#0d2027",
+        "text": "#e6f7fc",
+        "border": "#2f7c94",
+        "accent": "#67d4f2",
+        "avatarBg": "#a1e6fa",
+        "avatarText": "#0c313d"
+      },
+      "light": {
+        "bg": "#ecf9fc",
+        "bg2": "#daf1f7",
+        "text": "#103440",
+        "border": "#88cadc",
+        "accent": "#187a96",
+        "avatarBg": "#b3e3f0",
+        "avatarText": "#0d323e"
+      }
+    },
+    {
+      "id": "plum-twilight",
+      "name": "梅子黄昏",
+      "enabled": true,
+      "preferredStyles": ["folded", "stamp", "double"],
+      "dark": {
+        "bg": "#331d33",
+        "bg2": "#241324",
+        "text": "#faecfa",
+        "border": "#8d498d",
+        "accent": "#e391e3",
+        "avatarBg": "#f2bdf2",
+        "avatarText": "#421442"
+      },
+      "light": {
+        "bg": "#fbf0fb",
+        "bg2": "#f5e0f5",
+        "text": "#421842",
+        "border": "#d99fd9",
+        "accent": "#993d99",
+        "avatarBg": "#ecc0ec",
+        "avatarText": "#401540"
+      }
+    },
+    {
+      "id": "slate-silver",
+      "name": "玄铁银霜",
+      "enabled": true,
+      "preferredStyles": ["card", "double", "neon"],
+      "dark": {
+        "bg": "#232730",
+        "bg2": "#181b22",
+        "text": "#eef0f5",
+        "border": "#5c6475",
+        "accent": "#aeb8cc",
+        "avatarBg": "#cbd3e3",
+        "avatarText": "#1e232e"
+      },
+      "light": {
+        "bg": "#f3f5f8",
+        "bg2": "#e6e9f0",
+        "text": "#1f2430",
+        "border": "#b5bdcc",
+        "accent": "#4d576b",
+        "avatarBg": "#cfd5e2",
+        "avatarText": "#1d222d"
+      }
+    }
+  ],
+  "moodBuckets": [
+    {
+      "id": "warm-affection",
+      "name": "柔暖爱意",
+      "valence": 0.85,
+      "arousal": 0.35,
+      "sourceRef": "The Emotion Dictionary (Tenderness/Affection) + emotion-design-tokens",
+      "dark": { "bg": "rgba(232, 108, 152, 0.24)", "border": "rgba(244, 143, 177, 0.58)", "text": "#ffd6e5" },
+      "light": { "bg": "rgba(225, 86, 134, 0.13)", "border": "rgba(209, 71, 118, 0.45)", "text": "#9e1c4a" },
+      "keywords": [
+        "温柔", "柔情", "宠溺", "爱意", "依恋", "心动", "羞涩", "害羞", "甜蜜", "暖意",
+        "柔和", "体贴", "怜惜", "心疼", "眷恋", "深情", "撒娇", "娇羞", "亲昵", "温存",
+        "动情", "倾慕", "痴迷", "暧昧", "柔", "甜", "宠", "恋", "羞", "暖", "爱"
+      ]
+    },
+    {
+      "id": "bright-joy",
+      "name": "明朗愉悦",
+      "valence": 0.9,
+      "arousal": 0.72,
+      "sourceRef": "The Emotion Dictionary (Joy/Playfulness) + KCoEM",
+      "dark": { "bg": "rgba(245, 176, 46, 0.24)", "border": "rgba(251, 202, 92, 0.58)", "text": "#ffebb8" },
+      "light": { "bg": "rgba(217, 142, 13, 0.14)", "border": "rgba(196, 123, 8, 0.45)", "text": "#8a4f00" },
+      "keywords": [
+        "开心", "愉悦", "欢喜", "欣喜", "雀跃", "兴奋", "得意", "调皮", "戏谑", "打趣",
+        "轻快", "爽朗", "明媚", "期待", "憧憬", "满足", "欣慰", "自豪", "顽皮", "偷笑",
+        "玩味", "促狭", "笑意", "乐", "喜", "欢", "悦", "甜笑", "灿烂", "畅快"
+      ]
+    },
+    {
+      "id": "calm-serene",
+      "name": "清冷平静",
+      "valence": 0.25,
+      "arousal": -0.65,
+      "sourceRef": "The Emotion Dictionary (Calm/Serenity) + emotion-design-tokens",
+      "dark": { "bg": "rgba(64, 189, 174, 0.22)", "border": "rgba(99, 217, 202, 0.54)", "text": "#c9faf2" },
+      "light": { "bg": "rgba(24, 148, 135, 0.13)", "border": "rgba(20, 128, 117, 0.42)", "text": "#0f5e56" },
+      "keywords": [
+        "平静", "冷静", "淡然", "冷淡", "漠然", "疏离", "克制", "从容", "镇定", "安宁",
+        "宁静", "淡漠", "理智", "沉稳", "冷峻", "冷清", "清冷", "慵懒", "惬意", "松弛",
+        "淡定", "无波", "面无表情", "冷", "淡", "静", "稳", "安", "闲适", "坦然"
+      ]
+    },
+    {
+      "id": "melancholy-grief",
+      "name": "沉郁哀伤",
+      "valence": -0.75,
+      "arousal": -0.45,
+      "sourceRef": "The Emotion Dictionary (Sadness/Melancholy) + KCoEM",
+      "dark": { "bg": "rgba(92, 138, 224, 0.24)", "border": "rgba(130, 169, 245, 0.58)", "text": "#d4e3ff" },
+      "light": { "bg": "rgba(56, 102, 196, 0.13)", "border": "rgba(48, 90, 176, 0.44)", "text": "#1f428a" },
+      "keywords": [
+        "悲伤", "难过", "失落", "委屈", "怅然", "落寞", "寂寞", "孤独", "低落", "沮丧",
+        "遗憾", "愧疚", "自责", "苦涩", "酸涩", "心酸", "绝望", "哀愁", "凄凉", "哽咽",
+        "伤感", "感伤", "感慨", "唏嘘", "无奈", "疲惫", "倦怠", "悲", "哀", "痛", "泪", "泣", "愁", "孤"
+      ]
+    },
+    {
+      "id": "anger-fierce",
+      "name": "烈怒凌厉",
+      "valence": -0.85,
+      "arousal": 0.9,
+      "sourceRef": "The Emotion Dictionary (Anger/Fury) + emotion-design-tokens",
+      "dark": { "bg": "rgba(232, 74, 86, 0.26)", "border": "rgba(247, 114, 124, 0.62)", "text": "#ffd4d8" },
+      "light": { "bg": "rgba(214, 48, 62, 0.14)", "border": "rgba(191, 38, 51, 0.46)", "text": "#961823" },
+      "keywords": [
+        "愤怒", "暴怒", "生气", "恼火", "恼怒", "愤恨", "怨恨", "敌意", "杀意", "阴沉",
+        "冷厉", "凌厉", "不悦", "烦躁", "厌恶", "嫌弃", "鄙夷", "讽刺", "嘲讽", "讥讽",
+        "冷笑", "咬牙", "压抑怒火", "醋意", "吃醋", "嫉妒", "怒", "火", "气", "恨", "厌", "恶", "凶"
+      ]
+    },
+    {
+      "id": "alert-tense",
+      "name": "警觉紧张",
+      "valence": -0.35,
+      "arousal": 0.82,
+      "sourceRef": "The Emotion Dictionary (Fear/Vigilance) + emotion-design-tokens",
+      "dark": { "bg": "rgba(238, 126, 52, 0.25)", "border": "rgba(250, 159, 97, 0.6)", "text": "#ffe0c7" },
+      "light": { "bg": "rgba(217, 102, 26, 0.14)", "border": "rgba(196, 87, 16, 0.46)", "text": "#8f3d06" },
+      "keywords": [
+        "警觉", "警惕", "戒备", "紧张", "慌张", "惊慌", "害怕", "恐惧", "胆怯", "忐忑",
+        "不安", "焦虑", "焦急", "急切", "惊愕", "震惊", "错愕", "诧异", "惊讶", "心虚",
+        "尴尬", "窘迫", "局促", "防备", "紧绷", "凝重", "严肃", "惊", "慌", "怕", "惧", "警", "紧", "急"
+      ]
+    },
+    {
+      "id": "mystic-musing",
+      "name": "深思幽微",
+      "valence": 0.05,
+      "arousal": 0.15,
+      "sourceRef": "The Emotion Dictionary (Curiosity/Contemplation) + KCoEM",
+      "dark": { "bg": "rgba(162, 114, 240, 0.24)", "border": "rgba(190, 150, 252, 0.58)", "text": "#e8d9ff" },
+      "light": { "bg": "rgba(126, 74, 212, 0.13)", "border": "rgba(108, 59, 191, 0.44)", "text": "#502399" },
+      "keywords": [
+        "思索", "沉思", "若有所思", "疑惑", "困惑", "好奇", "试探", "打量", "审视", "怀疑",
+        "猜忌", "神秘", "幽深", "诡谲", "复杂", "微妙", "口是心非", "别扭", "傲娇", "纠结",
+        "犹豫", "迟疑", "恍然", "顿悟", "算计", "深意", "疑", "思", "惑", "迷", "探", "幽"
+      ]
+    },
+    {
+      "id": "firm-resolve",
+      "name": "笃定执着",
+      "valence": 0.45,
+      "arousal": 0.55,
+      "sourceRef": "emotion-design-tokens (Determination/Confidence) + KCoEM",
+      "dark": { "bg": "rgba(116, 194, 88, 0.23)", "border": "rgba(148, 222, 122, 0.56)", "text": "#d8f7cc" },
+      "light": { "bg": "rgba(74, 156, 46, 0.13)", "border": "rgba(61, 135, 36, 0.44)", "text": "#296314" },
+      "keywords": [
+        "坚定", "笃定", "自信", "果断", "决绝", "执着", "认真", "郑重", "诚恳", "真诚",
+        "坦诚", "敬重", "钦佩", "感激", "感谢", "安心", "释然", "宽慰", "豪迈", "飒爽",
+        "霸气", "强势", "傲然", "倔强", "不屈", "坚", "定", "信", "诚", "决", "飒"
+      ]
+    }
+  ]
+}

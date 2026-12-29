@@ -1,0 +1,691 @@
+/**
+ * ST-BubbleSkin · 多规则分组解析器 + DOM 原位包裹渲染引擎
+ *
+ * 核心保障：
+ * 1. 不劫持酒馆原生 Markdown 渲染，不修改原始 chat[msgId].mes
+ * 2. 跳过 pre/code/details/script/style 与非标记节点，100% 保留生图插件 <img data-ld-hash> 及旁白 DOM
+ * 3. 同时支持：
+ *    - 块级规则：[[BUBBLE|type=...|name=...|mood=...]] ... [[END]] 及兼容 <<BUBBLE|...>> ... <<END>>
+ *    - 分组单行/行内兼容规则（对白组 + 心声组，可自由开关、自定义多条规则同时生效）
+ *    - 流式未闭合气泡与半截开始行静默占位，不丢正文、不闪源码
+ */
+
+import {
+    cleanDisplayName,
+    getAvatarGlyph,
+    isUnknownName,
+    normalizeName,
+    toHalfWidth,
+} from './utils.js';
+import { getSettings, getSTContext } from './settings.js';
+import { resolveCharacterVisual, resolveMoodBucket } from './palettes.js';
+import { resolveGender, scheduleGenderInference } from './gender.js';
+
+/** 绝不穿透解析的标签（保护代码块、思维链、脚本与已渲染气泡） */
+const SKIP_TAGS = new Set(['PRE', 'CODE', 'SCRIPT', 'STYLE', 'TEXTAREA', 'DETAILS', 'SUMMARY', 'SVG']);
+
+/**
+ * 解析块头属性串，如 `type=对白|name=林晚|mood=温柔`
+ * 也兼容省略 mood，或用全角竖线 `｜`
+ */
+export function parseHeaderAttrs(attrStr) {
+    const raw = toHalfWidth(String(attrStr || '')).trim();
+    const parts = raw.split(/[|｜]/).map((s) => s.trim()).filter(Boolean);
+    const map = {};
+    for (const part of parts) {
+        const eq = part.indexOf('=');
+        if (eq > 0) {
+            const k = part.slice(0, eq).trim().toLowerCase();
+            const v = part.slice(eq + 1).trim();
+            map[k] = v;
+        }
+    }
+    const rawType = (map.type || map.kind || map.t || '').trim().toLowerCase();
+    let type = 'dialogue';
+    if (/^(心声|内心|独白|心理|想法|thought|inner|mind)$/.test(rawType)) {
+        type = 'thought';
+    } else if (/^(对白|对话|说话|台词|speech|dialogue|say)$/.test(rawType)) {
+        type = 'dialogue';
+    }
+
+    const name = map.name || map.speaker || map.char || map.n || '';
+    const mood = map.mood || map.emotion || map.emo || map.m || '';
+    return { type, name, mood };
+}
+
+/**
+ * 编译当前启用的所有规则组（无效正则安全跳过，不崩页面）
+ */
+export function compileActiveRules(ruleGroups) {
+    const groups = ruleGroups || getSettings().ruleGroups || {};
+    const blocks = [];
+    for (const r of (groups.blockRules || [])) {
+        if (!r || !r.enabled || !r.openPattern || !r.closePattern) continue;
+        try {
+            blocks.push({
+                ...r,
+                openRe: new RegExp(r.openPattern, 'u'),
+                closeRe: new RegExp(r.closePattern, 'u'),
+            });
+        } catch (err) {
+            console.warn('[ST-BubbleSkin] 块规则正则无效，已跳过:', r.name, err);
+        }
+    }
+
+    const singles = [];
+    const pushSingle = (list, fixedType) => {
+        for (const r of (list || [])) {
+            if (!r || !r.enabled || !r.pattern) continue;
+            try {
+                singles.push({
+                    ...r,
+                    fixedType,
+                    re: new RegExp(r.pattern, 'u'),
+                });
+            } catch (err) {
+                console.warn('[ST-BubbleSkin] 单行规则正则无效，已跳过:', r.name, err);
+            }
+        }
+    };
+    pushSingle(groups.dialogueRules, 'dialogue');
+    pushSingle(groups.thoughtRules, 'thought');
+
+    return { blocks, singles };
+}
+
+/**
+ * 检测文本是否是“流式输出到一半的未闭合开始标记”
+ */
+function isPartialOpenLine(trimmedText) {
+    if (!trimmedText) return false;
+    return (
+        /^\[{1,2}BUBBLE(?:\|[^\]]*)?$/i.test(trimmedText) ||
+        /^<{1,2}BUBBLE(?:\|[^>]*)?$/i.test(trimmedText) ||
+        /^\[{1,2}END?\]?$/i.test(trimmedText) ||
+        /^<{1,2}END?>?$/i.test(trimmedText)
+    );
+}
+
+/**
+ * 快速预检一个 DOM 子树是否可能命中任何启用规则
+ */
+function mightContainMarker(text, compiled) {
+    if (!text || !text.trim()) return false;
+    // 块开始/结束预检
+    for (const b of compiled.blocks) {
+        const lines = text.split(/\r?\n/);
+        for (const ln of lines) {
+            const t = ln.trim();
+            if (!t) continue;
+            if (b.openRe.test(t) || b.closeRe.test(t) || isPartialOpenLine(t)) return true;
+        }
+    }
+    // 单行规则预检
+    for (const s of compiled.singles) {
+        const lines = text.split(/\r?\n/);
+        for (const ln of lines) {
+            if (s.re.test(ln.trim())) return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * 尝试匹配一条单行规则（对白组或心声组）
+ */
+function matchSingleRule(trimmedText, compiled) {
+    for (const rule of compiled.singles) {
+        const m = trimmedText.match(rule.re);
+        if (!m) continue;
+        const name = rule.nameGroup > 0 ? (m[rule.nameGroup] || '').trim() : '';
+        const mood = rule.moodGroup > 0 ? (m[rule.moodGroup] || '').trim() : '';
+        const body = rule.bodyGroup > 0 ? (m[rule.bodyGroup] || '').trim() : '';
+        if (!body && !name) continue;
+        return {
+            ruleId: rule.id,
+            ruleName: rule.name,
+            type: rule.fixedType,
+            name,
+            mood,
+            body,
+        };
+    }
+    return null;
+}
+
+/**
+ * 尝试匹配块开始行
+ */
+function matchBlockOpen(trimmedText, compiled) {
+    for (const b of compiled.blocks) {
+        const m = trimmedText.match(b.openRe);
+        if (m) {
+            const attrs = parseHeaderAttrs(m[1] || '');
+            return { blockRule: b, ...attrs };
+        }
+    }
+    return null;
+}
+
+/**
+ * 尝试匹配块结束行
+ */
+function matchBlockClose(trimmedText, blockRule, compiled) {
+    if (blockRule && blockRule.closeRe.test(trimmedText)) return true;
+    for (const b of compiled.blocks) {
+        if (b.closeRe.test(trimmedText)) return true;
+    }
+    return false;
+}
+
+/**
+ * 判断一个容器元素（如 <p>）能否安全拆成按 <br> / \n 分割的逻辑行
+ * 注意：仅对纯文本/内联元素构成的段落拆分，跳过含特殊块级或媒体组件的节点
+ */
+function splitElementToLogicalLines(el) {
+    const lines = [];
+    let currentNodes = [];
+
+    const flush = () => {
+        // 去掉空行？保留仅包含空白文本节点的行以便正文分段，但标记行用 trimmed 判断
+        if (currentNodes.length > 0) {
+            lines.push({ kind: 'inline-line', nodes: currentNodes });
+            currentNodes = [];
+        }
+    };
+
+    const children = Array.from(el.childNodes);
+    for (const child of children) {
+        if (child.nodeType === Node.ELEMENT_NODE && child.tagName === 'BR') {
+            flush();
+            continue;
+        }
+        if (child.nodeType === Node.TEXT_NODE && child.nodeValue.includes('\n')) {
+            const parts = child.nodeValue.split(/\r?\n/);
+            parts.forEach((part, idx) => {
+                if (part.length > 0) {
+                    currentNodes.push(document.createTextNode(part));
+                }
+                if (idx < parts.length - 1) {
+                    flush();
+                }
+            });
+            continue;
+        }
+        currentNodes.push(child);
+    }
+    flush();
+    return lines;
+}
+
+/**
+ * 从逻辑项提取纯文本（用于匹配标记行）
+ */
+function getItemText(item) {
+    if (item.kind === 'node') {
+        return item.node.textContent || '';
+    }
+    return item.nodes.map((n) => n.textContent || '').join('');
+}
+
+/**
+ * 将逻辑项还原成可插入 DOM 的节点（原位移动已有节点，绝不销毁重写）
+ */
+function itemToDomNode(item, asParagraph = true) {
+    if (item.kind === 'node') {
+        return item.node;
+    }
+    if (asParagraph) {
+        const p = document.createElement('p');
+        p.className = 'stbs-p';
+        for (const n of item.nodes) p.appendChild(n);
+        return p;
+    }
+    const frag = document.createDocumentFragment();
+    for (const n of item.nodes) frag.appendChild(n);
+    return frag;
+}
+
+/**
+ * 判断某节点是否已经是气泡、生图浮层或需跳过保护的节点
+ */
+function isProtectedNode(node) {
+    if (node.nodeType !== Node.ELEMENT_NODE) return false;
+    if (SKIP_TAGS.has(node.tagName)) return true;
+    if (node.classList?.contains('stbs-bubble')) return true;
+    if (node.classList?.contains('stbs-pending')) return true;
+    if (node.id && node.id.startsWith('ld-')) return true;
+    return false;
+}
+
+/**
+ * 构造气泡 DOM 元素
+ */
+export function buildBubbleElement({
+    type,
+    rawName,
+    rawMood,
+    bodyNodes,
+    bodyText,
+    streaming = false,
+    themeMode = 'dark',
+    unknownIndex = 0,
+    messageSeed = '',
+    alignUserRight = false,
+    userName = '',
+    contextText = '',
+    onGenderUpdated = null,
+}) {
+    const unknown = isUnknownName(rawName);
+    const displayName = cleanDisplayName(rawName);
+    const norm = normalizeName(displayName);
+    const glyph = getAvatarGlyph(displayName);
+
+    const { palette, style } = resolveCharacterVisual({
+        rawName: displayName,
+        isUnknown: unknown,
+        unknownIndex,
+        messageSeed,
+    });
+
+    const moodResult = rawMood ? resolveMoodBucket(rawMood) : null;
+    const genderInfo = resolveGender(displayName, unknown);
+
+    // 仅在非流式定稿时排队触发可选异步性别补全
+    if (!streaming && !unknown && genderInfo.source === 'unknown') {
+        scheduleGenderInference(displayName, contextText, onGenderUpdated);
+    }
+
+    const isUserBubble = Boolean(
+        alignUserRight &&
+        userName &&
+        !unknown &&
+        norm === normalizeName(userName),
+    );
+
+    const root = document.createElement('div');
+    root.className = [
+        'stbs-bubble',
+        type === 'thought' ? 'stbs-thought' : 'stbs-dialogue',
+        `stbs-style-${style?.id || 'pill'}`,
+        `stbs-theme-${themeMode}`,
+        streaming ? 'stbs-streaming' : '',
+        isUserBubble ? 'stbs-align-right' : '',
+    ].filter(Boolean).join(' ');
+
+    root.dataset.stbsType = type;
+    root.dataset.stbsName = displayName;
+    root.dataset.stbsNorm = norm;
+    root.dataset.stbsGender = genderInfo.gender;
+    root.dataset.stbsStyle = style?.id || 'pill';
+    root.dataset.stbsPalette = palette?.id || '';
+    if (rawMood) root.dataset.stbsMood = rawMood;
+    if (moodResult?.bucket?.id) root.dataset.stbsMoodBucket = moodResult.bucket.id;
+
+    // 注入色组 CSS 变量（完全按当前明暗模式取值）
+    const pColors = palette ? (palette[themeMode] || palette.dark || palette.light) : null;
+    if (pColors) {
+        root.style.setProperty('--stbs-bg', pColors.bg);
+        root.style.setProperty('--stbs-bg2', pColors.bg2 || pColors.bg);
+        root.style.setProperty('--stbs-text', pColors.text);
+        root.style.setProperty('--stbs-border', pColors.border);
+        root.style.setProperty('--stbs-accent', pColors.accent);
+        root.style.setProperty('--stbs-av-bg', pColors.avatarBg);
+        root.style.setProperty('--stbs-av-text', pColors.avatarText || '#1e1e2e');
+    }
+
+    // 注入独立心情胶囊 CSS 变量（与角色色组完全解耦）
+    if (moodResult?.bucket) {
+        const mColors = moodResult.bucket[themeMode] || moodResult.bucket.dark;
+        if (mColors) {
+            root.style.setProperty('--stbs-mood-bg', mColors.bg);
+            root.style.setProperty('--stbs-mood-border', mColors.border);
+            root.style.setProperty('--stbs-mood-text', mColors.text);
+        }
+    }
+
+    // 头像 + 性别爱心角标
+    const avatar = document.createElement('div');
+    avatar.className = 'stbs-avatar';
+    avatar.title = `${displayName}${genderInfo.gender === 'female' ? ' · 女' : genderInfo.gender === 'male' ? ' · 男' : ' · 未知'}`;
+    const glyphEl = document.createElement('span');
+    glyphEl.className = 'stbs-avatar-glyph';
+    glyphEl.textContent = glyph;
+    if (glyph.length >= 2) glyphEl.classList.add('stbs-glyph-duo');
+    avatar.appendChild(glyphEl);
+
+    const heart = document.createElement('span');
+    heart.className = `stbs-heart stbs-heart-${genderInfo.gender}`;
+    heart.textContent = '♥';
+    heart.setAttribute('aria-hidden', 'true');
+    avatar.appendChild(heart);
+
+    // 右侧列：外部上方元信息（姓名 + 心声小徽标 + 心情胶囊）+ 气泡本体
+    const col = document.createElement('div');
+    col.className = 'stbs-col';
+
+    const meta = document.createElement('div');
+    meta.className = 'stbs-meta';
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'stbs-name';
+    nameEl.textContent = displayName;
+    meta.appendChild(nameEl);
+
+    if (type === 'thought') {
+        const tBadge = document.createElement('span');
+        tBadge.className = 'stbs-thought-badge';
+        tBadge.textContent = '心声';
+        meta.appendChild(tBadge);
+    }
+
+    if (rawMood && rawMood.trim()) {
+        const moodEl = document.createElement('span');
+        moodEl.className = 'stbs-mood';
+        moodEl.textContent = rawMood.trim();
+        if (moodResult?.bucket?.name) {
+            moodEl.title = `情绪桶：${moodResult.bucket.name}`;
+        }
+        meta.appendChild(moodEl);
+    }
+
+    col.appendChild(meta);
+
+    // 气泡本体容器（含心声思考小圆点链 / 样式装饰）
+    const bodyWrap = document.createElement('div');
+    bodyWrap.className = 'stbs-body-wrap';
+
+    if (type === 'thought') {
+        const dots = document.createElement('span');
+        dots.className = 'stbs-thought-dots';
+        dots.setAttribute('aria-hidden', 'true');
+        dots.innerHTML = '<i></i><i></i>';
+        bodyWrap.appendChild(dots);
+    }
+
+    const body = document.createElement('div');
+    body.className = 'stbs-body';
+
+    if (Array.isArray(bodyNodes) && bodyNodes.length > 0) {
+        for (const n of bodyNodes) {
+            body.appendChild(n);
+        }
+    } else if (bodyText !== undefined) {
+        body.textContent = bodyText;
+    }
+
+    if (streaming) {
+        const cursor = document.createElement('span');
+        cursor.className = 'stbs-stream-cursor';
+        cursor.setAttribute('aria-hidden', 'true');
+        body.appendChild(cursor);
+    }
+
+    bodyWrap.appendChild(body);
+    col.appendChild(bodyWrap);
+
+    root.appendChild(avatar);
+    root.appendChild(col);
+    return root;
+}
+
+/**
+ * 原位扫描并渲染单条消息的 `.mes_text` 容器
+ * @param {HTMLElement} mesTextEl
+ * @param {object} options
+ * @returns {number} 渲染生成的气泡数量
+ */
+export function renderMessageElement(mesTextEl, options = {}) {
+    if (!mesTextEl) return 0;
+    const settings = getSettings();
+    if (!settings.enabled) return 0;
+
+    const {
+        streaming = false,
+        themeMode = 'dark',
+        messageSeed = '',
+        onGenderUpdated = null,
+    } = options;
+
+    const compiled = compileActiveRules(settings.ruleGroups);
+    if (compiled.blocks.length === 0 && compiled.singles.length === 0) return 0;
+
+    // 快速短路：整楼没有任何标记文本时完全不触碰 DOM
+    const fullText = mesTextEl.textContent || '';
+    if (!mightContainMarker(fullText, compiled)) {
+        return 0;
+    }
+
+    const ctx = getSTContext();
+    const userName = ctx?.name1 || '';
+
+    // 第 1 步：把顶层子节点整理成逻辑项流（未命中标记的节点完整保留原对象！）
+    const items = [];
+    const topNodes = Array.from(mesTextEl.childNodes);
+
+    for (const node of topNodes) {
+        if (isProtectedNode(node)) {
+            items.push({ kind: 'node', node, protected: true });
+            continue;
+        }
+        if (node.nodeType === Node.TEXT_NODE) {
+            if (!node.nodeValue.trim()) {
+                items.push({ kind: 'node', node, protected: false });
+                continue;
+            }
+            const parts = node.nodeValue.split(/\r?\n/);
+            for (const part of parts) {
+                if (part.trim().length > 0) {
+                    items.push({ kind: 'inline-line', nodes: [document.createTextNode(part)] });
+                }
+            }
+            continue;
+        }
+        if (node.nodeType === Node.ELEMENT_NODE && node.tagName === 'P') {
+            // 如果该段落不含任何特殊嵌套块元素（div/table/pre/img[data-ld-hash]）且内部可能含多行标记，拆成逻辑行
+            const hasSpecialChild = node.querySelector('img[data-ld-hash], pre, code, div, table, details, blockquote');
+            if (!hasSpecialChild && mightContainMarker(node.textContent || '', compiled)) {
+                const subLines = splitElementToLogicalLines(node);
+                items.push(...subLines);
+                continue;
+            }
+            items.push({ kind: 'node', node, protected: false });
+            continue;
+        }
+        items.push({ kind: 'node', node, protected: false });
+    }
+
+    // 第 2 步：状态机扫描并组装输出节点（原位移动已有节点，绝不销毁旁白和图片）
+    const outNodes = [];
+    let currentBlock = null;
+    let unknownCounter = 0;
+    let bubbleCount = 0;
+
+    const finalizeBlock = (isStreamingBlock) => {
+        if (!currentBlock) return;
+        const unknown = isUnknownName(currentBlock.name);
+        const uIdx = unknown ? unknownCounter++ : 0;
+        const bodyNodes = currentBlock.items.map((it) => itemToDomNode(it, true));
+        const bbl = buildBubbleElement({
+            type: currentBlock.type,
+            rawName: currentBlock.name,
+            rawMood: currentBlock.mood,
+            bodyNodes,
+            streaming: isStreamingBlock,
+            themeMode,
+            unknownIndex: uIdx,
+            messageSeed,
+            alignUserRight: settings.alignUserRight,
+            userName,
+            contextText: fullText,
+            onGenderUpdated,
+        });
+        outNodes.push(bbl);
+        bubbleCount++;
+        currentBlock = null;
+    };
+
+    for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const text = getItemText(item);
+        const trimmed = text.trim();
+
+        // 已受保护的节点（如生图插件节点 / 代码块）：若在块内直接收入，否则原样放回
+        if (item.protected) {
+            if (currentBlock) {
+                currentBlock.items.push(item);
+            } else {
+                outNodes.push(item.node);
+            }
+            continue;
+        }
+
+        // 流式半截标记行（只在流式且位于最后几行时静默过渡占位，避免闪源码）
+        if (streaming && i >= items.length - 2 && isPartialOpenLine(trimmed)) {
+            if (!currentBlock) {
+                const ph = document.createElement('div');
+                ph.className = `stbs-pending stbs-theme-${themeMode}`;
+                ph.innerHTML = '<span class="stbs-pending-dot"></span><span>气泡生成中…</span>';
+                outNodes.push(ph);
+            }
+            continue;
+        }
+
+        // 检查是否命中块开始行
+        const openHit = matchBlockOpen(trimmed, compiled);
+        if (openHit) {
+            // 若上一个块未闭合，遇到新开始行立刻收尾定稿，不丢内容
+            if (currentBlock) finalizeBlock(false);
+            currentBlock = {
+                blockRule: openHit.blockRule,
+                type: openHit.type,
+                name: openHit.name,
+                mood: openHit.mood,
+                items: [],
+            };
+            continue;
+        }
+
+        // 若正在块内，检查是否命中结束行
+        if (currentBlock) {
+            if (matchBlockClose(trimmed, currentBlock.blockRule, compiled)) {
+                finalizeBlock(false);
+                continue;
+            }
+            if (trimmed.length > 0 || (item.kind === 'node' && item.node.nodeType === Node.ELEMENT_NODE)) {
+                currentBlock.items.push(item);
+            }
+            continue;
+        }
+
+        // 不在块内：检查单行/行内兼容规则（对白组 & 心声组）
+        const singleHit = matchSingleRule(trimmed, compiled);
+        if (singleHit) {
+            const unknown = isUnknownName(singleHit.name);
+            const uIdx = unknown ? unknownCounter++ : 0;
+            const bbl = buildBubbleElement({
+                type: singleHit.type,
+                rawName: singleHit.name,
+                rawMood: singleHit.mood,
+                bodyText: singleHit.body,
+                streaming: false,
+                themeMode,
+                unknownIndex: uIdx,
+                messageSeed,
+                alignUserRight: settings.alignUserRight,
+                userName,
+                contextText: fullText,
+                onGenderUpdated,
+            });
+            outNodes.push(bbl);
+            bubbleCount++;
+            continue;
+        }
+
+        // 旁白普通文本：原样保留
+        outNodes.push(itemToDomNode(item, true));
+    }
+
+    // 文末未闭合块处理：流式中标记为进行中气泡，流结束自动定稿，绝不丢内容
+    if (currentBlock) {
+        finalizeBlock(streaming);
+    }
+
+    // 若整楼最终没产生任何气泡或占位，不做多余改写
+    if (bubbleCount === 0 && !outNodes.some((n) => n.classList?.contains('stbs-pending'))) {
+        return 0;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const n of outNodes) {
+        frag.appendChild(n);
+    }
+    mesTextEl.replaceChildren(frag);
+    return bubbleCount;
+}
+
+/**
+ * 纯文本规则测试器（供配置面板里的“规则实时测试”功能使用）
+ */
+export function testParseText(rawText, ruleGroups) {
+    const compiled = compileActiveRules(ruleGroups);
+    const lines = String(rawText || '').split(/\r?\n/);
+    const results = [];
+    let current = null;
+
+    const flush = (unclosed) => {
+        if (!current) return;
+        results.push({
+            kind: 'bubble',
+            type: current.type,
+            name: cleanDisplayName(current.name),
+            mood: current.mood,
+            body: current.lines.join('\n').trim(),
+            ruleName: current.ruleName,
+            unclosed,
+        });
+        current = null;
+    };
+
+    for (const line of lines) {
+        const trimmed = line.trim();
+        const openHit = matchBlockOpen(trimmed, compiled);
+        if (openHit) {
+            if (current) flush(true);
+            current = {
+                blockRule: openHit.blockRule,
+                ruleName: openHit.blockRule.name,
+                type: openHit.type,
+                name: openHit.name,
+                mood: openHit.mood,
+                lines: [],
+            };
+            continue;
+        }
+        if (current) {
+            if (matchBlockClose(trimmed, current.blockRule, compiled)) {
+                flush(false);
+            } else {
+                current.lines.push(line);
+            }
+            continue;
+        }
+        if (!trimmed) continue;
+        const singleHit = matchSingleRule(trimmed, compiled);
+        if (singleHit) {
+            results.push({
+                kind: 'bubble',
+                type: singleHit.type,
+                name: cleanDisplayName(singleHit.name),
+                mood: singleHit.mood,
+                body: singleHit.body,
+                ruleName: singleHit.ruleName,
+                unclosed: false,
+            });
+        } else {
+            results.push({ kind: 'narration', body: line });
+        }
+    }
+    if (current) flush(true);
+    return results;
+}

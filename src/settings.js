@@ -1,0 +1,254 @@
+/**
+ * ST-BubbleSkin · 配置持久化与规则分组数据模型
+ */
+
+import { deepClone } from './utils.js';
+
+export const EXTENSION_KEY = 'st_bubble_skin';
+const LOCAL_FALLBACK_KEY = 'ST_BubbleSkin_Settings_v1';
+
+/**
+ * 内置默认解析规则（分「对白组」「心声组」及「通用块组」）
+ * 用户可自由开启/关闭、新增、修改、删除任意规则，支持同时生效兼容历史聊天记录。
+ */
+export function createDefaultRuleGroups() {
+    return {
+        /** 块级标记规则（推荐默认，支持多行正文、原生 Markdown 与流式未闭合） */
+        blockRules: [
+            {
+                id: 'builtin-block-brackets',
+                name: '默认块标记 [[BUBBLE|...]] ... [[END]]',
+                enabled: true,
+                builtin: true,
+                openPattern: '^\\s*\\[\\[BUBBLE\\|([^\\]\\r\\n]+)\\]\\]\\s*$',
+                closePattern: '^\\s*\\[\\[END\\]\\]\\s*$',
+                desc: '推荐格式：[[BUBBLE|type=对白|name=林晚|mood=温柔]] ... [[END]]（可省略 mood）',
+            },
+            {
+                id: 'builtin-block-angle',
+                name: '兼容旧块标记 <<BUBBLE|...>> ... <<END>>',
+                enabled: true,
+                builtin: true,
+                openPattern: '^\\s*<<BUBBLE\\|([^>\\r\\n]+)>>\\s*$',
+                closePattern: '^\\s*<<END>>\\s*$',
+                desc: '向下兼容尖括号块格式（若未被 DOMPurify 清洗时生效）',
+            },
+        ],
+        /** 对白组单行/行内兼容规则（匹配多角色卡旧格式，可同时开启多条） */
+        dialogueRules: [
+            {
+                id: 'builtin-dlg-cjk-4',
+                name: '旧格式【对话|姓名|心情|正文】',
+                enabled: true,
+                builtin: true,
+                pattern: '^[\\s]*[【\\[](?:对话|对白|说话|台词|speech|dialogue)[|｜]([^|｜】\\]]+)[|｜]([^|｜】\\]]{1,12})[|｜]([\\s\\S]+?)[】\\]][\\s]*$',
+                nameGroup: 1,
+                moodGroup: 2,
+                bodyGroup: 3,
+                desc: '兼容 4 段历史对白，如【对话|知薇|温柔|你回来啦。】',
+            },
+            {
+                id: 'builtin-dlg-cjk-3',
+                name: '旧格式【对话|姓名|正文】（无心情）',
+                enabled: true,
+                builtin: true,
+                pattern: '^[\\s]*[【\\[](?:对话|对白|说话|台词|speech|dialogue)[|｜]([^|｜】\\]]+)[|｜]([\\s\\S]+?)[】\\]][\\s]*$',
+                nameGroup: 1,
+                moodGroup: 0,
+                bodyGroup: 2,
+                desc: '兼容无心情无性别的历史对白，如【对话|知薇|你回来啦。】',
+            },
+            {
+                id: 'builtin-dlg-colon',
+                name: '可选：姓名：「对白」（默认关闭）',
+                enabled: false,
+                builtin: true,
+                pattern: '^\\s*([^\\s:：\\[\\]【】<>]{1,12})\\s*[:：]\\s*[「“]([^」”]+)[」”]\\s*$',
+                nameGroup: 1,
+                moodGroup: 0,
+                bodyGroup: 2,
+                desc: '适合传统剧本式历史记录，如 林晚：「快进来吧。」（按需开启）',
+            },
+        ],
+        /** 心声组单行/行内兼容规则（匹配多角色卡旧格式，可同时开启多条） */
+        thoughtRules: [
+            {
+                id: 'builtin-tht-cjk-4',
+                name: '旧格式【心声|姓名|心情|正文】',
+                enabled: true,
+                builtin: true,
+                pattern: '^[\\s]*[【\\[](?:心声|内心|独白|心理|想法|thought|inner)[|｜]([^|｜】\\]]+)[|｜]([^|｜】\\]]{1,12})[|｜]([\\s\\S]+?)[】\\]][\\s]*$',
+                nameGroup: 1,
+                moodGroup: 2,
+                bodyGroup: 3,
+                desc: '兼容 4 段历史心声，如【心声|沈砚|口是心非|她应该还没发现。】',
+            },
+            {
+                id: 'builtin-tht-cjk-3',
+                name: '旧格式【心声|姓名|正文】（无心情）',
+                enabled: true,
+                builtin: true,
+                pattern: '^[\\s]*[【\\[](?:心声|内心|独白|心理|想法|thought|inner)[|｜]([^|｜】\\]]+)[|｜]([\\s\\S]+?)[】\\]][\\s]*$',
+                nameGroup: 1,
+                moodGroup: 0,
+                bodyGroup: 2,
+                desc: '兼容无心情无性别的历史心声，如【心声|角色姓名|心声内容】',
+            },
+        ],
+    };
+}
+
+export function createDefaultSettings() {
+    return {
+        enabled: true,
+        /** 主题模式：auto | dark | light */
+        themeMode: 'auto',
+        /** 是否让 {{user}} 角色气泡靠右显示（默认 false：全部左对齐） */
+        alignUserRight: false,
+        /** 悬浮球按钮显示与位置 */
+        fabVisible: true,
+        fabPos: { side: 'right', topPercent: 68 },
+        /** 样式启用状态（默认 9 种全开） */
+        disabledStyles: [],
+        /** 角色色组覆盖/禁用与自定义色组 */
+        disabledPalettes: [],
+        customPalettes: [],
+        /** 覆盖内置色组的编辑副本（按 palette.id 存储） */
+        editedBuiltinPalettes: {},
+        /** 用户手动心情映射：{ [normalizedMood]: bucketId } */
+        moodOverrides: {},
+        /** 角色手动覆盖：{ [normalizedName]: { paletteId?, styleId?, gender?, rerollSalt? } } */
+        characterOverrides: {},
+        /** 性别三层存储与可选模型补全 */
+        gender: {
+            /** 自动记录开关（开启后允许会话级自动缓存与补全写回） */
+            autoRecord: true,
+            /** 可选异步模型补全（默认关闭，防并发抢锁和额外耗费） */
+            aiInferEnabled: false,
+            /** 补全模式：st_quiet（酒馆当前 API） | custom_openai（自定义轻量小模型） */
+            aiProvider: 'st_quiet',
+            customApiUrl: '',
+            customApiKey: '',
+            customModel: '',
+            /** 会话级记录：{ [chatId]: { [normalizedName]: 'female' | 'male' | 'unknown' } } */
+            sessionCache: {},
+        },
+        /** 规则分组（支持内置块格式 + 历史单行对白/心声规则 + 用户自定义扩展） */
+        ruleGroups: createDefaultRuleGroups(),
+    };
+}
+
+/**
+ * 安全获取 SillyTavern / Luker 全局上下文
+ */
+export function getSTContext() {
+    try {
+        if (globalThis.SillyTavern && typeof globalThis.SillyTavern.getContext === 'function') {
+            return globalThis.SillyTavern.getContext();
+        }
+    } catch {
+        // ignore
+    }
+    return null;
+}
+
+/**
+ * 深度补全缺省字段，确保升级旧配置不会崩
+ */
+function mergeDefaults(target, defaults) {
+    if (Array.isArray(defaults)) {
+        return Array.isArray(target) ? target : deepClone(defaults);
+    }
+    if (defaults && typeof defaults === 'object') {
+        const out = (target && typeof target === 'object' && !Array.isArray(target)) ? { ...target } : {};
+        for (const key of Object.keys(defaults)) {
+            out[key] = mergeDefaults(out[key], defaults[key]);
+        }
+        return out;
+    }
+    return target !== undefined ? target : defaults;
+}
+
+let cachedSettings = null;
+
+/**
+ * 读取并初始化配置（优先写入 SillyTavern extensionSettings，无 ST 环境时降级 localStorage）
+ */
+export function getSettings() {
+    const defaults = createDefaultSettings();
+    const ctx = getSTContext();
+    if (ctx && ctx.extensionSettings) {
+        if (!ctx.extensionSettings[EXTENSION_KEY]) {
+            // 如果之前在 localStorage 存过，平滑迁移过来
+            let fallback = null;
+            try {
+                const raw = localStorage.getItem(LOCAL_FALLBACK_KEY);
+                if (raw) fallback = JSON.parse(raw);
+            } catch { /* ignore */ }
+            ctx.extensionSettings[EXTENSION_KEY] = mergeDefaults(fallback, defaults);
+        } else {
+            ctx.extensionSettings[EXTENSION_KEY] = mergeDefaults(ctx.extensionSettings[EXTENSION_KEY], defaults);
+        }
+        cachedSettings = ctx.extensionSettings[EXTENSION_KEY];
+        return cachedSettings;
+    }
+
+    if (!cachedSettings) {
+        let saved = null;
+        try {
+            const raw = localStorage.getItem(LOCAL_FALLBACK_KEY);
+            if (raw) saved = JSON.parse(raw);
+        } catch { /* ignore */ }
+        cachedSettings = mergeDefaults(saved, defaults);
+    }
+    return cachedSettings;
+}
+
+/**
+ * 持久化当前配置
+ */
+export function saveSettings() {
+    const settings = getSettings();
+    const ctx = getSTContext();
+    if (ctx && ctx.extensionSettings) {
+        ctx.extensionSettings[EXTENSION_KEY] = settings;
+        if (typeof ctx.saveSettingsDebounced === 'function') {
+            ctx.saveSettingsDebounced();
+        }
+    }
+    try {
+        localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(settings));
+    } catch { /* ignore quota */ }
+}
+
+/**
+ * 导出完整配置（同时支持只导出色卡池或完整配置）
+ */
+export function exportSettingsBundle() {
+    const s = getSettings();
+    return {
+        format: 'ST-BubbleSkin-Config',
+        schemaVersion: '1.0.0',
+        exportedAt: new Date().toISOString(),
+        settings: deepClone(s),
+    };
+}
+
+/**
+ * 导入完整配置包
+ */
+export function importSettingsBundle(obj) {
+    if (!obj || typeof obj !== 'object') {
+        throw new Error('JSON 格式无效');
+    }
+    const incoming = obj.format === 'ST-BubbleSkin-Config' && obj.settings ? obj.settings : obj;
+    const defaults = createDefaultSettings();
+    const merged = mergeDefaults(incoming, defaults);
+    const ctx = getSTContext();
+    if (ctx && ctx.extensionSettings) {
+        ctx.extensionSettings[EXTENSION_KEY] = merged;
+    }
+    cachedSettings = merged;
+    saveSettings();
+    return merged;
+}

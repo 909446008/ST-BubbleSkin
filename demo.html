@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ST-BubbleSkin · 离线交互预览页</title>
+<link rel="stylesheet" href="./style.css">
+<style>
+  body {
+    margin: 0;
+    padding: 20px 14px 80px;
+    background: radial-gradient(1200px 600px at 50% -10%, #1d2133, #0e1017 65%);
+    color: #d9dce6;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    min-height: 100vh;
+    transition: background 0.25s ease, color 0.25s ease;
+  }
+  body.demo-light {
+    background: radial-gradient(1200px 600px at 50% -10%, #eef2f9, #f7f8fc 65%);
+    color: #242938;
+  }
+  .demo-wrap {
+    max-width: 760px;
+    margin: 0 auto;
+  }
+  .demo-bar {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    margin-bottom: 18px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+  }
+  body.demo-light .demo-bar {
+    background: rgba(255, 255, 255, 0.85);
+  }
+  .mes_text p {
+    margin: 10px 0;
+    line-height: 1.7;
+  }
+  .demo-narr {
+    opacity: 0.82;
+  }
+</style>
+</head>
+<body>
+<div class="demo-wrap">
+  <div class="demo-bar">
+    <div>
+      <b>💬 ST-BubbleSkin 离线全样式预览</b>
+      <div style="font-size:12px; opacity:0.75; margin-top:2px;">点击任意气泡头像/姓名可直接「🎲 重摇 / 换样式 / 换色组 / 切性别」，右下角悬浮球打开完整设置</div>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button type="button" class="stbs-btn" id="btn-toggle-bg">切换日/夜背景</button>
+      <button type="button" class="stbs-btn stbs-btn-primary" id="btn-open-cfg">打开设置面板</button>
+    </div>
+  </div>
+  <div id="chat">
+    <div class="mes" mesid="0">
+      <div class="mes_text" id="demo-mes-0">
+        <p class="demo-narr">酒馆的木门被推开，风铃响了一声。一个湿漉漉的身影停在门口，雨水顺着衣角滴落。</p>
+        <p>[[BUBBLE|type=对白|name=林晚|mood=温柔]]<br>「这么大的雨，你怎么还站在门口？<br>快进来吧，<em>炉火还暖着</em>。」<br>[[END]]</p>
+        <p>[[BUBBLE|type=对白|name=沈砚|mood=冷淡]]<br>不用。我只是来还书。<br>[[END]]</p>
+        <p>[[BUBBLE|type=心声|name=沈砚|mood=口是心非]]<br>那本书的最后一页，我夹了东西。她应该还没翻到。<br>[[END]]</p>
+        <p>[[BUBBLE|type=对白|name=苏念|mood=心虚]]<br>啊……书、书我还没看完，明天一定还！<br>[[END]]</p>
+        <p>[[BUBBLE|type=对白|name=老陈|mood=感慨]]<br>年轻人啊，借书还书，一来二去，这辈子就过完了。<br>[[END]]</p>
+        <p>[[BUBBLE|type=心声|name=白鹭|mood=警觉]]<br>门外有第三个脚步声。不是客人。<br>[[END]]</p>
+        <p>[[BUBBLE|type=对白|name=Alice Vance|mood=暴怒]]<br>Who let you touch my notebook without asking?!<br>[[END]]</p>
+        <p>[[BUBBLE|type=对白|name=谢清晏|mood=笃定]]<br>此局既开，便没有退路。<br>[[END]]</p>
+        <p>[[BUBBLE|type=对白|name=未知|mood=神秘]]<br>（第一个未知路人：按出现序临时分配）<br>[[END]]</p>
+        <p>[[BUBBLE|type=对白|name=???|mood=警惕]]<br>（第二个未知路人：自动错开配色与样式，绝不撞脸）<br>[[END]]</p>
+        <p>【对话|知薇|你回来啦。】</p>
+        <p>【心声|知薇|历史聊天无心情无性别格式也能无缝渲染成心声气泡。】</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { loadDefaultPalettePack } from './src/palettes.js';
+  import { getSettings, saveSettings } from './src/settings.js';
+  import { renderMessageElement } from './src/parser.js';
+  import { initUI, openSettingsModal } from './src/ui.js';
+  import { detectHostThemeMode } from './src/utils.js';
+
+  const rawHtml = document.getElementById('demo-mes-0').innerHTML;
+
+  function renderDemo() {
+    const el = document.getElementById('demo-mes-0');
+    el.innerHTML = rawHtml;
+    const s = getSettings();
+    const mode = s.themeMode === 'auto' ? detectHostThemeMode() : s.themeMode;
+    renderMessageElement(el, { streaming: false, themeMode: mode, messageSeed: 'demo-0' });
+  }
+
+  await loadDefaultPalettePack();
+  // 预设几名演示角色的性别方便观赏红/蓝/灰爱心差异
+  const s = getSettings();
+  if (!s.characterOverrides['林晚']) s.characterOverrides['林晚'] = { gender: 'female', styleId: 'pill' };
+  if (!s.characterOverrides['沈砚']) s.characterOverrides['沈砚'] = { gender: 'male', styleId: 'card' };
+  if (!s.characterOverrides['苏念']) s.characterOverrides['苏念'] = { gender: 'female', styleId: 'glass' };
+  if (!s.characterOverrides['老陈']) s.characterOverrides['老陈'] = { gender: 'male', styleId: 'double' };
+  if (!s.characterOverrides['白鹭']) s.characterOverrides['白鹭'] = { gender: 'female', styleId: 'gradient' };
+  if (!s.characterOverrides['alice vance']) s.characterOverrides['alice vance'] = { gender: 'female', styleId: 'neon' };
+  if (!s.characterOverrides['谢清晏']) s.characterOverrides['谢清晏'] = { gender: 'male', styleId: 'scroll' };
+  if (!s.characterOverrides['知薇']) s.characterOverrides['知薇'] = { gender: 'female', styleId: 'folded' };
+  saveSettings();
+
+  initUI({ rerenderAll: renderDemo });
+  renderDemo();
+
+  document.getElementById('btn-open-cfg').onclick = () => openSettingsModal();
+  document.getElementById('btn-toggle-bg').onclick = () => {
+    document.body.classList.toggle('demo-light');
+    renderDemo();
+  };
+</script>
+</body>
+</html>
