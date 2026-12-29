@@ -125,6 +125,8 @@ export function createDefaultSettings() {
         enabled: true,
         /** 主题模式：auto | dark | light */
         themeMode: 'auto',
+        /** 心声头像风格：quiet（静谧虚影） | breathe（轻柔呼吸） | minimal（极简留白） */
+        thoughtAvatarStyle: 'quiet',
         /** 是否让 {{user}} 角色气泡靠右显示（默认 false：全部左对齐） */
         alignUserRight: false,
         /** 悬浮球按钮显示与位置 */

@@ -439,7 +439,7 @@ export function openSettingsModal() {
             <div class="stbs-m-head">
                 <div class="stbs-m-title">
                     <span>💬 ST-BubbleSkin</span>
-                    <span class="stbs-m-ver">v1.2.0</span>
+                    <span class="stbs-m-ver">v1.3.0</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
                     <button type="button" class="stbs-master-toggle" id="stbs-master-toggle" title="一键停用或启用气泡美化，无需在扩展管理里关闭"></button>
@@ -546,25 +546,33 @@ function renderAppearanceTab(body) {
                     <option value="light" ${s.themeMode === 'light' ? 'selected' : ''}>日间模式</option>
                 </select>
             </div>
+            <div class="stbs-row">
+                <span style="font-size:12px; color:var(--stbs-ui-muted);">心声头像风格</span>
+                <select class="stbs-select" id="stbs-opt-tstyle" style="width:auto; min-width:150px;">
+                    <option value="quiet" ${(s.thoughtAvatarStyle || 'quiet') === 'quiet' ? 'selected' : ''}>静谧虚影（默认推荐）</option>
+                    <option value="breathe" ${s.thoughtAvatarStyle === 'breathe' ? 'selected' : ''}>轻柔呼吸（微光脉动）</option>
+                    <option value="minimal" ${s.thoughtAvatarStyle === 'minimal' ? 'selected' : ''}>极简留白（无尾巴）</option>
+                </select>
+            </div>
         </div>
         <div class="stbs-preview-stage" id="stbs-live-preview"></div>
     `;
     body.appendChild(baseCard);
 
-    // 实时预览区：一条对白 + 一条心声，切换日间/夜间/色卡立刻看见效果
+    // 实时预览区：一条对白 + 一条心声，切换日间/夜间/心声头像风格立刻看见效果
     const previewStage = baseCard.querySelector('#stbs-live-preview');
     previewStage.appendChild(buildBubbleElement({
         type: 'dialogue',
         rawName: '林晚',
         rawMood: '温柔',
-        bodyText: `当前预览：${effMode === 'dark' ? '🌙 夜间模式' : '☀️ 日间模式'} · 对白气泡效果`,
+        bodyText: `当前预览：${effMode === 'dark' ? '🌙 夜间模式' : '☀️ 日间模式'} · 实心对白头像`,
         themeMode: effMode,
     }));
     previewStage.appendChild(buildBubbleElement({
         type: 'thought',
         rawName: '沈砚',
         rawMood: '警觉',
-        bodyText: '心声气泡自带思考小圆点、轻雾虚线与 💭 浮标，一眼可辨。',
+        bodyText: '雾面虚线头像 + 三点思考泡衔接 + 极简云朵图标，无土味文字，一眼分辨心声。',
         themeMode: effMode,
     }));
 
@@ -585,6 +593,12 @@ function renderAppearanceTab(body) {
         s.themeMode = e.target.value;
         saveSettings();
         syncUITheme();
+        onRerenderAll();
+        renderModalContent();
+    };
+    baseCard.querySelector('#stbs-opt-tstyle').onchange = (e) => {
+        s.thoughtAvatarStyle = e.target.value;
+        saveSettings();
         onRerenderAll();
         renderModalContent();
     };

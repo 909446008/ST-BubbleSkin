@@ -117,6 +117,7 @@
 /* 性别小爱心：女性红 / 男性蓝 / 未知灰 */
 .stbs-heart {
     position: absolute;
+    z-index: 4;
     top: -3px;
     right: -3px;
     width: 16px;
@@ -180,18 +181,21 @@
     white-space: nowrap;
 }
 
-/* 心声小徽标 */
-.stbs-thought-badge {
-    font-size: 10px;
-    font-weight: 700;
-    line-height: 1;
-    padding: 2.5px 6px;
-    border-radius: 6px;
-    letter-spacing: 0.04em;
+/* 心声极简线性小云朵图标（替代原文字标签，自动随角色强调色变色） */
+.stbs-thought-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
     color: var(--stbs-accent);
-    border: 1px dashed color-mix(in srgb, var(--stbs-accent) 55%, transparent);
-    background: color-mix(in srgb, var(--stbs-accent) 10%, transparent);
-    opacity: 0.9;
+    opacity: 0.82;
+    flex: 0 0 auto;
+}
+.stbs-thought-ico svg {
+    width: 14px;
+    height: 14px;
+    display: block;
 }
 
 /* ---------- 4. 气泡本体通用排版 ---------- */
@@ -451,64 +455,82 @@
 }
 
 /* ==========================================================================
- * 6. 心声（Thought）专属差异化设计 — 一眼与对白拉开层次
- * - 轻雾半透明底色 + 虚线描边 + 内柔光晕
- * - 左侧三连思考小圆点链（由头像飘向气泡）
- * - 右上角半透明 💭 浮标 + 柔和斜体
- * - 保持各角色样式微特征，同时一眼识别为内心独白
+ * 6. 心声（Thought）专属视觉 — 去文字化、头像实心/虚线反转 + 三点思考泡尾巴
+ * - 对白 = 饱满实心头像；心声 = 雾面虚线头像 + 强调色首字 + 三点思考泡衔接气泡
+ * - 极简线性云朵 SVG 图标取代土味文字和系统 Emoji
+ * - 3 档可选风格：quiet（静谧虚影）/ breathe（轻柔呼吸）/ minimal（极简留白）
  * ========================================================================== */
 .stbs-thought .stbs-avatar {
+    background: color-mix(in srgb, var(--stbs-accent) 13%, var(--stbs-bg));
+    color: var(--stbs-accent);
+    border: 1.8px dashed color-mix(in srgb, var(--stbs-accent) 82%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--stbs-accent) 14%, transparent);
+    overflow: visible;
+}
+.stbs-thought.stbs-theme-light .stbs-avatar {
+    background: color-mix(in srgb, var(--stbs-accent) 9%, #ffffff);
+    border-color: color-mix(in srgb, var(--stbs-accent) 78%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--stbs-accent) 11%, transparent);
+}
+.stbs-thought .stbs-name {
     opacity: 0.9;
-    filter: saturate(0.88);
+    font-weight: 700;
 }
 
-.stbs-thought .stbs-body-wrap {
-    padding-left: 8px;
-}
-.stbs-thought.stbs-align-right .stbs-body-wrap {
-    padding-left: 0;
-    padding-right: 8px;
-}
-
-/* 左侧思考泡泡链（两个由小到大的虚线轻圆点） */
-.stbs-thought-dots {
+/* 头像 → 气泡的三点思考泡尾巴（绝不与右上角性别爱心冲突） */
+.stbs-thought .stbs-avatar::after {
+    content: "";
     position: absolute;
-    left: -5px;
-    top: 13px;
-    display: flex;
-    align-items: center;
-    gap: 3px;
-    pointer-events: none;
-}
-.stbs-thought-dots i {
-    display: block;
-    border-radius: 50%;
-    border: 1px dashed color-mix(in srgb, var(--stbs-accent) 72%, transparent);
-    background: color-mix(in srgb, var(--stbs-bg) 42%, transparent);
-}
-.stbs-thought-dots i:first-child {
-    width: 5px;
-    height: 5px;
-}
-.stbs-thought-dots i:last-child {
-    width: 8px;
-    height: 8px;
-}
-.stbs-thought.stbs-align-right .stbs-thought-dots {
-    left: auto;
     right: -5px;
-    flex-direction: row-reverse;
+    bottom: 2px;
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 50%;
+    background: var(--stbs-accent);
+    opacity: 0.85;
+    z-index: 3;
+    pointer-events: none;
+    box-shadow:
+        6px -2.5px 0 -1.3px color-mix(in srgb, var(--stbs-accent) 78%, transparent),
+        10.5px -4.5px 0 -2.2px color-mix(in srgb, var(--stbs-accent) 55%, transparent);
+}
+
+/* 右对齐时：思考泡尾巴自动镜像朝左飘向气泡 */
+.stbs-thought.stbs-align-right .stbs-avatar::after {
+    right: auto;
+    left: -5px;
+    box-shadow:
+        -6px -2.5px 0 -1.3px color-mix(in srgb, var(--stbs-accent) 78%, transparent),
+        -10.5px -4.5px 0 -2.2px color-mix(in srgb, var(--stbs-accent) 55%, transparent);
+}
+
+/* 风格 2 · breathe：极柔和缓慢外晕呼吸（不转圈、不晃眼） */
+.stbs-thought.stbs-tstyle-breathe .stbs-avatar {
+    animation: stbs-thought-breathe 3.6s ease-in-out infinite;
+}
+@keyframes stbs-thought-breathe {
+    0%, 100% {
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--stbs-accent) 26%, transparent);
+    }
+    50% {
+        box-shadow: 0 0 0 7px color-mix(in srgb, var(--stbs-accent) 0%, transparent);
+    }
+}
+
+/* 风格 3 · minimal：极简留白（隐藏三点尾巴，保留虚线雾底头像与线性云朵） */
+.stbs-thought.stbs-tstyle-minimal .stbs-avatar::after {
+    display: none;
 }
 
 .stbs-thought .stbs-body {
-    border-radius: 20px 18px 20px 18px;
+    border-radius: 18px;
     background: color-mix(in srgb, var(--stbs-bg) 28%, transparent);
-    border: 1.5px dashed color-mix(in srgb, var(--stbs-accent) 62%, transparent);
+    border: 1.5px dashed color-mix(in srgb, var(--stbs-accent) 60%, transparent);
     color: color-mix(in srgb, var(--stbs-text) 88%, var(--stbs-accent));
     font-style: italic;
     padding: 9px 15px 10px 15px;
     box-shadow:
-        inset 0 0 24px color-mix(in srgb, var(--stbs-accent) 11%, transparent),
+        inset 0 0 24px color-mix(in srgb, var(--stbs-accent) 10%, transparent),
         0 2px 10px rgba(0, 0, 0, 0.12);
 }
 
@@ -518,20 +540,6 @@
     box-shadow:
         inset 0 0 18px color-mix(in srgb, var(--stbs-accent) 9%, transparent),
         0 2px 8px rgba(15, 23, 42, 0.05);
-}
-
-/* 心声右上角 💭 浮标 */
-.stbs-thought .stbs-body::after {
-    content: "💭";
-    position: absolute;
-    top: -10px;
-    right: -6px;
-    font-size: 13.5px;
-    font-style: normal;
-    line-height: 1;
-    opacity: 0.85;
-    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.28));
-    pointer-events: none;
 }
 
 .stbs-thought .stbs-mood {
@@ -1186,12 +1194,21 @@ html.stbs-paused .stbs-body::after {
     .stbs-dialogue.stbs-style-folded .stbs-body {
         padding-right: 18px;
     }
-    .stbs-thought .stbs-body-wrap {
-        padding-left: 6px;
+    .stbs-thought .stbs-avatar::after {
+        width: 5.5px;
+        height: 5.5px;
+        right: -4px;
+        bottom: 1px;
+        box-shadow:
+            5px -2px 0 -1.2px color-mix(in srgb, var(--stbs-accent) 78%, transparent),
+            8.5px -3.5px 0 -2px color-mix(in srgb, var(--stbs-accent) 55%, transparent);
     }
-    .stbs-thought.stbs-align-right .stbs-body-wrap {
-        padding-left: 0;
-        padding-right: 6px;
+    .stbs-thought.stbs-align-right .stbs-avatar::after {
+        right: auto;
+        left: -4px;
+        box-shadow:
+            -5px -2px 0 -1.2px color-mix(in srgb, var(--stbs-accent) 78%, transparent),
+            -8.5px -3.5px 0 -2px color-mix(in srgb, var(--stbs-accent) 55%, transparent);
     }
 
     /* 悬浮球：更轻巧，贴边略微半藏不挡文字，避开刘海和底部打字栏 */

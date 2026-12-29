@@ -341,10 +341,14 @@ export function buildBubbleElement({
         norm === normalizeName(userName),
     );
 
+    const settings = getSettings();
+    const thoughtStyle = settings.thoughtAvatarStyle || 'quiet';
+
     const root = document.createElement('div');
     root.className = [
         'stbs-bubble',
         type === 'thought' ? 'stbs-thought' : 'stbs-dialogue',
+        type === 'thought' ? `stbs-tstyle-${thoughtStyle}` : '',
         `stbs-style-${style?.id || 'pill'}`,
         `stbs-theme-${themeMode}`,
         streaming ? 'stbs-streaming' : '',
@@ -411,10 +415,12 @@ export function buildBubbleElement({
     meta.appendChild(nameEl);
 
     if (type === 'thought') {
-        const tBadge = document.createElement('span');
-        tBadge.className = 'stbs-thought-badge';
-        tBadge.textContent = '心声';
-        meta.appendChild(tBadge);
+        const tIcon = document.createElement('span');
+        tIcon.className = 'stbs-thought-ico';
+        tIcon.title = '内心独白';
+        tIcon.setAttribute('aria-label', '心声');
+        tIcon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 17.5h9a4 4 0 0 0 .6-7.95A5.2 5.2 0 0 0 7.1 8.1a3.8 3.8 0 0 0 .4 9.4Z"/><circle cx="5.2" cy="20.4" r="1.2" fill="currentColor" stroke="none"/><circle cx="2.8" cy="22" r="0.8" fill="currentColor" stroke="none"/></svg>';
+        meta.appendChild(tIcon);
     }
 
     if (rawMood && rawMood.trim()) {
@@ -429,17 +435,9 @@ export function buildBubbleElement({
 
     col.appendChild(meta);
 
-    // 气泡本体容器（含心声思考小圆点链 / 样式装饰）
+    // 气泡本体容器
     const bodyWrap = document.createElement('div');
     bodyWrap.className = 'stbs-body-wrap';
-
-    if (type === 'thought') {
-        const dots = document.createElement('span');
-        dots.className = 'stbs-thought-dots';
-        dots.setAttribute('aria-hidden', 'true');
-        dots.innerHTML = '<i></i><i></i>';
-        bodyWrap.appendChild(dots);
-    }
 
     const body = document.createElement('div');
     body.className = 'stbs-body';

@@ -166,9 +166,11 @@ async function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
         );
 
         const isStreaming = bbl.classList.contains('stbs-streaming');
+        const thoughtStyle = settings.thoughtAvatarStyle || 'quiet';
         bbl.className = [
             'stbs-bubble',
             type === 'thought' ? 'stbs-thought' : 'stbs-dialogue',
+            type === 'thought' ? `stbs-tstyle-${thoughtStyle}` : '',
             `stbs-style-${style?.id || 'pill'}`,
             `stbs-theme-${themeMode}`,
             isStreaming ? 'stbs-streaming' : '',
