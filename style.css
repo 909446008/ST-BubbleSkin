@@ -1231,8 +1231,8 @@ html.stbs-motion-int-vivid .stbs-m-ripple .stbs-body-wrap::before { animation-na
 
 #stbs-modal {
     width: 100%;
-    max-width: 780px;
-    height: min(88vh, 760px);
+    max-width: 1020px;
+    height: min(88vh, 780px);
     background: var(--stbs-ui-bg);
     color: var(--stbs-ui-text);
     border: 1px solid var(--stbs-ui-border);
@@ -1243,6 +1243,152 @@ html.stbs-motion-int-vivid .stbs-m-ripple .stbs-body-wrap::before { animation-na
     overflow: hidden;
     font-size: 13px;
     transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+/* B+C 混血主工作区：桌面左控右看双栏；手机自动变为底部 4 导航 + 可折叠预览 */
+.stbs-m-workspace {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(300px, 0.9fr);
+    min-height: 0;
+    overflow: hidden;
+}
+.stbs-m-left {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-right: 1px solid var(--stbs-ui-border-soft);
+}
+.stbs-subbar {
+    padding: 10px 14px 8px;
+    background: var(--stbs-ui-bg);
+    border-bottom: 1px solid var(--stbs-ui-border-soft);
+    flex: none;
+}
+.stbs-seg {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--stbs-ui-sub);
+    border: 1px solid var(--stbs-ui-border-soft);
+}
+.stbs-seg button {
+    padding: 6px 6px;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    color: var(--stbs-ui-muted);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+.stbs-seg button.active {
+    background: var(--stbs-ui-card);
+    color: var(--stbs-ui-title);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+}
+
+/* 右侧永久常驻实时聊天预览画布（桌面端） */
+.stbs-m-canvas {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--stbs-ui-preview-bg);
+}
+.stbs-canvas-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--stbs-ui-border-soft);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--stbs-ui-title);
+    flex: none;
+}
+.stbs-canvas-toggle {
+    display: none;
+}
+.stbs-canvas-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.stbs-canvas-narr {
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--stbs-ui-muted);
+    padding: 2px 4px 6px;
+}
+
+/* 底部 4 大主导航 Dock（桌面端隐藏，手机端作为原生 App 主导航显示） */
+.stbs-m-dock {
+    display: none;
+}
+
+/* 独立「自动」+「☀️/🌙」组合日夜控件 */
+.stbs-theme-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--stbs-ui-sub);
+    border: 1px solid var(--stbs-ui-border);
+}
+.stbs-auto-btn {
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: var(--stbs-ui-muted);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+    white-space: nowrap;
+}
+.stbs-auto-btn.active {
+    background: rgba(139, 92, 246, 0.24);
+    color: var(--stbs-ui-tab-active);
+}
+.stbs-theme-cycle.is-auto-following {
+    opacity: 0.72;
+}
+
+/* AI 统一状态条（各工坊顶部紧凑展示，不再重复塞 URL/Key 输入框） */
+.stbs-ai-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 11px;
+    border-radius: 10px;
+    background: var(--stbs-ui-sub);
+    border: 1px solid var(--stbs-ui-border-soft);
+    font-size: 12px;
+}
+.stbs-status-ok {
+    color: #22c55e;
+    font-weight: 700;
+}
+.stbs-status-err {
+    color: #ef4444;
+    font-weight: 700;
 }
 
 .stbs-m-head {
@@ -1613,7 +1759,91 @@ html.stbs-paused .stbs-body::after {
     display: none;
 }
 
-/* ---------- 10. 手机端窄屏与触控深度适配 ---------- */
+/* ---------- 10. 手机端窄屏与触控深度适配（方案 C 原生 App 形态） ---------- */
+@media (max-width: 760px) {
+    /* 弹窗在 <= 760px 切为单列 + 顶部可折叠预览 + 底部 4 导航 Dock */
+    #stbs-modal-overlay {
+        padding: 0;
+        align-items: flex-end;
+        overscroll-behavior: contain;
+    }
+    #stbs-modal {
+        width: 100%;
+        max-width: 100%;
+        height: 90dvh;
+        height: min(90vh, 90dvh);
+        border-radius: 18px 18px 0 0;
+        border-left: none;
+        border-right: none;
+        border-bottom: none;
+    }
+    .stbs-m-tabs {
+        display: none;
+    }
+    .stbs-m-workspace {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 1fr;
+    }
+    .stbs-m-canvas {
+        order: -1;
+        border-bottom: 1px solid var(--stbs-ui-border-soft);
+    }
+    .stbs-canvas-toggle {
+        display: inline-flex;
+    }
+    .stbs-m-canvas.is-collapsed .stbs-canvas-body {
+        display: none;
+    }
+    .stbs-m-canvas:not(.is-collapsed) .stbs-canvas-body {
+        max-height: 220px;
+        padding: 8px 12px 10px;
+    }
+    .stbs-m-left {
+        border-right: none;
+    }
+    .stbs-subbar {
+        padding: 8px 10px 6px;
+    }
+    .stbs-seg button {
+        padding: 8px 4px;
+        font-size: 12px;
+        min-height: 36px;
+    }
+    .stbs-m-dock {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 4px;
+        padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+        background: var(--stbs-ui-head);
+        border-top: 1px solid var(--stbs-ui-border-soft);
+        flex: none;
+    }
+    .stbs-m-dock button {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        padding: 6px 4px;
+        border-radius: 10px;
+        border: none;
+        background: transparent;
+        color: var(--stbs-ui-muted);
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .stbs-m-dock button span:first-child {
+        font-size: 16px;
+        line-height: 1.1;
+    }
+    .stbs-m-dock button.active {
+        background: rgba(139, 92, 246, 0.2);
+        color: var(--stbs-ui-tab-active);
+    }
+}
+
 @media (max-width: 640px) {
     /* 气泡本体：给足阅读宽度，防止窄屏被头像和外框挤压 */
     .stbs-bubble {
@@ -1714,52 +1944,23 @@ html.stbs-paused .stbs-body::after {
         transform: translateX(-8px);
     }
 
-    /* 完整设置弹窗：手机端变为全宽底部抽屉（支持 dvh 与全面屏底部安全区） */
-    #stbs-modal-overlay {
-        padding: 0;
-        align-items: flex-end;
-        overscroll-behavior: contain;
-    }
-    #stbs-modal {
-        width: 100%;
-        max-width: 100%;
-        height: 88dvh;
-        height: min(88vh, 88dvh);
-        border-radius: 18px 18px 0 0;
-        border-left: none;
-        border-right: none;
-        border-bottom: none;
-        padding-bottom: env(safe-area-inset-bottom, 0px);
-    }
+    /* 完整设置弹窗头部与内容触控微调 */
     .stbs-m-head {
-        padding: 12px 14px;
+        padding: 10px 12px;
+    }
+    .stbs-m-ver {
+        display: none;
     }
     .stbs-m-close {
-        min-width: 38px;
-        min-height: 38px;
+        min-width: 34px;
+        min-height: 34px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
     }
-
-    /* 4 个 Tab 均分全宽，无需横向滑动即可单手切换 */
-    .stbs-m-tabs {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        padding: 0 4px;
-        gap: 0;
-        overflow-x: visible;
-    }
-    .stbs-m-tab {
-        padding: 10px 4px;
-        font-size: 12px;
-        text-align: center;
-        min-height: 42px;
-    }
-
     .stbs-m-body {
-        padding: 12px 12px calc(20px + env(safe-area-inset-bottom, 0px));
-        gap: 12px;
+        padding: 10px 11px 16px;
+        gap: 10px;
         -webkit-overflow-scrolling: touch;
         overscroll-behavior: contain;
     }

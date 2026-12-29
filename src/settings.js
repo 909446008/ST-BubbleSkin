@@ -145,8 +145,9 @@ export function createDefaultRuleGroups() {
 export function createDefaultSettings() {
     return {
         enabled: true,
-        /** 主题模式：auto | dark | light */
+        /** 主题模式：兼容保留 themeMode，同时支持独立的自动开关与手动日/夜偏好 */
         themeMode: 'auto',
+        themeManual: 'dark',
         /** 心声头像风格：quiet（静谧虚影） | breathe（轻柔呼吸） | minimal（极简留白） */
         thoughtAvatarStyle: 'quiet',
         /** 正交气泡动效配置（对白/心声独立开关、独立全局/按人随机模式、三档强度） */
@@ -193,6 +194,8 @@ export function createDefaultSettings() {
             customApiUrl: '',
             customApiKey: '',
             customModel: '',
+            /** 通过 /v1/models 拉取并缓存的可用模型列表 */
+            fetchedModels: [],
             /** 会话级记录：{ [chatId]: { [normalizedName]: 'female' | 'male' | 'unknown' } } */
             sessionCache: {},
         },

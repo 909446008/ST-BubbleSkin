@@ -335,7 +335,7 @@ async function bootstrap() {
         initUI({ rerenderAll: triggerFullRefresh });
         bindHostEvents();
         setTimeout(() => renderAllVisibleMessages(), 350);
-        console.log(MODULE_TAG, '已就绪 (v1.4.0)');
+        console.log(MODULE_TAG, '已就绪 (v2.0.0)');
     } catch (err) {
         console.error(MODULE_TAG, '初始化失败:', err);
     }

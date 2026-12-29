@@ -7,7 +7,8 @@
  * - 支持所有 `var(--stbs-*)` 色组变量，保持样式与色组完全解耦
  */
 
-import { getSettings, saveSettings, getSTContext } from './settings.js';
+import { getSettings, saveSettings } from './settings.js';
+import { requestAiCompletion } from './ai-client.js';
 import { isValidMotionId } from './motion.js';
 
 const STYLE_TAG_ID = 'stbs-custom-styles-sheet';
@@ -219,58 +220,13 @@ export async function generateStyleWithAI({ requirement = '', provider } = {}) {
 
     const userMsg = `请设计一款独特好看的聊天气泡 CSS 样式配方，风格要求：${themeHint}。\n只输出符合上述 schema 的单个 JSON 对象，注意善用 var(--stbs-bg)、var(--stbs-bg2)、var(--stbs-border)、var(--stbs-accent) 与 color-mix()，保证日间和夜间模式都好看、不吃字。`;
 
-    let rawText = '';
-
-    if (useProvider === 'custom_openai') {
-        const apiUrl = (aiCfg.customApiUrl || '').trim();
-        const apiKey = (aiCfg.customApiKey || '').trim();
-        const model = (aiCfg.customModel || '').trim();
-        if (!apiUrl || !model) {
-            throw new Error('请先填写自定义小模型的 API URL 和模型名称（或切回“酒馆当前 API”）');
-        }
-        const endpoint = /\/chat\/completions$/i.test(apiUrl.replace(/\/+$/, ''))
-            ? apiUrl.replace(/\/+$/, '')
-            : `${apiUrl.replace(/\/+$/, '')}/chat/completions`;
-        const headers = { 'Content-Type': 'application/json' };
-        if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 35000);
-        try {
-            const res = await fetch(endpoint, {
-                method: 'POST',
-                headers,
-                signal: controller.signal,
-                body: JSON.stringify({
-                    model,
-                    temperature: 0.9,
-                    max_tokens: 700,
-                    messages: [
-                        { role: 'system', content: systemMsg },
-                        { role: 'user', content: userMsg },
-                    ],
-                }),
-            });
-            if (!res.ok) {
-                throw new Error(`自定义模型接口返回 HTTP ${res.status}`);
-            }
-            const data = await res.json();
-            rawText = data?.choices?.[0]?.message?.content || '';
-        } finally {
-            clearTimeout(timer);
-        }
-    } else {
-        const ctx = getSTContext();
-        if (!ctx || typeof ctx.generateQuietPrompt !== 'function') {
-            throw new Error('当前环境未检测到酒馆 generateQuietPrompt，请改用「自定义轻量小模型」模式');
-        }
-        rawText = await ctx.generateQuietPrompt({
-            quietPrompt: `${systemMsg}\n\n${userMsg}`,
-            quietToLoud: false,
-            skipWIAN: true,
-            responseLength: 600,
-        });
-    }
+    const rawText = await requestAiCompletion({
+        systemPrompt: systemMsg,
+        userPrompt: userMsg,
+        temperature: 0.9,
+        maxTokens: 700,
+        provider: useProvider,
+    });
 
     const parsed = extractJsonObject(rawText);
     // 加一个短随机后缀防重名覆盖

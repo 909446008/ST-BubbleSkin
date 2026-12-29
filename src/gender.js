@@ -11,6 +11,7 @@
 
 import { normalizeName, isUnknownName } from './utils.js';
 import { getSettings, saveSettings, getSTContext } from './settings.js';
+import { requestAiCompletion } from './ai-client.js';
 
 /** 防止同一会话内对同一姓名并发重复请求模型补全 */
 const pendingInferences = new Set();
@@ -161,48 +162,15 @@ async function callModelForGender(displayName, contextText) {
     ].join('\n');
 
     try {
-        if (gCfg.aiProvider === 'custom_openai' && gCfg.customApiUrl && gCfg.customModel) {
-            const url = gCfg.customApiUrl.trim().replace(/\/+$/, '');
-            const endpoint = /\/chat\/completions$/i.test(url) ? url : `${url}/chat/completions`;
-            const headers = { 'Content-Type': 'application/json' };
-            if (gCfg.customApiKey) headers.Authorization = `Bearer ${gCfg.customApiKey.trim()}`;
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 15000);
-            try {
-                const res = await fetch(endpoint, {
-                    method: 'POST',
-                    headers,
-                    signal: controller.signal,
-                    body: JSON.stringify({
-                        model: gCfg.customModel.trim(),
-                        temperature: 0,
-                        max_tokens: 16,
-                        messages: [
-                            { role: 'system', content: 'You classify character gender from context. Output only one word: female, male, or unknown.' },
-                            { role: 'user', content: prompt },
-                        ],
-                    }),
-                });
-                if (!res.ok) return null;
-                const data = await res.json();
-                const content = data?.choices?.[0]?.message?.content || '';
-                return parseInferredGender(content);
-            } finally {
-                clearTimeout(timer);
-            }
-        }
-
-        // 默认使用 SillyTavern 的 generateQuietPrompt
-        const ctx = getSTContext();
-        if (ctx && typeof ctx.generateQuietPrompt === 'function') {
-            const result = await ctx.generateQuietPrompt({
-                quietPrompt: prompt,
-                quietToLoud: false,
-                skipWIAN: true,
-                responseLength: 16,
-            });
-            return parseInferredGender(result);
-        }
+        const content = await requestAiCompletion({
+            systemPrompt: 'You classify character gender from context. Output only one word: female, male, or unknown.',
+            userPrompt: prompt,
+            temperature: 0,
+            maxTokens: 16,
+            timeoutMs: 15000,
+            provider: gCfg.aiProvider || 'st_quiet',
+        });
+        return parseInferredGender(content);
     } catch {
         // 严格静默失败，绝不干扰主流程
     }

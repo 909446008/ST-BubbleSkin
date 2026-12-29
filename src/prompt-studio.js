@@ -11,7 +11,8 @@
  * 3. 严格正则校验与防崩保护，生成后可立即用解析器跑一遍预览气泡效果，一键写入规则组并复制提示词。
  */
 
-import { getSettings, saveSettings, getSTContext } from './settings.js';
+import { getSettings, saveSettings } from './settings.js';
+import { requestAiCompletion } from './ai-client.js';
 
 export const DEFAULT_FORMAT_PROMPT = `【对话与心声输出格式规范】
 在正文叙事中，凡是角色的「开口对白」与「内心独白（心声）」，必须使用以下块标记包裹；其余环境描写、动作神态、旁白叙述一律保持普通文本，不要套用块标记。
@@ -226,56 +227,13 @@ export async function generateFormatAndRulesWithAI({ requirement = '', provider 
 
     const userMsg = `用户的格式想法或待兼容示例：\n${req}\n\n请一次性设计配套的酒馆格式提示词、精准的 JS 正则映射规则（dialogueRules / thoughtRules）以及可立即测试命中的 sampleOutput。只输出单个合法 JSON 对象。`;
 
-    let rawText = '';
-
-    if (useProvider === 'custom_openai') {
-        const apiUrl = (g.customApiUrl || '').trim();
-        const apiKey = (g.customApiKey || '').trim();
-        const model = (g.customModel || '').trim();
-        if (!apiUrl || !model) {
-            throw new Error('请先填写自定义小模型的 API URL 和模型名称（或切回“酒馆当前 API”）');
-        }
-        const endpoint = /\/chat\/completions$/i.test(apiUrl.replace(/\/+$/, ''))
-            ? apiUrl.replace(/\/+$/, '')
-            : `${apiUrl.replace(/\/+$/, '')}/chat/completions`;
-        const headers = { 'Content-Type': 'application/json' };
-        if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 35000);
-        try {
-            const res = await fetch(endpoint, {
-                method: 'POST',
-                headers,
-                signal: controller.signal,
-                body: JSON.stringify({
-                    model,
-                    temperature: 0.4,
-                    max_tokens: 1400,
-                    messages: [
-                        { role: 'system', content: systemMsg },
-                        { role: 'user', content: userMsg },
-                    ],
-                }),
-            });
-            if (!res.ok) throw new Error(`自定义模型接口返回 HTTP ${res.status}`);
-            const data = await res.json();
-            rawText = data?.choices?.[0]?.message?.content || '';
-        } finally {
-            clearTimeout(timer);
-        }
-    } else {
-        const ctx = getSTContext();
-        if (!ctx || typeof ctx.generateQuietPrompt !== 'function') {
-            throw new Error('当前环境未检测到酒馆 generateQuietPrompt，请改用「自定义轻量小模型」模式');
-        }
-        rawText = await ctx.generateQuietPrompt({
-            quietPrompt: `${systemMsg}\n\n${userMsg}`,
-            quietToLoud: false,
-            skipWIAN: true,
-            responseLength: 1200,
-        });
-    }
+    const rawText = await requestAiCompletion({
+        systemPrompt: systemMsg,
+        userPrompt: userMsg,
+        temperature: 0.4,
+        maxTokens: 1400,
+        provider: useProvider,
+    });
 
     const parsed = extractJsonObject(rawText);
     return validateAndNormalizeFormatBundle(parsed);

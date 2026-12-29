@@ -3,7 +3,8 @@
  */
 
 import { hashString, normalizeName, contrastRatio, deepClone, toHalfWidth } from './utils.js';
-import { getSettings, getSTContext } from './settings.js';
+import { getSettings } from './settings.js';
+import { requestAiCompletion } from './ai-client.js';
 
 let defaultPack = null;
 
@@ -377,55 +378,13 @@ export async function generatePalettesWithAI({ requirement = '', count = 3, prov
 
     const userMsg = `请按以下主题创作 ${num} 套风格统一又彼此区分度高的角色气泡双模色组（每套含日间和夜间高对比度 7 槽位色值）：\n主题：${themeHint}\n只输出合法 JSON 对象。`;
 
-    let rawText = '';
-    if (useProvider === 'custom_openai') {
-        const apiUrl = (g.customApiUrl || '').trim();
-        const apiKey = (g.customApiKey || '').trim();
-        const model = (g.customModel || '').trim();
-        if (!apiUrl || !model) {
-            throw new Error('请先填写自定义小模型的 API URL 和模型名称（或切回“酒馆当前 API”）');
-        }
-        const endpoint = /\/chat\/completions$/i.test(apiUrl.replace(/\/+$/, ''))
-            ? apiUrl.replace(/\/+$/, '')
-            : `${apiUrl.replace(/\/+$/, '')}/chat/completions`;
-        const headers = { 'Content-Type': 'application/json' };
-        if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 35000);
-        try {
-            const res = await fetch(endpoint, {
-                method: 'POST',
-                headers,
-                signal: controller.signal,
-                body: JSON.stringify({
-                    model,
-                    temperature: 0.85,
-                    max_tokens: 1400,
-                    messages: [
-                        { role: 'system', content: systemMsg },
-                        { role: 'user', content: userMsg },
-                    ],
-                }),
-            });
-            if (!res.ok) throw new Error(`自定义模型接口返回 HTTP ${res.status}`);
-            const data = await res.json();
-            rawText = data?.choices?.[0]?.message?.content || '';
-        } finally {
-            clearTimeout(timer);
-        }
-    } else {
-        const ctx = getSTContext();
-        if (!ctx || typeof ctx.generateQuietPrompt !== 'function') {
-            throw new Error('当前环境未检测到酒馆 generateQuietPrompt，请改用「自定义轻量小模型」模式');
-        }
-        rawText = await ctx.generateQuietPrompt({
-            quietPrompt: `${systemMsg}\n\n${userMsg}`,
-            quietToLoud: false,
-            skipWIAN: true,
-            responseLength: 1200,
-        });
-    }
+    const rawText = await requestAiCompletion({
+        systemPrompt: systemMsg,
+        userPrompt: userMsg,
+        temperature: 0.85,
+        maxTokens: 1400,
+        provider: useProvider,
+    });
 
     const sClean = String(rawText || '').trim();
     const fenced = sClean.match(/```(?:json)?\s*([\s\S]*?)```/i);
