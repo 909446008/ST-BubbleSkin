@@ -50,12 +50,12 @@ import { renderAiModelHubSub as renderAiModelPanel } from './ui-models.js';
 import { renderAiImageEngineSub } from './ui-image-gen.js';
 import { renderAiPromptsSub, selectPromptTask } from './ui-prompts.js';
 import { openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
-import { renderThoughtAvatarPicker, renderMoodDisplayPicker, renderNarrationStylePicker } from './ui-visual-pickers.js';
+import { renderThoughtAvatarPicker, renderMoodDisplayPicker, renderNarrationStylePicker, renderScenePresetPicker } from './ui-visual-pickers.js';
 import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 
-const APP_VERSION = 'v2.17.0';
+const APP_VERSION = 'v2.18.0';
 const DEFAULT_PREVIEW_SAMPLE = `窗外细雨敲打着玻璃，壁炉里的木柴发出轻微的噼啪声。
 [[BUBBLE|type=对白|mood=温柔]]
 雨这么大，快进来烤烤火吧，茶还温着。
@@ -1149,12 +1149,6 @@ function renderVisualBaseSub(body) {
         };
     });
 
-    const SCENE_PRESETS = [
-        { id: 'omni', name: '全部风格', desc: '启用全部样式与配色', enableStyles: null, sampleStyle: '', dlgMotion: 'breathe', thtMotion: 'undercurrent' },
-        { id: 'sujian', name: '清光素笺', desc: '书简、素线、折角与轻柔呼吸', enableStyles: ['pill', 'letter-center', 'edge-rider', 'folded', 'minimal-line', 'glass'], sampleStyle: 'letter-center', dlgMotion: 'breathe', thtMotion: 'mist' },
-        { id: 'yelan', name: '夜色浮光', desc: '霓虹、玻璃、渐变与斜向掠光', enableStyles: ['neon', 'glass', 'card', 'gradient', 'edge-rider', 'terminal-cli', 'chamfer-cut'], sampleStyle: 'neon', dlgMotion: 'sheen', thtMotion: 'undercurrent' },
-        { id: 'gujuan', name: '古卷印笺', desc: '古卷宋体、竖排、折角与涟漪', enableStyles: ['scroll-ornate', 'scroll', 'rail-left', 'letter-center', 'folded', 'stamp', 'xuan-seal'], sampleStyle: 'scroll-ornate', dlgMotion: 'halo', thtMotion: 'ripple' },
-    ];
     const sceneCard = document.createElement('div');
     sceneCard.className = 'stbs-card';
     sceneCard.innerHTML = `
@@ -1162,21 +1156,11 @@ function renderVisualBaseSub(body) {
             <span>主题预设</span>
             <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-global-reroll-top">重新随机</button>
         </div>
-        <div class="stbs-grid-2">
-            ${SCENE_PRESETS.map((sc) => `
-                <button type="button" class="stbs-btn ${s.activeScenePreset === sc.id ? 'stbs-btn-primary' : ''} stbs-scene-btn" data-id="${escapeHtml(sc.id)}" style="text-align:left; display:flex; flex-direction:column; gap:2px; padding:9px 11px;">
-                    <span style="font-weight:700;">${escapeHtml(sc.name)}</span>
-                    <span style="font-size:11px; opacity:0.82; font-weight:400; white-space:normal;">${escapeHtml(sc.desc)}</span>
-                </button>
-            `).join('')}
-        </div>
     `;
-    body.appendChild(sceneCard);
-
-    sceneCard.querySelectorAll('.stbs-scene-btn').forEach((btn) => {
-        btn.onclick = () => {
-            const sc = SCENE_PRESETS.find((x) => x.id === btn.dataset.id);
-            if (!sc) return;
+    renderScenePresetPicker(sceneCard, {
+        settings: s,
+        effMode,
+        onSelect: (sc) => {
             const cur = getSettings();
             cur.activeScenePreset = sc.id;
             if (!sc.enableStyles) cur.disabledStyles = [];
@@ -1192,8 +1176,9 @@ function renderVisualBaseSub(body) {
             previewFocusMotionId = '';
             saveSettings(); syncMotionRootClasses(); onRerenderAll(); renderModalContent();
             notify(`已应用预设：${sc.name}`);
-        };
+        },
     });
+    body.appendChild(sceneCard);
     sceneCard.querySelector('#stbs-global-reroll-top').onclick = () => {
         getSettings().globalSeedSalt = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
         saveSettings(); onRerenderAll(); renderModalContent();

@@ -3599,7 +3599,7 @@ html.stbs-paused .stbs-body::after {
 }
 .stbs-tstyle-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
 }
 .stbs-vpick-grid {
@@ -3641,12 +3641,35 @@ html.stbs-paused .stbs-body::after {
     background: #8b5cf6;
     box-shadow: 0 0 6px rgba(139, 92, 246, 0.75);
 }
+.stbs-avpair-stage {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    height: 40px;
+    width: 100%;
+    overflow: visible;
+    pointer-events: none;
+}
+.stbs-avpair-side {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+}
+.stbs-avpair-sep {
+    font-size: 13px;
+    color: var(--stbs-ui-muted);
+    opacity: 0.45;
+    line-height: 1;
+    user-select: none;
+}
 .stbs-tstyle-stage {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     height: 40px;
-    width: 100%;
+    width: auto;
     overflow: visible;
     pointer-events: none;
 }
@@ -3655,6 +3678,7 @@ html.stbs-paused .stbs-body::after {
 .stbs-tstyle-stage.stbs-tstyle-film {
     padding-right: 10px;
 }
+.stbs-avpair-stage .stbs-tstyle-mini-av,
 .stbs-tstyle-stage .stbs-tstyle-mini-av {
     display: flex !important;
     width: 32px !important;
@@ -3768,6 +3792,10 @@ html.stbs-paused .stbs-body::after {
         gap: 4px;
         border-radius: 9px;
     }
+    .stbs-avpair-stage {
+        height: 34px;
+        gap: 7px;
+    }
     .stbs-tstyle-stage {
         height: 34px;
     }
@@ -3776,6 +3804,7 @@ html.stbs-paused .stbs-body::after {
     .stbs-tstyle-stage.stbs-tstyle-film {
         padding-right: 8px;
     }
+    .stbs-avpair-stage .stbs-tstyle-mini-av,
     .stbs-tstyle-stage .stbs-tstyle-mini-av {
         width: 28px !important;
         height: 28px !important;
@@ -3912,4 +3941,83 @@ html.stbs-ui-theme-light .stbs-st-act-trim { color: #7e22ce; }
     background: var(--stbs-ui-sub);
     border: 1px solid var(--stbs-ui-border-soft);
     color: var(--stbs-ui-text);
+}
+
+/* ---------- 主题预设：2×2 实景气泡直选卡片 ---------- */
+.stbs-scene-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+.stbs-scene-bubble-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 10px 10px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--stbs-ui-border-soft);
+    background: var(--stbs-ui-sub);
+    cursor: pointer;
+    transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+.stbs-scene-bubble-card:hover {
+    border-color: rgba(139, 92, 246, 0.55);
+}
+.stbs-scene-bubble-card.active {
+    border-color: #8b5cf6;
+    background: rgba(139, 92, 246, 0.13);
+    box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.28), 0 4px 12px rgba(139, 92, 246, 0.14);
+}
+.stbs-scene-bubble-card.active::after {
+    content: "";
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #8b5cf6;
+    box-shadow: 0 0 6px rgba(139, 92, 246, 0.75);
+}
+.stbs-scene-bbl {
+    display: block;
+    width: 100%;
+    pointer-events: none;
+}
+.stbs-scene-bbl-body {
+    display: block;
+    width: 100%;
+    text-align: center;
+    padding: 9px 12px !important;
+    margin: 0 !important;
+    font-size: 12.5px !important;
+    font-weight: 700;
+    line-height: 1.3 !important;
+    letter-spacing: 0.03em;
+}
+.stbs-scene-bbl.stbs-style-letter-center .stbs-scene-bbl-body::before {
+    top: -6px;
+    left: 6px;
+    font-size: 20px;
+}
+.stbs-scene-bbl.stbs-style-scroll-ornate {
+    font-family: "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+}
+.stbs-scene-bbl.stbs-style-pill .stbs-scene-bbl-body::before {
+    top: 50%;
+    transform: translateY(-50%);
+}
+@media (max-width: 760px) {
+    .stbs-scene-grid {
+        gap: 6px;
+    }
+    .stbs-scene-bubble-card {
+        padding: 8px 8px 8px 12px;
+        border-radius: 10px;
+    }
+    .stbs-scene-bbl-body {
+        padding: 8px 8px !important;
+        font-size: 12px !important;
+    }
 }

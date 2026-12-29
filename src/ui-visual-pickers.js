@@ -1,8 +1,9 @@
 /**
  * ST-BubbleSkin · 通用外观可视化微缩直选卡片
- * - 心声头像（4 档：虚线思考点 / 柔光呼吸 / 极简细框 / 柔焦胶片，自动联动真图/首字）
- * - 心情展示（3 档：图标与文字 / 仅文字 / 仅图标）
+ * - 头像（4 档 2×2：左对白实心头像 vs 右心声头像，同框对比）
+ * - 心情展示（3 档：文字与图标 / 仅文字 / 仅图标，与正文顺序严格一致）
  * - 旁白样式（3 档：无 / 细线 / 纸底）
+ * - 主题预设（4 档 2×2：直接呈现各主题代表气泡本体，正文即主题名）
  */
 
 import { escapeHtml, getAvatarGlyph } from './utils.js';
@@ -20,7 +21,7 @@ export const THOUGHT_AVATAR_OPTIONS = [
 ];
 
 export const MOOD_DISPLAY_OPTIONS = [
-    { id: 'both', name: '图标与文字' },
+    { id: 'both', name: '文字与图标' },
     { id: 'badge', name: '仅文字' },
     { id: 'icon', name: '仅图标' },
 ];
@@ -29,6 +30,38 @@ export const NARRATION_STYLE_OPTIONS = [
     { id: 'none', name: '无' },
     { id: 'line', name: '细线' },
     { id: 'paper', name: '纸底' },
+];
+
+export const SCENE_PRESETS = [
+    {
+        id: 'omni', name: '全部风格', enableStyles: null, sampleStyle: '',
+        dlgMotion: 'breathe', thtMotion: 'undercurrent', previewStyle: 'pill', previewTheme: 'auto',
+        colors: {
+            dark: { bg: '#271e38', bg2: '#1c152b', text: '#f1eafb', border: '#6e529e', accent: '#c099ff' },
+            light: { bg: '#f5f0ff', bg2: '#ede4ff', text: '#2e1f47', border: '#c4b5fd', accent: '#7c3aed' },
+        },
+    },
+    {
+        id: 'sujian', name: '清光素笺',
+        enableStyles: ['pill', 'letter-center', 'edge-rider', 'folded', 'minimal-line', 'glass'],
+        sampleStyle: 'letter-center', dlgMotion: 'breathe', thtMotion: 'mist',
+        previewStyle: 'letter-center', previewTheme: 'light',
+        colors: { light: { bg: '#f7f4ec', bg2: '#efe9da', text: '#26302f', border: '#c8bea8', accent: '#2f6f6b' } },
+    },
+    {
+        id: 'yelan', name: '夜色浮光',
+        enableStyles: ['neon', 'glass', 'card', 'gradient', 'edge-rider', 'terminal-cli', 'chamfer-cut'],
+        sampleStyle: 'neon', dlgMotion: 'sheen', thtMotion: 'undercurrent',
+        previewStyle: 'neon', previewTheme: 'dark',
+        colors: { dark: { bg: '#182235', bg2: '#101829', text: '#e7f1ff', border: '#3a5680', accent: '#60b8ff' } },
+    },
+    {
+        id: 'gujuan', name: '古卷印笺',
+        enableStyles: ['scroll-ornate', 'scroll', 'rail-left', 'letter-center', 'folded', 'stamp', 'xuan-seal'],
+        sampleStyle: 'scroll-ornate', dlgMotion: 'halo', thtMotion: 'ripple',
+        previewStyle: 'scroll-ornate', previewTheme: 'dark',
+        colors: { dark: { bg: '#23201b', bg2: '#1a1713', text: '#f2ead8', border: '#6e5b3b', accent: '#d6b46a' } },
+    },
 ];
 
 function mountAvatarImg(avEl, rawRef) {
@@ -48,9 +81,7 @@ function mountAvatarImg(avEl, rawRef) {
     if (isIdbRef(rawRef)) {
         const cached = resolveIdbAvatarUrl(rawRef, apply);
         if (cached) apply(cached);
-    } else {
-        apply(rawRef);
-    }
+    } else apply(rawRef);
 }
 
 export function renderThoughtAvatarPicker(host, { settings, effMode, onSelect }) {
@@ -62,42 +93,43 @@ export function renderThoughtAvatarPicker(host, { settings, effMode, onSelect })
         bg: effMode === 'light' ? '#f5f0ff' : '#271e38',
         accent: effMode === 'light' ? '#7c3aed' : '#c099ff',
         border: effMode === 'light' ? '#c4b5fd' : '#6e529e',
+        avatarBg: effMode === 'light' ? '#ddd6fe' : '#d4b8ff',
+        avatarText: '#2b1647',
     };
-    const stageVars = `--stbs-bg:${c.bg};--stbs-accent:${c.accent};--stbs-border:${c.border};--stbs-heart-ring:var(--stbs-ui-card);`;
+    const vars = `--stbs-bg:${c.bg};--stbs-accent:${c.accent};--stbs-border:${c.border};--stbs-av-bg:${c.avatarBg || c.accent};--stbs-av-text:${c.avatarText || '#1e1e2e'};--stbs-heart-ring:var(--stbs-ui-card);`;
     const demoAvRef = settings.avatarMode === 'glyph' ? '' : resolveAvatarImageUrl(DEMO_CHAR_KEY, demoName);
+    const themeCls = effMode === 'light' ? 'stbs-theme-light' : '';
 
     const wrap = document.createElement('div');
     wrap.className = 'stbs-tstyle-section';
     wrap.innerHTML = `
-        <div class="stbs-tstyle-head">心声头像</div>
-        <div class="stbs-tstyle-grid" id="stbs-opt-tstyle-grid" role="radiogroup" aria-label="心声头像样式">
+        <div class="stbs-tstyle-head">头像</div>
+        <div class="stbs-tstyle-grid" id="stbs-opt-tstyle-grid" role="radiogroup" aria-label="头像样式对比">
             ${THOUGHT_AVATAR_OPTIONS.map((opt) => `
                 <button type="button" class="stbs-tstyle-card ${cur === opt.id ? 'active' : ''}" data-tstyle="${opt.id}" role="radio" aria-checked="${cur === opt.id ? 'true' : 'false'}">
-                    <span class="stbs-tstyle-stage stbs-thought stbs-tstyle-${opt.id} ${effMode === 'light' ? 'stbs-theme-light' : ''}" style="${stageVars}">
-                        <span class="stbs-avatar stbs-tstyle-mini-av"><span class="stbs-avatar-glyph">${escapeHtml(glyph)}</span></span>
+                    <span class="stbs-avpair-stage" style="${vars}">
+                        <span class="stbs-avpair-side stbs-dialogue ${themeCls}">
+                            <span class="stbs-avatar stbs-tstyle-mini-av"><span class="stbs-avatar-glyph">${escapeHtml(glyph)}</span></span>
+                        </span>
+                        <span class="stbs-avpair-sep" aria-hidden="true">›</span>
+                        <span class="stbs-avpair-side stbs-tstyle-stage stbs-thought stbs-tstyle-${opt.id} ${themeCls}">
+                            <span class="stbs-avatar stbs-tstyle-mini-av"><span class="stbs-avatar-glyph">${escapeHtml(glyph)}</span></span>
+                        </span>
                     </span>
                     <span class="stbs-tstyle-label">${opt.name}</span>
                 </button>
             `).join('')}
         </div>
     `;
-    if (demoAvRef) {
-        wrap.querySelectorAll('.stbs-tstyle-mini-av').forEach((av) => mountAvatarImg(av, demoAvRef));
-    }
-    wrap.querySelectorAll('.stbs-tstyle-card').forEach((btn) => {
-        btn.onclick = () => onSelect(btn.dataset.tstyle || 'quiet');
-    });
+    if (demoAvRef) wrap.querySelectorAll('.stbs-tstyle-mini-av').forEach((av) => mountAvatarImg(av, demoAvRef));
+    wrap.querySelectorAll('.stbs-tstyle-card').forEach((btn) => { btn.onclick = () => onSelect(btn.dataset.tstyle || 'quiet'); });
     host.appendChild(wrap);
 }
 
 export function renderMoodDisplayPicker(host, { settings, effMode, onSelect }) {
     const cur = settings.moodDisplayMode || 'both';
     const bkt = resolveMoodBucket('温柔');
-    const mc = bkt?.[effMode] || bkt?.dark || {
-        bg: 'rgba(236, 72, 153, 0.18)',
-        border: 'rgba(244, 114, 182, 0.55)',
-        text: effMode === 'light' ? '#9d174d' : '#fbcfe8',
-    };
+    const mc = bkt?.[effMode] || bkt?.dark || { bg: 'rgba(236, 72, 153, 0.18)', border: 'rgba(244, 114, 182, 0.55)', text: effMode === 'light' ? '#9d174d' : '#fbcfe8' };
     const shape = getEffectiveMoodShape(bkt);
     const vars = `--stbs-mood-bg:${mc.bg};--stbs-mood-border:${mc.border};--stbs-mood-text:${mc.text};`;
     const iconSpec = resolveMoodIcon('温柔', bkt?.id || 'warm_gentle');
@@ -117,20 +149,18 @@ export function renderMoodDisplayPicker(host, { settings, effMode, onSelect }) {
     `;
     wrap.querySelectorAll('.stbs-vpick-mood-stage').forEach((st) => {
         const mode = st.dataset.slot;
-        if (mode === 'both' || mode === 'icon') {
-            const ico = createMoodIconElement(iconSpec);
-            if (ico) st.appendChild(ico);
-        }
         if (mode === 'both' || mode === 'badge') {
             const pill = document.createElement('span');
             pill.className = `stbs-mood stbs-ms-${shape} stbs-vpick-mini-mood`;
             pill.textContent = '温柔';
             st.appendChild(pill);
         }
+        if (mode === 'both' || mode === 'icon') {
+            const ico = createMoodIconElement(iconSpec);
+            if (ico) st.appendChild(ico);
+        }
     });
-    wrap.querySelectorAll('.stbs-vpick-card').forEach((btn) => {
-        btn.onclick = () => onSelect(btn.dataset.md || 'both');
-    });
+    wrap.querySelectorAll('.stbs-vpick-card').forEach((btn) => { btn.onclick = () => onSelect(btn.dataset.md || 'both'); });
     host.appendChild(wrap);
 }
 
@@ -143,19 +173,38 @@ export function renderNarrationStylePicker(host, { settings, onSelect }) {
         <div class="stbs-vpick-grid" id="stbs-opt-narr-grid" role="radiogroup" aria-label="旁白样式">
             ${NARRATION_STYLE_OPTIONS.map((opt) => `
                 <button type="button" class="stbs-tstyle-card stbs-vpick-card ${cur === opt.id ? 'active' : ''}" data-n="${opt.id}" role="radio" aria-checked="${cur === opt.id ? 'true' : 'false'}">
-                    <span class="stbs-vpick-stage">
-                        <span class="stbs-narr-mini stbs-narr-mini-${opt.id}">
-                            <span class="stbs-narr-mini-tx">窗外细雨轻落</span>
-                            <span class="stbs-narr-mini-bar"></span>
-                        </span>
-                    </span>
+                    <span class="stbs-vpick-stage"><span class="stbs-narr-mini stbs-narr-mini-${opt.id}"><span class="stbs-narr-mini-tx">窗外细雨轻落</span><span class="stbs-narr-mini-bar"></span></span></span>
                     <span class="stbs-tstyle-label">${opt.name}</span>
                 </button>
             `).join('')}
         </div>
     `;
-    wrap.querySelectorAll('.stbs-vpick-card').forEach((btn) => {
-        btn.onclick = () => onSelect(btn.dataset.n || 'none');
-    });
+    wrap.querySelectorAll('.stbs-vpick-card').forEach((btn) => { btn.onclick = () => onSelect(btn.dataset.n || 'none'); });
     host.appendChild(wrap);
+}
+
+export function renderScenePresetPicker(host, { settings, effMode, onSelect }) {
+    const grid = document.createElement('div');
+    grid.className = 'stbs-scene-grid';
+    grid.setAttribute('role', 'radiogroup');
+    grid.setAttribute('aria-label', '主题预设');
+    SCENE_PRESETS.forEach((sc) => {
+        const mode = sc.previewTheme === 'auto' ? effMode : sc.previewTheme;
+        const c = sc.colors[mode] || sc.colors.dark || sc.colors.light;
+        const active = settings.activeScenePreset === sc.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `stbs-scene-bubble-card ${active ? 'active' : ''}`;
+        btn.dataset.id = sc.id;
+        btn.setAttribute('role', 'radio');
+        btn.setAttribute('aria-checked', String(active));
+        btn.innerHTML = `
+            <span class="stbs-scene-bbl stbs-dialogue stbs-style-${sc.previewStyle} stbs-theme-${mode}" style="--stbs-bg:${c.bg};--stbs-bg2:${c.bg2};--stbs-text:${c.text};--stbs-border:${c.border};--stbs-accent:${c.accent};">
+                <span class="stbs-body stbs-scene-bbl-body">${escapeHtml(sc.name)}</span>
+            </span>
+        `;
+        btn.onclick = () => onSelect(sc);
+        grid.appendChild(btn);
+    });
+    host.appendChild(grid);
 }
