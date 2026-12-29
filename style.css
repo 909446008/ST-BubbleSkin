@@ -3539,3 +3539,151 @@ html.stbs-paused .stbs-body::after {
         padding-left: 0;
     }
 }
+
+/* ---------- 通用设置：开关带 + 三格心声头像微缩直选卡片 ---------- */
+.stbs-base-switches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    align-items: center;
+}
+.stbs-tstyle-section {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-top: 4px;
+    border-top: 1px solid var(--stbs-ui-border-soft);
+}
+.stbs-tstyle-head {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--stbs-ui-muted);
+}
+.stbs-tstyle-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+.stbs-tstyle-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 6px 8px;
+    border-radius: 10px;
+    border: 1px solid var(--stbs-ui-border-soft);
+    background: var(--stbs-ui-sub);
+    color: var(--stbs-ui-text);
+    cursor: pointer;
+    transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
+}
+.stbs-tstyle-card:hover {
+    border-color: rgba(139, 92, 246, 0.55);
+}
+.stbs-tstyle-card.active {
+    border-color: #8b5cf6;
+    background: rgba(139, 92, 246, 0.13);
+    box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.28), 0 4px 12px rgba(139, 92, 246, 0.14);
+}
+.stbs-tstyle-card.active::after {
+    content: "";
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #8b5cf6;
+    box-shadow: 0 0 6px rgba(139, 92, 246, 0.75);
+}
+.stbs-tstyle-stage {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    width: 100%;
+    overflow: visible;
+    pointer-events: none;
+}
+.stbs-tstyle-stage.stbs-tstyle-quiet,
+.stbs-tstyle-stage.stbs-tstyle-breathe {
+    padding-right: 10px;
+}
+.stbs-tstyle-mini-av {
+    width: 30px !important;
+    height: 30px !important;
+    font-size: 13px !important;
+    cursor: inherit !important;
+    pointer-events: none;
+}
+.stbs-tstyle-stage.stbs-thought .stbs-tstyle-mini-av {
+    border-width: 1.8px;
+    box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--stbs-accent) 16%, transparent);
+}
+.stbs-tstyle-stage.stbs-thought .stbs-tstyle-mini-av::after {
+    right: -5px;
+    bottom: 0;
+    width: 6px;
+    height: 6px;
+    box-shadow:
+        0 0 0 1.2px var(--stbs-heart-ring),
+        5.5px -2.2px 0 -1.2px var(--stbs-accent),
+        9.5px -4px 0 -2px var(--stbs-accent);
+}
+.stbs-tstyle-stage.stbs-tstyle-breathe .stbs-tstyle-mini-av::before {
+    inset: -2.5px;
+    border-width: 1.6px;
+}
+.stbs-tstyle-stage.stbs-tstyle-minimal .stbs-tstyle-mini-av {
+    border-width: 1.2px;
+    box-shadow: none;
+}
+.stbs-tstyle-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--stbs-ui-muted);
+    line-height: 1.2;
+    white-space: nowrap;
+}
+.stbs-tstyle-card.active .stbs-tstyle-label {
+    color: var(--stbs-ui-tab-active);
+}
+@media (max-width: 760px) {
+    .stbs-base-switches {
+        gap: 6px 12px;
+    }
+    .stbs-tstyle-grid {
+        gap: 6px;
+    }
+    .stbs-tstyle-card {
+        padding: 8px 4px 7px;
+        gap: 4px;
+        border-radius: 9px;
+    }
+    .stbs-tstyle-stage {
+        height: 34px;
+    }
+    .stbs-tstyle-stage.stbs-tstyle-quiet,
+    .stbs-tstyle-stage.stbs-tstyle-breathe {
+        padding-right: 8px;
+    }
+    .stbs-tstyle-mini-av {
+        width: 26px !important;
+        height: 26px !important;
+        font-size: 11.5px !important;
+    }
+    .stbs-tstyle-stage.stbs-thought .stbs-tstyle-mini-av::after {
+        right: -4px;
+        width: 5px;
+        height: 5px;
+        box-shadow:
+            0 0 0 1px var(--stbs-heart-ring),
+            4.5px -1.8px 0 -1px var(--stbs-accent),
+            8px -3.2px 0 -1.7px var(--stbs-accent);
+    }
+    .stbs-tstyle-label {
+        font-size: 10.5px;
+    }
+}

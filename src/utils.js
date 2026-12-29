@@ -181,48 +181,128 @@ export function contrastRatio(colorA, colorB) {
 }
 
 /**
- * 自动探测当前酒馆/Luker 页面实际是深色还是浅色模式：
- * 1. 优先测 #chat / #sheld / body 的不透明背景色亮度
- * 2. 若皮肤使用透明底 + 壁纸图，则读取正文文字颜色 / --SmartThemeBodyColor 亮度反推（亮字=深色皮，暗字=浅色皮）
- * 3. 最后回退系统 prefers-color-scheme
+ * 采样当前酒馆/Luker 聊天卡片实际呈现的底色、渐变、字色、字体与真实明暗模式：
+ * 1. 优先读取真实 #chat .mes（非系统楼层）；若在欢迎页/空对话无 .mes，则在 #chat 内做零闪烁瞬态探针采样后立刻移除
+ * 2. 若 .mes 背景透明，依次回退 #chat / #sheld / --SmartThemeChatTintColor / --SmartThemeBlurTintColor / body / :root
+ * 3. 与预览画布「酒馆底色」和自动日夜模式共用同一份采样结果，彻底杜绝米色等自定义 CSS 主题被误判成黑底
+ */
+export function sampleHostChatSurface() {
+    const res = {
+        hasBg: false,
+        bgCss: '',
+        bgRgba: null,
+        bgImage: '',
+        wallImage: '',
+        textColor: '',
+        textRgba: null,
+        fontFamily: '',
+        fontSize: '',
+        mode: 'dark',
+    };
+    if (typeof document === 'undefined' || typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') {
+        return res;
+    }
+
+    const chatEl = document.getElementById('chat');
+    const sheldEl = document.getElementById('sheld');
+    const rootStyle = window.getComputedStyle(document.documentElement);
+
+    let mesEl = document.querySelector('#chat .mes:not([is_system="true"]):not(.stbs-theme-probe)')
+        || document.querySelector('#chat .mes:not(.stbs-theme-probe)');
+    let mesTextEl = mesEl ? mesEl.querySelector('.mes_text') : null;
+    let probeEl = null;
+
+    try {
+        if (!mesEl && chatEl) {
+            probeEl = document.createElement('div');
+            probeEl.className = 'mes stbs-theme-probe';
+            probeEl.setAttribute('is_user', 'false');
+            probeEl.setAttribute('is_system', 'false');
+            probeEl.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;visibility:hidden;pointer-events:none;overflow:hidden;';
+            probeEl.innerHTML = '<div class="mes_block"><div class="mes_text">T</div></div>';
+            chatEl.appendChild(probeEl);
+            mesEl = probeEl;
+            mesTextEl = probeEl.querySelector('.mes_text');
+        }
+
+        const mesStyle = mesEl ? window.getComputedStyle(mesEl) : null;
+        const chatStyle = chatEl ? window.getComputedStyle(chatEl) : null;
+        const sheldStyle = sheldEl ? window.getComputedStyle(sheldEl) : null;
+        const bodyStyle = document.body ? window.getComputedStyle(document.body) : null;
+
+        const candidates = [
+            { raw: mesStyle?.backgroundColor || '', img: mesStyle?.backgroundImage || '', fromMes: true },
+            { raw: chatStyle?.backgroundColor || '', img: chatStyle?.backgroundImage || '', fromMes: false },
+            { raw: sheldStyle?.backgroundColor || '', img: '', fromMes: false },
+            { raw: rootStyle.getPropertyValue('--SmartThemeChatTintColor').trim(), img: '', fromMes: false },
+            { raw: rootStyle.getPropertyValue('--SmartThemeBlurTintColor').trim(), img: '', fromMes: false },
+            { raw: bodyStyle?.backgroundColor || '', img: '', fromMes: false },
+            { raw: rootStyle.backgroundColor || '', img: '', fromMes: false },
+        ];
+
+        for (const item of candidates) {
+            const raw = item.raw || '';
+            let parsed = raw ? parseColor(raw) : null;
+            const hasGrad = Boolean(item.fromMes && item.img && item.img !== 'none' && /gradient\(/i.test(item.img));
+            if ((!parsed || parsed.a < 0.08) && hasGrad) {
+                const m = item.img.match(/rgba?\([^)]+\)|#[0-9a-f]{3,6}/i);
+                if (m) parsed = parseColor(m[0]);
+            }
+            if (!parsed || parsed.a < 0.08) continue;
+            if (!res.bgRgba || parsed.a >= 0.72) {
+                res.hasBg = true;
+                res.bgCss = (raw && parseColor(raw)?.a >= 0.08) ? raw : `rgba(${parsed.r}, ${parsed.g}, ${parsed.b}, ${parsed.a})`;
+                res.bgRgba = parsed;
+                res.bgImage = hasGrad ? item.img : '';
+                if (parsed.a >= 0.72) break;
+            }
+        }
+
+        const bgHost = document.getElementById('bg1') || document.body;
+        const bgHostStyle = bgHost ? window.getComputedStyle(bgHost) : null;
+        if (bgHostStyle?.backgroundImage && bgHostStyle.backgroundImage !== 'none') {
+            res.wallImage = bgHostStyle.backgroundImage;
+        }
+
+        const textEl = mesTextEl || chatEl || document.body;
+        const textStyle = textEl ? window.getComputedStyle(textEl) : null;
+        const textCandidates = [
+            textStyle?.color || '',
+            rootStyle.getPropertyValue('--SmartThemeBodyColor').trim(),
+            bodyStyle?.color || '',
+        ];
+        for (const rawTx of textCandidates) {
+            const p = parseColor(rawTx);
+            if (p && p.a >= 0.4) {
+                res.textColor = rawTx;
+                res.textRgba = p;
+                break;
+            }
+        }
+        if (textStyle?.fontFamily) res.fontFamily = textStyle.fontFamily;
+        if (textStyle?.fontSize) res.fontSize = textStyle.fontSize;
+
+        if (res.bgRgba && res.bgRgba.a >= 0.45) {
+            res.mode = relativeLuminance(res.bgRgba) < 0.36 ? 'dark' : 'light';
+        } else if (res.textRgba && res.textRgba.a >= 0.4) {
+            res.mode = relativeLuminance(res.textRgba) > 0.42 ? 'dark' : 'light';
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+            res.mode = 'light';
+        } else {
+            res.mode = 'dark';
+        }
+    } catch { /* ignore */ } finally {
+        if (probeEl && probeEl.parentNode) probeEl.remove();
+    }
+    return res;
+}
+
+/**
+ * 自动探测当前酒馆/Luker 页面实际是深色还是浅色模式
  * @returns {'dark' | 'light'}
  */
 export function detectHostThemeMode() {
-    const candidates = [
-        document.getElementById('chat'),
-        document.getElementById('sheld'),
-        document.body,
-        document.documentElement,
-    ].filter(Boolean);
-
-    for (const el of candidates) {
-        const style = window.getComputedStyle(el);
-        const bg = parseColor(style.backgroundColor);
-        if (bg && bg.a >= 0.45) {
-            return relativeLuminance(bg) < 0.36 ? 'dark' : 'light';
-        }
-    }
-
-    // 透明壁纸皮肤：优先用文字颜色亮度反推（避免暗色壁纸+浅色系统误判）
-    try {
-        const rootStyle = window.getComputedStyle(document.documentElement);
-        const themeVar = rootStyle.getPropertyValue('--SmartThemeBodyColor').trim();
-        const varColor = parseColor(themeVar);
-        if (varColor && varColor.a >= 0.4) {
-            return relativeLuminance(varColor) > 0.42 ? 'dark' : 'light';
-        }
-        for (const el of candidates) {
-            const fg = parseColor(window.getComputedStyle(el).color);
-            if (fg && fg.a >= 0.4) {
-                return relativeLuminance(fg) > 0.42 ? 'dark' : 'light';
-            }
-        }
-    } catch { /* ignore */ }
-
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
-        return 'light';
-    }
-    return 'dark';
+    return sampleHostChatSurface().mode;
 }
 
 /**

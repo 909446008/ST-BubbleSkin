@@ -2,7 +2,7 @@
  * ST-BubbleSkin v2.0.1 · 界面交互层
  */
 
-import { escapeHtml, normalizeName, detectHostThemeMode, parseColor, relativeLuminance } from './utils.js';
+import { escapeHtml, normalizeName, detectHostThemeMode, sampleHostChatSurface, getAvatarGlyph } from './utils.js';
 import {
     getSettings,
     saveSettings,
@@ -68,7 +68,7 @@ import { buildAvatarPromptWithAI, generateAvatarImage } from './image-gen.js';
 import { saveAvatarBlob, deleteAvatarBlob, isIdbRef, idbRefToKey, collectUsedAvatarRefs, resolveIdbAvatarUrl } from './avatar-store.js';
 import { openAvatarLightbox, openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
 
-const APP_VERSION = 'v2.14.0';
+const APP_VERSION = 'v2.15.0';
 const DEFAULT_PREVIEW_SAMPLE = `窗外细雨敲打着玻璃，壁炉里的木柴发出轻微的噼啪声。
 [[BUBBLE|type=对白|mood=温柔]]
 雨这么大，快进来烤烤火吧，茶还温着。
@@ -823,6 +823,7 @@ export function openSettingsModal() {
             notify(fallback === 'light' ? '浅色模式' : '深色模式');
         } else {
             s.themeMode = 'auto';
+            s.previewFollowHostTheme = true;
             saveSettings();
             syncUITheme();
             syncFabVisibility();
@@ -838,6 +839,9 @@ export function openSettingsModal() {
         const next = curEff === 'dark' ? 'light' : 'dark';
         s.themeMode = next;
         s.themeManual = next;
+        if (s.previewFollowHostTheme !== false && next !== sampleHostChatSurface().mode) {
+            s.previewFollowHostTheme = false;
+        }
         saveSettings();
         syncUITheme();
         syncFabVisibility();
@@ -1069,69 +1073,43 @@ function syncPreviewCanvasHostTheme(canvasBody, effMode) {
     if (hostBtn) hostBtn.classList.toggle('stbs-btn-primary', follow);
 
     canvasBody.style.background = '';
+    canvasBody.style.backgroundColor = '';
     canvasBody.style.backgroundImage = '';
     canvasBody.style.backgroundSize = '';
     canvasBody.style.color = '';
     canvasBody.style.fontFamily = '';
     canvasBody.style.fontSize = '';
-    if (!follow || typeof getComputedStyle !== 'function') return;
+    canvasBody.style.removeProperty('--stbs-heart-ring');
+    if (!follow || typeof getComputedStyle !== 'function') {
+        return { applied: false, mode: effMode };
+    }
 
-    try {
-        const mesEl = document.querySelector('#chat .mes');
-        const chatEl = document.querySelector('#chat');
-        const sheldEl = document.querySelector('#sheld');
-        const mesTextEl = document.querySelector('#chat .mes_text');
-        const bgHost = document.querySelector('#bg1') || document.body;
-        const rootStyle = getComputedStyle(document.documentElement);
-        const bgStyle = bgHost ? getComputedStyle(bgHost) : null;
+    const surf = sampleHostChatSurface();
+    let applied = false;
+    if (surf.bgRgba && surf.bgRgba.a >= 0.72) {
+        canvasBody.style.backgroundColor = surf.bgCss;
+        if (surf.bgImage) canvasBody.style.backgroundImage = surf.bgImage;
+        canvasBody.style.setProperty('--stbs-heart-ring', surf.bgCss);
+        applied = true;
+    } else if (surf.wallImage) {
+        const tint = surf.bgCss || (surf.mode === 'light' ? 'rgba(246, 247, 251, 0.72)' : 'rgba(14, 16, 24, 0.72)');
+        canvasBody.style.backgroundImage = `linear-gradient(${tint}, ${tint}), ${surf.wallImage}`;
+        canvasBody.style.backgroundSize = 'cover';
+        applied = true;
+    } else if (surf.bgCss) {
+        canvasBody.style.backgroundColor = surf.bgCss;
+        canvasBody.style.setProperty('--stbs-heart-ring', surf.bgCss);
+        applied = true;
+    }
 
-        // 按最贴近聊天气泡的真实视觉层依次探测有效背景色（避免米色等主题被底层壁纸盖黑）
-        const colorCandidates = [
-            mesEl ? getComputedStyle(mesEl).backgroundColor : '',
-            chatEl ? getComputedStyle(chatEl).backgroundColor : '',
-            sheldEl ? getComputedStyle(sheldEl).backgroundColor : '',
-            rootStyle.getPropertyValue('--SmartThemeChatTintColor').trim(),
-            rootStyle.getPropertyValue('--SmartThemeBlurTintColor').trim(),
-            document.body ? getComputedStyle(document.body).backgroundColor : '',
-            rootStyle.backgroundColor || '',
-        ];
-        let pickedCss = '';
-        let pickedRgba = null;
-        for (const rawCol of colorCandidates) {
-            if (!rawCol) continue;
-            const parsed = parseColor(rawCol);
-            if (!parsed || parsed.a < 0.08) continue;
-            if (!pickedRgba || parsed.a >= 0.72) {
-                pickedCss = rawCol;
-                pickedRgba = parsed;
-                if (parsed.a >= 0.72) break;
-            }
-        }
-
-        const hostBgImg = bgStyle?.backgroundImage && bgStyle.backgroundImage !== 'none' ? bgStyle.backgroundImage : '';
-        if (pickedRgba && pickedRgba.a >= 0.72) {
-            // 实色或高不透明度主题（如米色、纸白、纯深色）：直接使用真实底色
-            canvasBody.style.background = pickedCss;
-        } else if (hostBgImg) {
-            const tint = pickedCss || (effMode === 'light' ? 'rgba(246, 247, 251, 0.72)' : 'rgba(14, 16, 24, 0.72)');
-            canvasBody.style.backgroundImage = `linear-gradient(${tint}, ${tint}), ${hostBgImg}`;
-            canvasBody.style.backgroundSize = 'cover';
-        } else if (pickedCss) {
-            canvasBody.style.background = pickedCss;
-        }
-
-        const textStyle = mesTextEl ? getComputedStyle(mesTextEl) : (chatEl ? getComputedStyle(chatEl) : null);
-        const bodyCol = rootStyle.getPropertyValue('--SmartThemeBodyColor').trim();
-        if (textStyle?.color && parseColor(textStyle.color)?.a >= 0.4) {
-            canvasBody.style.color = textStyle.color;
-        } else if (bodyCol) {
-            canvasBody.style.color = bodyCol;
-        } else if (pickedRgba) {
-            canvasBody.style.color = relativeLuminance(pickedRgba) > 0.42 ? '#1e293b' : '#e6ebf5';
-        }
-        if (textStyle?.fontFamily) canvasBody.style.fontFamily = textStyle.fontFamily;
-        if (textStyle?.fontSize) canvasBody.style.fontSize = textStyle.fontSize;
-    } catch { /* ignore */ }
+    if (surf.textColor) {
+        canvasBody.style.color = surf.textColor;
+    } else if (applied) {
+        canvasBody.style.color = surf.mode === 'light' ? '#1e293b' : '#e6ebf5';
+    }
+    if (surf.fontFamily) canvasBody.style.fontFamily = surf.fontFamily;
+    if (surf.fontSize) canvasBody.style.fontSize = surf.fontSize;
+    return { applied, mode: applied ? surf.mode : effMode };
 }
 
 function renderLiveCanvas() {
@@ -1153,7 +1131,9 @@ function renderLiveCanvas() {
     const allMotions = getAllMotions();
     const demoDisplay = s.demoProfile?.displayName || DEMO_CHAR_NAME;
 
-    syncPreviewCanvasHostTheme(body, effMode);
+    const hostInfo = syncPreviewCanvasHostTheme(body, effMode);
+    // 跟随酒馆底色时，预览气泡明暗严格对齐画布实际底色亮度，杜绝深底配浅泡或浅底配暗泡
+    const canvasMode = hostInfo.applied ? hostInfo.mode : effMode;
 
     const activeDraft = (activeMainTab === 'ai' && activeSubByMain.ai === 'style' && aiStyleDraft)
         ? aiStyleDraft
@@ -1179,9 +1159,9 @@ function renderLiveCanvas() {
             if (previewFilter !== 'all' && it.type !== previewFilter) return;
             const el = buildBubbleElement({
                 type: it.type, rawName: demoDisplay, overrideKey: DEMO_CHAR_KEY,
-                rawMood: it.mood, bodyText: it.text, themeMode: effMode, isPreview: true,
+                rawMood: it.mood, bodyText: it.text, themeMode: canvasMode, isPreview: true,
             });
-            applyPreviewOverrides(el, { styleId: '__preview__', palette: pal, effMode });
+            applyPreviewOverrides(el, { styleId: '__preview__', palette: pal, effMode: canvasMode });
             body.appendChild(el);
         });
         return;
@@ -1206,7 +1186,7 @@ function renderLiveCanvas() {
     ].filter(Boolean);
     titleEl.textContent = tags.length > 0
         ? `预览 · ${tags.join(' / ')}`
-        : (s.enabled ? `预览 · ${effMode === 'dark' ? '深色' : '浅色'}` : '预览（已停用）');
+        : (s.enabled ? `预览 · ${canvasMode === 'dark' ? '深色' : '浅色'}` : '预览（已停用）');
 
     // 统一走真实规则解析器：编辑样例实时生效，选中谁就由谁来演整套样例
     const rawSample = (s.previewSampleText && s.previewSampleText.trim()) ? s.previewSampleText : DEFAULT_PREVIEW_SAMPLE;
@@ -1231,14 +1211,14 @@ function renderLiveCanvas() {
             overrideKey: actorKey,
             rawMood: item.mood,
             bodyText: item.body,
-            themeMode: effMode,
+            themeMode: canvasMode,
             isPreview: true,
         });
         applyPreviewOverrides(el, {
             styleId: previewFocusStyleId,
             palette: focusPal,
             motionId: previewFocusMotionId,
-            effMode,
+            effMode: canvasMode,
         });
         body.appendChild(el);
     });
@@ -1267,7 +1247,23 @@ function createAiStatusBanner(task = '') {
  * ========================================================================== */
 function renderVisualBaseSub(body) {
     const s = getSettings();
+    const effMode = getEffectiveThemeMode();
     const styles = getAllStyles();
+    const curTstyle = s.thoughtAvatarStyle || 'quiet';
+    const demoName = s.demoProfile?.displayName || DEMO_CHAR_NAME;
+    const sampleGlyph = getAvatarGlyph(demoName) || '林';
+    const demoVisual = resolveCharacterVisual(demoName, { overrideKey: DEMO_CHAR_KEY, themeMode: effMode });
+    const sampleColors = demoVisual?.palette?.[effMode] || demoVisual?.palette?.dark || {
+        bg: effMode === 'light' ? '#f5f0ff' : '#271e38',
+        accent: effMode === 'light' ? '#7c3aed' : '#c099ff',
+        border: effMode === 'light' ? '#c4b5fd' : '#6e529e',
+    };
+    const stageVars = `--stbs-bg:${sampleColors.bg};--stbs-accent:${sampleColors.accent};--stbs-border:${sampleColors.border};--stbs-heart-ring:var(--stbs-ui-card);`;
+    const thoughtAvatarOpts = [
+        { id: 'quiet', name: '虚线思考点' },
+        { id: 'breathe', name: '柔光呼吸' },
+        { id: 'minimal', name: '极简细框' },
+    ];
 
     const baseCard = document.createElement('div');
     baseCard.className = 'stbs-card';
@@ -1279,17 +1275,22 @@ function renderVisualBaseSub(body) {
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-cfg-export">导出配置</button>
             </div>
         </div>
-        <div class="stbs-grid-2">
+        <div class="stbs-base-switches">
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-enabled" ${s.enabled ? 'checked' : ''} /> 启用气泡渲染</label>
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-fab" ${s.fabVisible ? 'checked' : ''} /> 显示悬浮入口</label>
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-user-right" ${s.alignUserRight ? 'checked' : ''} /> 自己靠右对齐</label>
-            <div class="stbs-row">
-                <span style="font-size:12px; color:var(--stbs-ui-muted);">心声头像</span>
-                <select class="stbs-select" id="stbs-opt-tstyle" style="width:auto; min-width:136px;">
-                    <option value="quiet" ${(s.thoughtAvatarStyle || 'quiet') === 'quiet' ? 'selected' : ''}>虚线思考点</option>
-                    <option value="breathe" ${s.thoughtAvatarStyle === 'breathe' ? 'selected' : ''}>柔光呼吸</option>
-                    <option value="minimal" ${s.thoughtAvatarStyle === 'minimal' ? 'selected' : ''}>极简细框</option>
-                </select>
+        </div>
+        <div class="stbs-tstyle-section">
+            <div class="stbs-tstyle-head">心声头像</div>
+            <div class="stbs-tstyle-grid" id="stbs-opt-tstyle-grid" role="radiogroup" aria-label="心声头像样式">
+                ${thoughtAvatarOpts.map((opt) => `
+                    <button type="button" class="stbs-tstyle-card ${curTstyle === opt.id ? 'active' : ''}" data-tstyle="${opt.id}" role="radio" aria-checked="${curTstyle === opt.id ? 'true' : 'false'}">
+                        <span class="stbs-tstyle-stage stbs-thought stbs-tstyle-${opt.id} ${effMode === 'light' ? 'stbs-theme-light' : ''}" style="${stageVars}">
+                            <span class="stbs-avatar stbs-tstyle-mini-av"><span class="stbs-avatar-glyph">${escapeHtml(sampleGlyph)}</span></span>
+                        </span>
+                        <span class="stbs-tstyle-label">${opt.name}</span>
+                    </button>
+                `).join('')}
             </div>
         </div>
     `;
@@ -1307,10 +1308,14 @@ function renderVisualBaseSub(body) {
         getSettings().alignUserRight = e.target.checked;
         saveSettings(); onRerenderAll(); renderModalContent();
     };
-    baseCard.querySelector('#stbs-opt-tstyle').onchange = (e) => {
-        getSettings().thoughtAvatarStyle = e.target.value;
-        saveSettings(); onRerenderAll(); renderModalContent();
-    };
+    baseCard.querySelectorAll('.stbs-tstyle-card').forEach((btn) => {
+        btn.onclick = () => {
+            const val = btn.dataset.tstyle || 'quiet';
+            if ((getSettings().thoughtAvatarStyle || 'quiet') === val) return;
+            getSettings().thoughtAvatarStyle = val;
+            saveSettings(); onRerenderAll(); renderModalContent();
+        };
+    });
     baseCard.querySelector('#stbs-cfg-export').onclick = () => {
         downloadJson('BubbleSkin-config.json', exportSettingsBundle());
         notify('已导出配置');
