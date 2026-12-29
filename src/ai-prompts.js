@@ -100,13 +100,13 @@ export const DEFAULT_AI_PROMPTS = {
             id: 'md-sys-1',
             role: 'system',
             enabled: true,
-            content: '你是情绪分类助手。严格只输出 JSON 数组，格式 [{"word":"原词","bucketId":"色系id"}]，不要输出任何额外文字。',
+            content: '你是情绪分类与视觉图标助手。严格只输出 JSON 数组，格式 [{"word":"原词","bucketId":"色系id","icon":"1个最贴切的Emoji或符号","iconQuery":"1到2个英文图标检索词"}]，不要输出任何额外文字。',
         },
         {
             id: 'md-usr-1',
             role: 'user',
             enabled: true,
-            content: '可选情绪色系：\n{{buckets}}\n\n请将以下心情词逐一归入最贴切的一个色系 ID：\n{{words}}',
+            content: '可选情绪色系：\n{{buckets}}\n\n请将以下心情词逐一归入最贴切的色系 ID，并附带推荐图标与英文图标关键词：\n{{words}}',
         },
     ],
     moodDesign: [
@@ -114,7 +114,7 @@ export const DEFAULT_AI_PROMPTS = {
             id: 'mdd-sys-1',
             role: 'system',
             enabled: true,
-            content: '你是 UI 视觉与色彩设计师。为给定情绪列表设计高分辨度的双模胶囊配色与形状。严格只输出单个 JSON 对象：{"items":[{"id":"情绪id","shape":"pill|tag|outline|glow|ribbon|stamp|slash","accentHex":"#rrggbb"}]}。不同情绪的形状与色相要尽量拉开区分度。',
+            content: '你是 UI 视觉与色彩设计师。为给定情绪列表设计高分辨度的双模胶囊配色、形状与情绪图标。严格只输出单个 JSON 对象：{"items":[{"id":"情绪id","shape":"pill|tag|outline|glow|ribbon|stamp|slash","accentHex":"#rrggbb","icon":"1个贴切的Emoji或符号","iconQuery":"1到2个英文图标关键词"}]}。不同情绪的形状、色相与图标要尽量拉开区分度。',
         },
         {
             id: 'mdd-usr-1',

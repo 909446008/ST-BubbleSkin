@@ -66,7 +66,7 @@ import { buildAvatarPromptWithAI, generateAvatarImage } from './image-gen.js';
 import { saveAvatarBlob, deleteAvatarBlob, isIdbRef, idbRefToKey, collectUsedAvatarRefs, resolveIdbAvatarUrl } from './avatar-store.js';
 import { openAvatarLightbox, openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
 
-const APP_VERSION = 'v2.6.0';
+const APP_VERSION = 'v2.7.0';
 const DEFAULT_PREVIEW_SAMPLE = `酒馆的木门被推开，风铃轻响了一声。
 [[BUBBLE|type=对白|name=林晚|mood=温柔]]
 外面雨这么大，快进来烤烤火吧。
@@ -1250,6 +1250,12 @@ function renderVisualBaseSub(body) {
             </div>
         </div>
         <div class="stbs-row">
+            <span style="font-size:12px; color:var(--stbs-ui-muted);">心情展示</span>
+            <div class="stbs-pills">
+                ${[['both', '图标与文字'], ['badge', '仅文字'], ['icon', '仅图标']].map(([k, lb]) => `<button type="button" class="stbs-pill stbs-mdisp-pill ${(s.moodDisplayMode || 'both') === k ? 'active' : ''}" data-md="${k}">${lb}</button>`).join('')}
+            </div>
+        </div>
+        <div class="stbs-row">
             <span style="font-size:12px; color:var(--stbs-ui-muted);">旁白样式</span>
             <div class="stbs-pills">
                 ${[['none', '无'], ['line', '细线'], ['paper', '纸底']].map(([k, lb]) => `<button type="button" class="stbs-pill stbs-narr-pill ${(s.narrationStyle || 'none') === k ? 'active' : ''}" data-n="${k}">${lb}</button>`).join('')}
@@ -1269,6 +1275,9 @@ function renderVisualBaseSub(body) {
     });
     layoutCard.querySelectorAll('.stbs-avm-pill').forEach((btn) => {
         btn.onclick = () => { getSettings().avatarMode = btn.dataset.v; saveSettings(); onRerenderAll(); renderModalContent(); };
+    });
+    layoutCard.querySelectorAll('.stbs-mdisp-pill').forEach((btn) => {
+        btn.onclick = () => { getSettings().moodDisplayMode = btn.dataset.md; saveSettings(); onRerenderAll(); renderModalContent(); };
     });
     layoutCard.querySelectorAll('.stbs-narr-pill').forEach((btn) => {
         btn.onclick = () => { getSettings().narrationStyle = btn.dataset.n; saveSettings(); onRerenderAll(); renderModalContent(); };

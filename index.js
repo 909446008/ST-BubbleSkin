@@ -13,23 +13,30 @@ import { loadDefaultPalettePack, resolveCharacterVisual, resolveMoodBucket, getE
 import { resolveGender } from './src/gender.js';
 import { resolveCanonicalName, resolveAvatarImageUrl } from './src/aliases.js';
 import { isIdbRef, resolveIdbAvatarUrl } from './src/avatar-store.js';
+import { resolveMoodIcon, createMoodIconElement } from './src/mood-icons.js';
 import { injectCustomStylesCss } from './src/styles.js';
 import { syncMotionRootClasses, resolveBubbleMotion } from './src/motion.js';
 import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.6.0';
+const ASSET_VERSION = '2.7.0';
 
 function syncDisplayRootClasses() {
     const s = getSettings();
     const html = document.documentElement;
-    html.classList.remove('stbs-dens-compact', 'stbs-dens-relaxed', 'stbs-narr-line', 'stbs-narr-paper');
+    html.classList.remove(
+        'stbs-dens-compact', 'stbs-dens-relaxed',
+        'stbs-narr-line', 'stbs-narr-paper',
+        'stbs-mdisp-badge', 'stbs-mdisp-icon',
+    );
     if (s.density === 'compact') html.classList.add('stbs-dens-compact');
     else if (s.density === 'relaxed') html.classList.add('stbs-dens-relaxed');
     html.classList.toggle('stbs-hide-avatar', s.showAvatar === false);
     html.classList.toggle('stbs-hide-heart', s.showGenderBadge === false);
     html.classList.toggle('stbs-hide-mood', s.showMoodBadge === false);
+    if (s.moodDisplayMode === 'badge') html.classList.add('stbs-mdisp-badge');
+    else if (s.moodDisplayMode === 'icon') html.classList.add('stbs-mdisp-icon');
     if (s.narrationStyle === 'line') html.classList.add('stbs-narr-line');
     else if (s.narrationStyle === 'paper') html.classList.add('stbs-narr-paper');
 }
@@ -332,6 +339,23 @@ function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
             if (moodEl) {
                 moodEl.className = `stbs-mood stbs-ms-${getEffectiveMoodShape(moodResult.bucket)}`;
                 moodEl.title = `情绪色系：${moodResult.bucket.name}`;
+            }
+            const nextIcoVal = resolveMoodIcon(rawMood, moodResult.bucket.id);
+            const oldIco = bbl.querySelector('.stbs-mood-ico');
+            const metaEl = bbl.querySelector('.stbs-meta');
+            const icoTitle = `${rawMood} · ${moodResult.bucket.name}`;
+            if (oldIco) {
+                if (oldIco.dataset.stbsIconVal !== nextIcoVal) {
+                    const freshIco = createMoodIconElement(nextIcoVal, icoTitle);
+                    freshIco.dataset.stbsIconVal = nextIcoVal;
+                    oldIco.replaceWith(freshIco);
+                } else {
+                    oldIco.title = icoTitle;
+                }
+            } else if (metaEl && rawMood) {
+                const freshIco = createMoodIconElement(nextIcoVal, icoTitle);
+                freshIco.dataset.stbsIconVal = nextIcoVal;
+                metaEl.appendChild(freshIco);
             }
         }
 

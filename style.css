@@ -144,7 +144,10 @@ html.stbs-dens-relaxed .stbs-body { padding: 13px 17px; font-size: 1.03em; line-
 html.stbs-hide-avatar .stbs-avatar { display: none !important; }
 html.stbs-hide-avatar .stbs-col { max-width: min(78ch, 100%); }
 html.stbs-hide-heart .stbs-heart { display: none !important; }
-html.stbs-hide-mood .stbs-mood { display: none !important; }
+html.stbs-hide-mood .stbs-mood,
+html.stbs-hide-mood .stbs-mood-ico { display: none !important; }
+html.stbs-mdisp-badge .stbs-mood-ico { display: none !important; }
+html.stbs-mdisp-icon .stbs-mood { display: none !important; }
 
 /* 可选旁白轻样式（细线 / 纸底） */
 html.stbs-narr-line .stbs-narration {
@@ -252,6 +255,45 @@ html.stbs-narr-paper .stbs-narration {
     border-radius: 2px;
     padding: 3.5px 10px;
     clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+
+/* 情绪外置图标（独立位于胶囊外侧，不挤占胶囊空间与形态） */
+.stbs-mood-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 17px;
+    height: 17px;
+    flex: 0 0 auto;
+    line-height: 1;
+    user-select: none;
+    transition: transform 0.16s ease;
+}
+.stbs-mood-ico:hover {
+    transform: scale(1.16);
+}
+.stbs-mood-ico-txt {
+    font-size: 14px;
+    color: var(--stbs-mood-text, var(--stbs-accent));
+}
+.stbs-mood-ico-img {
+    width: 16px;
+    height: 16px;
+    object-fit: contain;
+    display: block;
+    pointer-events: none;
+}
+.stbs-mood-ico-mono {
+    width: 15px;
+    height: 15px;
+    display: block;
+    background-color: var(--stbs-mood-text, var(--stbs-accent));
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+    -webkit-mask-size: contain;
+    mask-size: contain;
 }
 
 /* 心声极简线性小云朵图标（替代原文字标签，自动随角色强调色变色） */
@@ -2821,4 +2863,46 @@ html.stbs-paused .stbs-body::after {
     border: 1px solid var(--stbs-ui-border-soft, rgba(255, 255, 255, 0.18));
     cursor: zoom-in;
     flex: 0 0 auto;
+}
+
+/* 情绪图标选择器弹层 */
+.stbs-icp-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid var(--stbs-ui-border-soft, rgba(255, 255, 255, 0.14));
+    background: var(--stbs-ui-card, rgba(255, 255, 255, 0.04));
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+.stbs-icp-btn:hover {
+    border-color: #8b5cf6;
+}
+.stbs-icp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+    gap: 6px;
+    max-height: 210px;
+    overflow-y: auto;
+    padding: 2px;
+}
+.stbs-icp-cell {
+    height: 36px;
+    border-radius: 8px;
+    border: 1px solid var(--stbs-ui-border-soft, rgba(255, 255, 255, 0.12));
+    background: var(--stbs-ui-card, rgba(255, 255, 255, 0.04));
+    color: var(--stbs-ui-fg, #e7ebf4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+}
+.stbs-icp-cell:hover {
+    border-color: #8b5cf6;
+    background: rgba(139, 92, 246, 0.14);
 }

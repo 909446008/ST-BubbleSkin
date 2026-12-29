@@ -219,6 +219,12 @@ export function createDefaultSettings() {
         editedMoodBuckets: {},
         moodStyleMode: 'global', // global | per_mood
         moodGlobalShape: 'pill', // pill | tag | outline | glow | ribbon | stamp | slash
+        /** 情绪展示模式与外置图标配置 */
+        moodDisplayMode: 'both', // both（图标与文字） | badge（仅文字） | icon（仅图标）
+        moodIconPreset: 'symbolic', // symbolic（物象） | emoji（表情）
+        moodAiIconSource: 'emoji', // emoji | fluent-emoji-flat | lucide | twemoji | ph | pixelarticons
+        moodBucketIcons: {},
+        moodWordIcons: {},
         /** 多语言模型方案管理 + 按功能路由（空串=跟随默认模型） */
         aiProfiles: [],
         aiDefaultProfileId: '',

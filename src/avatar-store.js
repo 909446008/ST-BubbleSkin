@@ -69,6 +69,45 @@ export async function compressAvatarBlob(fileOrBlob, size = 256, quality = 0.86)
 }
 
 /**
+ * 保存透明底小贴纸到 IndexedDB（默认压缩至 64x64 PNG 保留透明通道），返回 "idb://<key>"
+ */
+export async function saveStickerBlob(key, fileOrBlob) {
+    const cleanKey = String(key || `mico_${Date.now().toString(36)}`).replace(/[^a-zA-Z0-9_:\-.\u4e00-\u9fff]/g, '_');
+    let outBlob = fileOrBlob;
+    if (typeof document !== 'undefined' && typeof createImageBitmap === 'function') {
+        try {
+            const bmp = await createImageBitmap(fileOrBlob);
+            const canvas = document.createElement('canvas');
+            canvas.width = 64;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            const scale = Math.min(64 / bmp.width, 64 / bmp.height);
+            const dw = Math.round(bmp.width * scale);
+            const dh = Math.round(bmp.height * scale);
+            ctx.drawImage(bmp, Math.floor((64 - dw) / 2), Math.floor((64 - dh) / 2), dw, dh);
+            bmp.close?.();
+            const png = await new Promise((resolve) => canvas.toBlob((b) => resolve(b || fileOrBlob), 'image/png'));
+            if (png) outBlob = png;
+        } catch { /* keep original */ }
+    }
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(outBlob, cleanKey);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || new Error('写入图标失败'));
+    });
+    const prev = urlCache.get(cleanKey);
+    if (prev && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+        try { URL.revokeObjectURL(prev); } catch { /* ignore */ }
+    }
+    if (typeof URL !== 'undefined' && URL.createObjectURL) {
+        urlCache.set(cleanKey, URL.createObjectURL(outBlob));
+    }
+    return `idb://${cleanKey}`;
+}
+
+/**
  * 保存头像到 IndexedDB，返回 "idb://<key>"
  */
 export async function saveAvatarBlob(key, fileOrBlob) {
@@ -236,6 +275,12 @@ export function collectUsedAvatarRefs(settings) {
                 if (isIdbRef(u)) used.add(u);
             }
         }
+    }
+    for (const u of Object.values(settings?.moodBucketIcons || {})) {
+        if (isIdbRef(u)) used.add(u);
+    }
+    for (const u of Object.values(settings?.moodWordIcons || {})) {
+        if (isIdbRef(u)) used.add(u);
     }
     return used;
 }

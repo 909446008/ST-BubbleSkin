@@ -17,6 +17,13 @@ import {
     classifyMoodsWithAI,
     designMoodBucketsWithAI,
 } from './palettes.js';
+import {
+    ICONIFY_COLLECTIONS,
+    resolveMoodIcon,
+    createMoodIconElement,
+    normalizeIconMoodKey,
+} from './mood-icons.js';
+import { openMoodIconPicker } from './ui-mood-icon-picker.js';
 
 let aiMoodDrafts = [];
 
@@ -24,6 +31,46 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
     const s = getSettings();
     const buckets = getMoodBuckets();
     const overrides = s.moodOverrides || {};
+    const dispMode = s.moodDisplayMode || 'both';
+    const iconPreset = s.moodIconPreset === 'emoji' ? 'emoji' : 'symbolic';
+    const aiIconSrc = s.moodAiIconSource || 'emoji';
+
+    // 0) 情绪展示与外置图标设置
+    const dispCard = document.createElement('div');
+    dispCard.className = 'stbs-card';
+    dispCard.innerHTML = `
+        <div class="stbs-card-title"><span>情绪展示</span></div>
+        <div class="stbs-row">
+            <span style="font-size:12px; color:var(--stbs-ui-muted);">展示方式</span>
+            <div class="stbs-pills">
+                ${[['both', '图标与文字'], ['badge', '仅文字'], ['icon', '仅图标']].map(([k, lb]) => `<button type="button" class="stbs-pill stbs-mdisp-pill ${dispMode === k ? 'active' : ''}" data-m="${k}">${lb}</button>`).join('')}
+            </div>
+        </div>
+        <div class="stbs-row">
+            <span style="font-size:12px; color:var(--stbs-ui-muted);">默认图标</span>
+            <div class="stbs-pills">
+                <button type="button" class="stbs-pill stbs-mpre-pill ${iconPreset === 'symbolic' ? 'active' : ''}" data-p="symbolic">物象</button>
+                <button type="button" class="stbs-pill stbs-mpre-pill ${iconPreset === 'emoji' ? 'active' : ''}" data-p="emoji">表情</button>
+            </div>
+        </div>
+        <div class="stbs-row">
+            <span style="font-size:12px; color:var(--stbs-ui-muted);">AI 图标来源</span>
+            <select class="stbs-select" id="stbs-mai-src" style="width:auto; min-width:144px;">
+                <option value="emoji" ${aiIconSrc === 'emoji' ? 'selected' : ''}>表情与符号</option>
+                ${ICONIFY_COLLECTIONS.map((c) => `<option value="${escapeHtml(c.id)}" ${aiIconSrc === c.id ? 'selected' : ''}>在线 · ${escapeHtml(c.name)}</option>`).join('')}
+            </select>
+        </div>
+    `;
+    body.appendChild(dispCard);
+    dispCard.querySelectorAll('.stbs-mdisp-pill').forEach((btn) => {
+        btn.onclick = () => { getSettings().moodDisplayMode = btn.dataset.m; saveSettings(); onRerenderAll(); renderModalContent(); };
+    });
+    dispCard.querySelectorAll('.stbs-mpre-pill').forEach((btn) => {
+        btn.onclick = () => { getSettings().moodIconPreset = btn.dataset.p; saveSettings(); onRerenderAll(); renderModalContent(); };
+    });
+    dispCard.querySelector('#stbs-mai-src').onchange = (e) => {
+        getSettings().moodAiIconSource = e.target.value; saveSettings();
+    };
 
     // 1) 手动映射 + AI 批量分桶
     const mapCard = document.createElement('div');
@@ -59,30 +106,52 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
                         <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-md-clear">取消</button>
                     </div>
                 </div>
-                <div style="display:flex; flex-direction:column; gap:6px;" id="stbs-md-rows">
-                    ${aiMoodDrafts.map((it, idx) => `
-                        <div class="stbs-row">
-                            <b>${escapeHtml(it.word)}</b>
-                            <select class="stbs-select stbs-md-sel" data-idx="${idx}" style="width:auto; min-width:130px;">
-                                ${buckets.map((b) => `<option value="${escapeHtml(b.id)}" ${it.bucketId === b.id ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}
-                            </select>
-                        </div>
-                    `).join('')}
-                </div>
+                <div style="display:flex; flex-direction:column; gap:6px;" id="stbs-md-rows"></div>
             </div>
         `;
-        draftBox.querySelectorAll('.stbs-md-sel').forEach((sel) => {
-            sel.onchange = () => { aiMoodDrafts[Number(sel.dataset.idx)].bucketId = sel.value; };
+        const rowsBox = draftBox.querySelector('#stbs-md-rows');
+        aiMoodDrafts.forEach((it, idx) => {
+            const r = document.createElement('div');
+            r.className = 'stbs-row';
+            const left = document.createElement('div');
+            left.style.cssText = 'display:flex; align-items:center; gap:7px;';
+            const icoBtn = document.createElement('button');
+            icoBtn.type = 'button';
+            icoBtn.className = 'stbs-icp-btn';
+            icoBtn.title = '点击修改图标';
+            icoBtn.appendChild(createMoodIconElement(it.icon || resolveMoodIcon(it.word, it.bucketId), it.word));
+            icoBtn.onclick = () => openMoodIconPicker({
+                currentIcon: it.icon || '',
+                title: `选择图标 · ${it.word}`,
+                notify,
+                onPick: (v) => { aiMoodDrafts[idx].icon = v; paintAiDrafts(); },
+            });
+            const lbl = document.createElement('b');
+            lbl.textContent = it.word;
+            left.append(icoBtn, lbl);
+
+            const sel = document.createElement('select');
+            sel.className = 'stbs-select stbs-md-sel';
+            sel.style.cssText = 'width:auto; min-width:130px;';
+            sel.innerHTML = buckets.map((b) => `<option value="${escapeHtml(b.id)}" ${it.bucketId === b.id ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('');
+            sel.onchange = () => { aiMoodDrafts[idx].bucketId = sel.value; };
+            r.append(left, sel);
+            rowsBox.appendChild(r);
         });
         draftBox.querySelector('#stbs-md-clear').onclick = () => { aiMoodDrafts = []; paintAiDrafts(); };
         draftBox.querySelector('#stbs-md-apply').onclick = () => {
             const cur = getSettings();
             if (!cur.moodOverrides) cur.moodOverrides = {};
-            aiMoodDrafts.forEach((it) => { cur.moodOverrides[it.word] = it.bucketId; });
+            if (!cur.moodWordIcons) cur.moodWordIcons = {};
+            aiMoodDrafts.forEach((it) => {
+                cur.moodOverrides[it.word] = it.bucketId;
+                const nk = normalizeIconMoodKey(it.word);
+                if (nk && it.icon) cur.moodWordIcons[nk] = it.icon;
+            });
             const count = aiMoodDrafts.length;
             aiMoodDrafts = [];
             saveSettings(); onRerenderAll(); renderModalContent();
-            notify(`已应用 ${count} 条映射`, 'success');
+            notify(`已应用 ${count} 条映射与图标`, 'success');
         };
     };
     paintAiDrafts();
@@ -118,16 +187,48 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
     } else {
         entries.forEach(([word, bid]) => {
             const b = buckets.find((x) => x.id === bid);
+            const nk = normalizeIconMoodKey(word);
+            const icoVal = resolveMoodIcon(word, bid);
             const row = document.createElement('div');
             row.className = 'stbs-row stbs-rule-item';
-            row.innerHTML = `
-                <span><b>${escapeHtml(word)}</b> → ${escapeHtml(b ? b.name : bid)}</span>
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger">删除</button>
-            `;
-            row.querySelector('button').onclick = () => {
-                delete getSettings().moodOverrides[word];
+            const left = document.createElement('div');
+            left.style.cssText = 'display:flex; align-items:center; gap:7px;';
+            const icoBtn = document.createElement('button');
+            icoBtn.type = 'button';
+            icoBtn.className = 'stbs-icp-btn';
+            icoBtn.title = '修改该词图标';
+            icoBtn.appendChild(createMoodIconElement(icoVal, word));
+            icoBtn.onclick = () => openMoodIconPicker({
+                currentIcon: getSettings().moodWordIcons?.[nk] || '',
+                title: `设置图标 · ${word}`,
+                notify,
+                onPick: (v) => {
+                    const cur = getSettings();
+                    if (!cur.moodWordIcons) cur.moodWordIcons = {};
+                    cur.moodWordIcons[nk] = v;
+                    saveSettings(); onRerenderAll(); renderModalContent();
+                },
+                onReset: () => {
+                    const cur = getSettings();
+                    if (cur.moodWordIcons) delete cur.moodWordIcons[nk];
+                    saveSettings(); onRerenderAll(); renderModalContent();
+                },
+            });
+            const txt = document.createElement('span');
+            txt.innerHTML = `<b>${escapeHtml(word)}</b> → ${escapeHtml(b ? b.name : bid)}`;
+            left.append(icoBtn, txt);
+
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'stbs-btn stbs-btn-sm stbs-btn-danger';
+            del.textContent = '删除';
+            del.onclick = () => {
+                const cur = getSettings();
+                delete cur.moodOverrides[word];
+                if (cur.moodWordIcons) delete cur.moodWordIcons[nk];
                 saveSettings(); onRerenderAll(); renderModalContent();
             };
+            row.append(left, del);
             listEl.appendChild(row);
         });
     }
@@ -169,7 +270,8 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
         getSettings().moodGlobalShape = e.target.value; saveSettings(); onRerenderAll(); renderModalContent();
     };
     infoCard.querySelector('#stbs-mood-style-reset').onclick = () => {
-        resetMoodBucketStyles(); onRerenderAll(); renderModalContent(); notify('已重置情绪样式');
+        getSettings().moodBucketIcons = {};
+        resetMoodBucketStyles(); onRerenderAll(); renderModalContent(); notify('已重置情绪样式与图标');
     };
 
     const editSlot = infoCard.querySelector('#stbs-mood-edit-slot');
@@ -222,11 +324,16 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
     buckets.forEach((b) => {
         const c = b[mode] || b.dark;
         const sh = getEffectiveMoodShape(b);
+        const bIco = resolveMoodIcon('', b.id);
         const item = document.createElement('div');
         item.className = 'stbs-palette-item';
+        item.style.setProperty('--stbs-mood-text', c.text);
         item.innerHTML = `
             <div class="stbs-row">
-                <span class="stbs-mood stbs-ms-${escapeHtml(sh)}" style="--stbs-mood-bg:${escapeHtml(c.bg)};--stbs-mood-border:${escapeHtml(c.border)};--stbs-mood-text:${escapeHtml(c.text)};">${escapeHtml(b.name)}</span>
+                <div style="display:flex; align-items:center; gap:6px;">
+                    <span class="stbs-mood stbs-ms-${escapeHtml(sh)}" style="--stbs-mood-bg:${escapeHtml(c.bg)};--stbs-mood-border:${escapeHtml(c.border)};--stbs-mood-text:${escapeHtml(c.text)};">${escapeHtml(b.name)}</span>
+                    <button type="button" class="stbs-icp-btn stbs-bm-ico" title="更换该情绪默认图标"></button>
+                </div>
                 <div style="display:flex; gap:4px;">
                     <button type="button" class="stbs-btn stbs-btn-sm stbs-bm-edit">编辑</button>
                     ${!b.isBuiltin ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-bm-del">删除</button>' : ''}
@@ -234,6 +341,24 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
             </div>
             <div class="stbs-muted">${escapeHtml((b.keywords || []).slice(0, 6).join('、') || '自定义情绪')}</div>
         `;
+        const icoBtn = item.querySelector('.stbs-bm-ico');
+        icoBtn.appendChild(createMoodIconElement(bIco, b.name));
+        icoBtn.onclick = () => openMoodIconPicker({
+            currentIcon: getSettings().moodBucketIcons?.[b.id] || '',
+            title: `默认图标 · ${b.name}`,
+            notify,
+            onPick: (v) => {
+                const cur = getSettings();
+                if (!cur.moodBucketIcons) cur.moodBucketIcons = {};
+                cur.moodBucketIcons[b.id] = v;
+                saveSettings(); onRerenderAll(); renderModalContent();
+            },
+            onReset: () => {
+                const cur = getSettings();
+                if (cur.moodBucketIcons) delete cur.moodBucketIcons[b.id];
+                saveSettings(); onRerenderAll(); renderModalContent();
+            },
+        });
         item.querySelector('.stbs-bm-edit').onclick = () => openBucketEditor(b);
         const dBtn = item.querySelector('.stbs-bm-del');
         if (dBtn) dBtn.onclick = () => { deleteCustomMoodBucket(b.id); onRerenderAll(); renderModalContent(); notify('已删除情绪色系'); };
@@ -263,10 +388,15 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
             btn.disabled = true; stEl.textContent = '设计中…';
             try {
                 const items = await designMoodBucketsWithAI(slot.querySelector('#mdg-req').value);
-                items.forEach((it) => saveMoodBucketStyle(it.id, { shape: it.shape, dark: it.dark, light: it.light }));
-                getSettings().moodStyleMode = 'per_mood';
+                const cur = getSettings();
+                if (!cur.moodBucketIcons) cur.moodBucketIcons = {};
+                items.forEach((it) => {
+                    saveMoodBucketStyle(it.id, { shape: it.shape, dark: it.dark, light: it.light });
+                    if (it.icon) cur.moodBucketIcons[it.id] = it.icon;
+                });
+                cur.moodStyleMode = 'per_mood';
                 saveSettings(); onRerenderAll(); renderModalContent();
-                notify(`已应用 ${items.length} 项情绪样式`, 'success');
+                notify(`已应用 ${items.length} 项情绪样式与图标`, 'success');
             } catch (err) {
                 stEl.textContent = `失败：${err.message}`;
             } finally {

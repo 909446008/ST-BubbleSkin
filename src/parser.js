@@ -23,6 +23,7 @@ import { resolveGender, scheduleGenderInference } from './gender.js';
 import { resolveBubbleMotion } from './motion.js';
 import { resolveCanonicalName, scheduleAliasInference, resolveAvatarImageUrl } from './aliases.js';
 import { isIdbRef, resolveIdbAvatarUrl } from './avatar-store.js';
+import { resolveMoodIcon, createMoodIconElement } from './mood-icons.js';
 
 /** 绝不穿透解析的标签（保护代码块、思维链、脚本与已渲染气泡） */
 const SKIP_TAGS = new Set(['PRE', 'CODE', 'SCRIPT', 'STYLE', 'TEXTAREA', 'DETAILS', 'SUMMARY', 'SVG']);
@@ -684,14 +685,21 @@ export function buildBubbleElement({
     }
 
     if (rawMood && rawMood.trim()) {
+        const moodText = rawMood.trim();
         const moodEl = document.createElement('span');
         const mShape = getEffectiveMoodShape(moodResult?.bucket);
         moodEl.className = `stbs-mood stbs-ms-${mShape}`;
-        moodEl.textContent = rawMood.trim();
+        moodEl.textContent = moodText;
         if (moodResult?.bucket?.name) {
             moodEl.title = `情绪色系：${moodResult.bucket.name}`;
         }
         meta.appendChild(moodEl);
+
+        const iconVal = resolveMoodIcon(moodText, moodResult?.bucket?.id || '');
+        const icoTitle = moodResult?.bucket?.name ? `${moodText} · ${moodResult.bucket.name}` : moodText;
+        const icoEl = createMoodIconElement(iconVal, icoTitle);
+        icoEl.dataset.stbsIconVal = iconVal;
+        meta.appendChild(icoEl);
     }
 
     col.appendChild(meta);

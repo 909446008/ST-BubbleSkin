@@ -6,6 +6,7 @@ import { hashString, normalizeName, contrastRatio, parseColor, deepClone, toHalf
 import { getSettings, saveSettings, getSettingsVersion } from './settings.js';
 import { requestAiCompletion } from './ai-client.js';
 import { renderTaskMessages } from './ai-prompts.js';
+import { resolveAiIconValue } from './mood-icons.js';
 
 let defaultPack = null;
 let packRevision = 0;
@@ -208,29 +209,30 @@ export function resetMoodBucketStyles() {
     saveSettings();
 }
 
-export async function designMoodBucketsWithAI(requirement = '') {
+export async function designMoodBucketsWithAI(requirement = '', iconSource = '') {
     const buckets = getMoodBuckets();
     const validShapes = new Set(MOOD_SHAPES.map((x) => x.id));
     const listStr = buckets.map((b) => `- ${b.id}: ${b.name}`).join('\n');
     const reqText = String(requirement || '').trim() || '高辨识度，不同情绪在色相与形态上有清晰视觉区分';
+    const prefSource = iconSource || getSettings().moodAiIconSource || 'emoji';
     const raw = await requestAiCompletion({
         task: 'moodDesign',
         messages: renderTaskMessages('moodDesign', { buckets: listStr, requirement: reqText }),
         temperature: 0.85,
-        maxTokens: 900,
+        maxTokens: 1100,
     });
     const m = raw.match(/\{[\s\S]*\}/);
     if (!m) throw new Error('模型未返回有效设计 JSON');
     const parsed = JSON.parse(m[0]);
     const arr = Array.isArray(parsed.items) ? parsed.items : [];
     const validIds = new Set(buckets.map((b) => b.id));
-    const result = arr
-        .filter((x) => x && validIds.has(x.id))
-        .map((x) => {
-            const shape = validShapes.has(x.shape) ? x.shape : 'pill';
-            const colors = synthesizeMoodColorsFromHex(x.accentHex || '#8b5cf6');
-            return { id: x.id, shape, ...colors };
-        });
+    const matched = arr.filter((x) => x && validIds.has(x.id));
+    const result = await Promise.all(matched.map(async (x) => {
+        const shape = validShapes.has(x.shape) ? x.shape : 'pill';
+        const colors = synthesizeMoodColorsFromHex(x.accentHex || '#8b5cf6');
+        const icon = await resolveAiIconValue(x.icon || '', x.iconQuery || '', prefSource);
+        return { id: x.id, shape, icon, ...colors };
+    }));
     if (result.length === 0) throw new Error('模型未返回有效情绪样式方案');
     return result;
 }
@@ -279,7 +281,7 @@ export function deleteCustomMoodBucket(bucketId) {
 /**
  * AI 批量将 1 个或多个心情词归入当前情绪色系，返回 [{ word, bucketId }] 供用户微调确认
  */
-export async function classifyMoodsWithAI(rawInput) {
+export async function classifyMoodsWithAI(rawInput, iconSource = '') {
     const words = Array.from(new Set(
         String(rawInput || '')
             .split(/[,，、;；|\r\n]+/)
@@ -288,23 +290,25 @@ export async function classifyMoodsWithAI(rawInput) {
     ));
     if (words.length === 0) throw new Error('请输入至少一个心情词');
     const buckets = getMoodBuckets();
+    const prefSource = iconSource || getSettings().moodAiIconSource || 'emoji';
     const bucketDesc = buckets.map((b) => `- ${b.id}: ${b.name}（${(b.keywords || []).slice(0, 6).join('、')}）`).join('\n');
     const raw = await requestAiCompletion({
         task: 'mood',
         messages: renderTaskMessages('mood', { buckets: bucketDesc, words: words.join('、') }),
-        temperature: 0.1,
-        maxTokens: Math.min(800, 80 + words.length * 40),
+        temperature: 0.15,
+        maxTokens: Math.min(1000, 100 + words.length * 60),
         timeoutMs: 25000,
     });
     const m = raw.match(/\[[\s\S]*\]/);
     if (!m) throw new Error('模型未返回有效分类 JSON');
     const arr = JSON.parse(m[0]);
     const validIds = new Set(buckets.map((b) => b.id));
-    return words.map((w) => {
+    return Promise.all(words.map(async (w) => {
         const hit = arr.find((x) => normalizeMood(x?.word) === w);
         const bid = hit && validIds.has(hit.bucketId) ? hit.bucketId : (resolveMoodBucket(w)?.bucket?.id || buckets[0].id);
-        return { word: w, bucketId: bid };
-    });
+        const icon = await resolveAiIconValue(hit?.icon || '', hit?.iconQuery || w, prefSource);
+        return { word: w, bucketId: bid, icon };
+    }));
 }
 
 /**
