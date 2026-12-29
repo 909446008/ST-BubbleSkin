@@ -7,16 +7,19 @@
  * - 流式渲染节流 + 整楼定稿 + 主题自适应实时更新
  */
 
-import { detectHostThemeMode } from './src/utils.js';
+import { detectHostThemeMode, isUnknownName, normalizeName } from './src/utils.js';
 import { getSettings, getSTContext } from './src/settings.js';
-import { loadDefaultPalettePack } from './src/palettes.js';
+import { loadDefaultPalettePack, resolveCharacterVisual, resolveMoodBucket, getEffectiveMoodShape } from './src/palettes.js';
+import { resolveGender } from './src/gender.js';
+import { resolveCanonicalName, resolveAvatarImageUrl } from './src/aliases.js';
+import { isIdbRef, resolveIdbAvatarUrl } from './src/avatar-store.js';
 import { injectCustomStylesCss } from './src/styles.js';
 import { syncMotionRootClasses, resolveBubbleMotion } from './src/motion.js';
 import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.5.1';
+const ASSET_VERSION = '2.6.0';
 
 function syncDisplayRootClasses() {
     const s = getSettings();
@@ -245,12 +248,7 @@ function renderAllVisibleMessages() {
  * 当用户调整色卡、重摇、切换日夜模式或切换对齐方式时，原地热更新所有现有气泡的视觉样式
  * （绝不破坏气泡内部的原生 Markdown 节点或生图插件 <img>！）
  */
-async function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
-    const { resolveCharacterVisual, resolveMoodBucket, getEffectiveMoodShape } = await import('./src/palettes.js');
-    const { isUnknownName, normalizeName } = await import('./src/utils.js');
-    const { resolveGender } = await import('./src/gender.js');
-    const { resolveCanonicalName, resolveAvatarImageUrl } = await import('./src/aliases.js');
-    const { isIdbRef, resolveIdbAvatarUrl } = await import('./src/avatar-store.js');
+function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
     const settings = getSettings();
     const ctx = getSTContext();
     const userName = ctx?.name1 || '';
@@ -460,17 +458,25 @@ function bindHostEvents() {
         });
     }
 
-    // 监听系统深浅色与酒馆主题类名切换，自动模式下实时响应
+    // 监听系统深浅色与酒馆主题变化（防抖 + 仅在明暗真变时重绘，消灭无效风暴）
+    let lastDetectedTheme = detectHostThemeMode();
+    let themeDebounce = null;
+    const checkHostThemeChange = () => {
+        if (getSettings().themeMode !== 'auto') return;
+        if (themeDebounce) clearTimeout(themeDebounce);
+        themeDebounce = setTimeout(() => {
+            themeDebounce = null;
+            const cur = detectHostThemeMode();
+            if (cur !== lastDetectedTheme) {
+                lastDetectedTheme = cur;
+                renderAllVisibleMessages();
+            }
+        }, 150);
+    };
     if (window.matchMedia) {
-        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-            if (getSettings().themeMode === 'auto') renderAllVisibleMessages();
-        });
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', checkHostThemeChange);
     }
-    const themeObs = new MutationObserver(() => {
-        if (getSettings().themeMode === 'auto') {
-            renderAllVisibleMessages();
-        }
-    });
+    const themeObs = new MutationObserver(checkHostThemeChange);
     themeObs.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
 }
 
@@ -487,7 +493,7 @@ async function bootstrap() {
         initUI({ rerenderAll: triggerFullRefresh });
         bindHostEvents();
         setTimeout(() => renderAllVisibleMessages(), 350);
-        console.log(MODULE_TAG, '已就绪 (v2.5.1)');
+        console.log(MODULE_TAG, '已就绪 (v2.6.0)');
     } catch (err) {
         console.error(MODULE_TAG, '初始化失败:', err);
     }

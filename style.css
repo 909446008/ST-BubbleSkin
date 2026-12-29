@@ -122,6 +122,16 @@
     border-radius: inherit;
     z-index: 2;
     pointer-events: none;
+    transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
+/* 心声真头像内缩 2px 露出虚线环并微雾降饱和，不盖死心声识别度 */
+.stbs-thought .stbs-avatar-img {
+    inset: 2px;
+    width: calc(100% - 4px);
+    height: calc(100% - 4px);
+    filter: saturate(0.74) brightness(0.92);
+    opacity: 0.85;
 }
 
 /* 排版密度（紧凑 / 宽松）与元素显隐开关 */
@@ -309,6 +319,36 @@ html.stbs-narr-paper .stbs-narration {
 }
 .stbs-body q {
     color: inherit;
+}
+.stbs-body a {
+    color: var(--stbs-accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.stbs-body code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.88em;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--stbs-accent) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--stbs-accent) 28%, transparent);
+    color: var(--stbs-text);
+}
+.stbs-body blockquote {
+    margin: 6px 0;
+    padding: 4px 10px;
+    border-left: 3px solid var(--stbs-accent);
+    background: color-mix(in srgb, var(--stbs-accent) 8%, transparent);
+    border-radius: 0 6px 6px 0;
+    color: var(--stbs-text);
+    opacity: 0.92;
+}
+
+/* 流式输出期间玻璃拟态临时停用 backdrop-filter，定稿后自动恢复防 Safari 掉帧 */
+.stbs-streaming.stbs-style-glass .stbs-body {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: color-mix(in srgb, var(--stbs-bg) 86%, transparent);
 }
 
 /* 流式进行中呼吸光标 */
@@ -2682,4 +2722,103 @@ html.stbs-paused .stbs-body::after {
         opacity: 1;
         transform: translateY(0);
     }
+}
+
+/* ==========================================================================
+ * 16. 256×256 原图头像预览浮层 & IndexedDB 头像库管理弹窗
+ * ========================================================================== */
+.stbs-av-lightbox-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 100045;
+    background: rgba(6, 8, 15, 0.72);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+.stbs-av-lightbox-card {
+    background: var(--stbs-ui-bg, #161822);
+    color: var(--stbs-ui-fg, #e7ebf4);
+    border: 1px solid var(--stbs-ui-border, rgba(255, 255, 255, 0.14));
+    border-radius: 16px;
+    padding: 14px;
+    width: min(304px, calc(100vw - 32px));
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.48);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.stbs-av-lightbox-img {
+    width: 256px;
+    height: 256px;
+    max-width: 100%;
+    aspect-ratio: 1 / 1;
+    margin: 0 auto;
+    border-radius: 12px;
+    object-fit: cover;
+    display: block;
+    background: rgba(148, 163, 184, 0.12);
+    border: 1px solid var(--stbs-ui-border-soft, rgba(255, 255, 255, 0.1));
+}
+.stbs-avlib-card {
+    background: var(--stbs-ui-bg, #161822);
+    color: var(--stbs-ui-fg, #e7ebf4);
+    border: 1px solid var(--stbs-ui-border, rgba(255, 255, 255, 0.14));
+    border-radius: 16px;
+    padding: 14px;
+    width: min(560px, calc(100vw - 24px));
+    max-height: min(78vh, 640px);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.48);
+}
+.stbs-avlib-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 8px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+.stbs-avlib-item {
+    border: 1px solid var(--stbs-ui-border-soft, rgba(255, 255, 255, 0.1));
+    border-radius: 10px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    background: var(--stbs-ui-card, rgba(255, 255, 255, 0.03));
+}
+.stbs-avlib-thumb {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: 8px;
+    background-size: cover;
+    background-position: center;
+    background-color: rgba(148, 163, 184, 0.14);
+    cursor: pointer;
+    position: relative;
+}
+.stbs-avlib-badge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.78);
+    color: #fff;
+}
+.stbs-qp-av {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background-size: cover;
+    background-position: center;
+    border: 1px solid var(--stbs-ui-border-soft, rgba(255, 255, 255, 0.18));
+    cursor: zoom-in;
+    flex: 0 0 auto;
 }

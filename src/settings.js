@@ -237,6 +237,8 @@ export function createDefaultSettings() {
         imageProfiles: [],
         imageDefaultProfileId: '',
         imageAutoReadContext: true,
+        /** IndexedDB 头像库中锁定保护不被清理的 key 列表 */
+        lockedAvatarKeys: [],
         /** 样式启用状态与自定义/AI 生成样式池 */
         disabledStyles: [],
         customStyles: [],
@@ -311,6 +313,11 @@ function mergeDefaultsInPlace(target, defaults) {
 
 let cachedSettings = null;
 let initializedHostRef = null;
+let settingsVersion = 1;
+
+export function getSettingsVersion() {
+    return settingsVersion;
+}
 
 /**
  * 增量补齐插件升级后新增的内置规则（不覆盖用户对已有规则的开关状态）
@@ -379,6 +386,7 @@ export function getSettings() {
  * 持久化当前配置
  */
 export function saveSettings() {
+    settingsVersion++;
     const settings = getSettings();
     const ctx = getSTContext();
     if (ctx && ctx.extensionSettings) {

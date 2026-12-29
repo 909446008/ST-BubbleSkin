@@ -56,11 +56,18 @@ export function parseHeaderAttrs(attrStr) {
     return { type, name, mood };
 }
 
+let lastRuleFingerprint = '';
+let lastCompiledRules = null;
+
 /**
- * 编译当前启用的所有规则组（无效正则安全跳过，不崩页面）
+ * 编译当前启用的所有规则组（带指纹缓存，流式渲染零重复 new RegExp）
  */
 export function compileActiveRules(ruleGroups) {
     const groups = ruleGroups || getSettings().ruleGroups || {};
+    const fp = JSON.stringify(groups);
+    if (lastCompiledRules && fp === lastRuleFingerprint) {
+        return lastCompiledRules;
+    }
     const blocks = [];
     for (const r of (groups.blockRules || [])) {
         if (!r || !r.enabled || !r.openPattern || !r.closePattern) continue;
@@ -93,7 +100,9 @@ export function compileActiveRules(ruleGroups) {
     pushSingle(groups.dialogueRules, 'dialogue');
     pushSingle(groups.thoughtRules, 'thought');
 
-    return { blocks, singles };
+    lastRuleFingerprint = fp;
+    lastCompiledRules = { blocks, singles };
+    return lastCompiledRules;
 }
 
 /**

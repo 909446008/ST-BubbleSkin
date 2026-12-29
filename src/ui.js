@@ -26,9 +26,7 @@ import {
     syncMotionRootClasses,
 } from './motion.js';
 import {
-    getCurrentChatKey,
     resolveGender,
-    promoteGenderToGlobal,
 } from './gender.js';
 import {
     injectCustomStylesCss,
@@ -51,8 +49,6 @@ import {
 } from './prompt-studio.js';
 import {
     getAiConfigSummary,
-    fetchAvailableModels,
-    testAiConnection,
 } from './ai-client.js';
 import {
     testParseText,
@@ -67,9 +63,10 @@ import { renderAiModelHubSub as renderAiModelPanel } from './ui-models.js';
 import { renderAiImageEngineSub } from './ui-image-gen.js';
 import { renderAiPromptsSub } from './ui-prompts.js';
 import { buildAvatarPromptWithAI, generateAvatarImage } from './image-gen.js';
-import { saveAvatarBlob, deleteAvatarBlob, isIdbRef } from './avatar-store.js';
+import { saveAvatarBlob, deleteAvatarBlob, isIdbRef, idbRefToKey, collectUsedAvatarRefs, resolveIdbAvatarUrl } from './avatar-store.js';
+import { openAvatarLightbox, openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
 
-const APP_VERSION = 'v2.5.1';
+const APP_VERSION = 'v2.6.0';
 const DEFAULT_PREVIEW_SAMPLE = `酒馆的木门被推开，风铃轻响了一声。
 [[BUBBLE|type=对白|name=林晚|mood=温柔]]
 外面雨这么大，快进来烤烤火吧。
@@ -150,7 +147,6 @@ let manualStyleDraft = null;
 let aiStylePreviewPaletteIdx = 0;
 let aiPaletteDrafts = [];
 let aiFormatDraft = null;
-let lastAiTestResult = null;
 
 let previewFilter = 'all'; // all | dialogue | thought
 let previewEditorOpen = false;
@@ -432,12 +428,17 @@ function openQuickPopover(bubble, rect, displayName, norm) {
 
     const rawNorm = bubble.dataset.stbsRawNorm || norm;
     const isAliased = rawNorm && rawNorm !== norm;
+    const moodBkt = bubble.dataset.stbsMoodBucket || '';
+    const activeAvRef = (moodBkt && ov.moodAvatars?.[moodBkt]) || ov.avatarUrl || bubble.querySelector('.stbs-avatar-img')?.getAttribute('src') || '';
     const pop = document.createElement('div');
     pop.id = 'stbs-quick-pop';
     if (getEffectiveThemeMode() === 'light') pop.classList.add('stbs-ui-light');
     pop.innerHTML = `
         <div class="stbs-qp-head">
-            <span class="stbs-qp-title">${escapeHtml(displayName)}${isAliased ? ` <small style="opacity:.65;">→ ${escapeHtml(norm)}</small>` : ''}</span>
+            <div style="display:flex; align-items:center; gap:7px; min-width:0;">
+                ${activeAvRef ? '<span class="stbs-qp-av" id="stbs-qp-av-zoom" title="点击查看 256×256 原图"></span>' : ''}
+                <span class="stbs-qp-title">${escapeHtml(displayName)}${isAliased ? ` <small style="opacity:.65;">→ ${escapeHtml(norm)}</small>` : ''}</span>
+            </div>
             <button type="button" class="stbs-qp-close" aria-label="关闭">×</button>
         </div>
         ${isAliased ? '<div class="stbs-qp-row"><button type="button" class="stbs-btn stbs-btn-sm" id="stbs-qp-unalias">拆开别名归并</button></div>' : ''}
@@ -516,6 +517,17 @@ function openQuickPopover(bubble, rect, displayName, norm) {
     };
 
     pop.querySelector('.stbs-qp-close').onclick = closeQuickPopover;
+    const avZoom = pop.querySelector('#stbs-qp-av-zoom');
+    if (avZoom && activeAvRef) {
+        const applyAv = (u) => { if (u) avZoom.style.backgroundImage = `url("${u.replace(/"/g, '\\"')}")`; };
+        if (isIdbRef(activeAvRef)) {
+            const c = resolveIdbAvatarUrl(activeAvRef, applyAv);
+            if (c) applyAv(c);
+        } else {
+            applyAv(activeAvRef);
+        }
+        avZoom.onclick = () => openAvatarLightbox({ ref: activeAvRef, title: displayName, notify });
+    }
     const unaliasBtn = pop.querySelector('#stbs-qp-unalias');
     if (unaliasBtn) {
         unaliasBtn.onclick = () => {
@@ -552,14 +564,22 @@ function openQuickPopover(bubble, rect, displayName, norm) {
             });
             const ref = await saveAvatarBlob(`main_${norm}_${Date.now().toString(36)}`, blob);
             const target = ensureOv();
-            if (isIdbRef(target.avatarUrl)) await deleteAvatarBlob(target.avatarUrl);
+            const oldMain = target.avatarUrl;
+            const oldMood = moodBucketId ? target.moodAvatars?.[moodBucketId] : '';
             target.avatarUrl = ref;
             if (moodBucketId) {
                 if (!target.moodAvatars) target.moodAvatars = {};
-                if (isIdbRef(target.moodAvatars[moodBucketId])) await deleteAvatarBlob(target.moodAvatars[moodBucketId]);
                 target.moodAvatars[moodBucketId] = ref;
             }
-            saveSettings(); onRerenderAll();
+            saveSettings();
+            const usedNow = collectUsedAvatarRefs(getSettings());
+            const lockedNow = new Set(getSettings().lockedAvatarKeys || []);
+            for (const oldRef of [oldMain, oldMood]) {
+                if (isIdbRef(oldRef) && !usedNow.has(oldRef) && !lockedNow.has(idbRefToKey(oldRef))) {
+                    await deleteAvatarBlob(oldRef);
+                }
+            }
+            onRerenderAll();
             stEl.textContent = '头像已更新';
             notify(`已生成「${displayName}」头像`, 'success');
         } catch (err) {
@@ -1263,7 +1283,10 @@ function renderVisualBaseSub(body) {
     const perfCard = document.createElement('div');
     perfCard.className = 'stbs-card';
     perfCard.innerHTML = `
-        <div class="stbs-card-title"><span>渲染性能</span></div>
+        <div class="stbs-card-title">
+            <span>渲染性能</span>
+            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-open-avlib">头像库</button>
+        </div>
         <div class="stbs-row">
             <span style="font-size:12px; color:var(--stbs-ui-muted);">完整渲染最近楼层</span>
             <div class="stbs-pills">
@@ -1281,6 +1304,9 @@ function renderVisualBaseSub(body) {
     `;
     body.appendChild(perfCard);
 
+    perfCard.querySelector('#stbs-open-avlib').onclick = () => {
+        openAvatarLibraryDialog({ notify });
+    };
     const setLimit = (n) => {
         const v = Math.max(0, Math.min(500, Math.floor(Number(n) || 0)));
         getSettings().renderLimit = v;
@@ -2201,467 +2227,8 @@ function renderRulesBlockAndTestSub(body) {
 }
 
 /* ==========================================================================
- * 8. 角色（list / mood / gender）
+ * 8. AI 助手（style / palette / format）
  * ========================================================================== */
-function renderCharsListSub(body) {
-    const s = getSettings();
-    const palettes = getAllPalettes();
-    const styles = getAllStyles();
-    const motions = getAllMotions();
-    const overrides = s.characterOverrides || {};
-
-    const discoveredNames = new Map();
-    const inChatNorms = new Set();
-    try {
-        document.querySelectorAll('#chat .stbs-bubble[data-stbs-norm]').forEach((el) => {
-            const norm = el.dataset.stbsNorm || '';
-            const disp = el.dataset.stbsName || norm;
-            if (norm && disp !== '未知') {
-                inChatNorms.add(norm);
-                if (!discoveredNames.has(norm)) discoveredNames.set(norm, disp);
-            }
-        });
-    } catch { /* ignore */ }
-    Object.keys(overrides).forEach((norm) => {
-        if (norm && !discoveredNames.has(norm)) discoveredNames.set(norm, norm);
-    });
-
-    const card = document.createElement('div');
-    card.className = 'stbs-card';
-    card.innerHTML = `
-        <div class="stbs-card-title">
-            <span>角色外观（${discoveredNames.size}）</span>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-ch-reroll-all">重新随机</button>
-                ${s.globalSeedSalt ? '<button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ch-reset-salt">重置随机</button>' : ''}
-            </div>
-        </div>
-        <div class="stbs-row">
-            <input class="stbs-input" id="stbs-ch-name" placeholder="输入角色名称" style="flex:1; min-width:150px;" />
-            <button type="button" class="stbs-btn" id="stbs-ch-add-manual">+ 添加</button>
-        </div>
-        <div id="stbs-ch-list" style="display:flex; flex-direction:column; gap:8px;"></div>
-    `;
-    body.appendChild(card);
-
-    card.querySelector('#stbs-ch-reroll-all').onclick = () => {
-        getSettings().globalSeedSalt = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-        saveSettings(); onRerenderAll(); renderModalContent();
-        notify('已重新分配外观');
-    };
-    const resetSaltBtn = card.querySelector('#stbs-ch-reset-salt');
-    if (resetSaltBtn) {
-        resetSaltBtn.onclick = () => {
-            getSettings().globalSeedSalt = '';
-            saveSettings(); onRerenderAll(); renderModalContent();
-            notify('已重置');
-        };
-    }
-    card.querySelector('#stbs-ch-add-manual').onclick = () => {
-        const norm = normalizeName(card.querySelector('#stbs-ch-name').value.trim());
-        if (!norm) return notify('请输入角色名称', 'warning');
-        const cur = getSettings();
-        if (!cur.characterOverrides[norm]) cur.characterOverrides[norm] = {};
-        saveSettings(); renderModalContent();
-    };
-
-    const listEl = card.querySelector('#stbs-ch-list');
-    if (discoveredNames.size === 0) {
-        listEl.innerHTML = '<div class="stbs-muted">暂无已识别角色</div>';
-        return;
-    }
-
-    discoveredNames.forEach((displayName, norm) => {
-        const ov = overrides[norm] || {};
-        const isManualOnly = !inChatNorms.has(norm);
-        const vis = resolveCharacterVisual({ rawName: displayName, isUnknown: false });
-        const ensureOv = () => {
-            const cur = getSettings();
-            if (!cur.characterOverrides[norm]) cur.characterOverrides[norm] = {};
-            return cur.characterOverrides[norm];
-        };
-        const row = document.createElement('div');
-        row.className = `stbs-rule-item ${previewFocusChar === displayName ? 'is-previewing' : ''}`;
-        row.innerHTML = `
-            <div class="stbs-row">
-                <span>
-                    <b>${escapeHtml(displayName)}</b>
-                    <span class="stbs-muted"> · ${escapeHtml(vis.palette?.name || '')} · ${escapeHtml(vis.style?.name || '')}</span>
-                </span>
-                <div style="display:flex; gap:5px;">
-                    <button type="button" class="stbs-btn stbs-btn-sm ${previewFocusChar === displayName ? 'stbs-btn-primary' : ''} stbs-ov-preview">${previewFocusChar === displayName ? '预览中' : '预览'}</button>
-                    <button type="button" class="stbs-btn stbs-btn-sm stbs-ov-reroll">随机</button>
-                    ${overrides[norm] ? `<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-ov-del">${isManualOnly ? '删除' : '重置'}</button>` : ''}
-                </div>
-            </div>
-            <div class="stbs-grid-2">
-                <select class="stbs-select stbs-ov-pal">
-                    <option value="">配色：自动</option>
-                    ${palettes.map((p) => `<option value="${escapeHtml(p.id)}" ${ov.paletteId === p.id ? 'selected' : ''}>配色：${escapeHtml(p.name)}</option>`).join('')}
-                </select>
-                <select class="stbs-select stbs-ov-sty">
-                    <option value="">样式：自动</option>
-                    ${styles.map((st) => `<option value="${escapeHtml(st.id)}" ${ov.styleId === st.id ? 'selected' : ''}>样式：${escapeHtml(st.name)}</option>`).join('')}
-                </select>
-                <select class="stbs-select stbs-ov-mot">
-                    <option value="">动效：跟随全局</option>
-                    <option value="none" ${ov.dialogueMotion === 'none' ? 'selected' : ''}>动效：关闭</option>
-                    ${motions.map((mt) => `<option value="${escapeHtml(mt.id)}" ${ov.dialogueMotion === mt.id ? 'selected' : ''}>动效：${escapeHtml(mt.name)}</option>`).join('')}
-                </select>
-                <select class="stbs-select stbs-ov-gen">
-                    <option value="">性别：自动</option>
-                    <option value="female" ${ov.gender === 'female' ? 'selected' : ''}>性别：女</option>
-                    <option value="male" ${ov.gender === 'male' ? 'selected' : ''}>性别：男</option>
-                    <option value="unknown" ${ov.gender === 'unknown' ? 'selected' : ''}>性别：未知</option>
-                </select>
-            </div>
-            <input class="stbs-input stbs-ov-av" placeholder="自定义头像图片链接（选填）" value="${escapeHtml(ov.avatarUrl || '')}" />
-        `;
-        row.querySelector('.stbs-ov-av').onchange = (e) => {
-            const t = ensureOv();
-            const u = e.target.value.trim();
-            if (u) t.avatarUrl = u; else delete t.avatarUrl;
-            previewFocusChar = displayName;
-            saveSettings(); onRerenderAll(); renderModalContent();
-        };
-        row.querySelector('.stbs-ov-preview').onclick = () => {
-            previewFocusChar = previewFocusChar === displayName ? '' : displayName;
-            previewFocusStyleId = '';
-            previewFocusPaletteId = '';
-            previewFocusMotionId = '';
-            renderModalContent();
-        };
-        row.querySelector('.stbs-ov-pal').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.paletteId = e.target.value; else delete t.paletteId; previewFocusChar = displayName; saveSettings(); onRerenderAll(); renderModalContent(); };
-        row.querySelector('.stbs-ov-sty').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.styleId = e.target.value; else delete t.styleId; previewFocusChar = displayName; saveSettings(); onRerenderAll(); renderModalContent(); };
-        row.querySelector('.stbs-ov-mot').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.dialogueMotion = e.target.value; else delete t.dialogueMotion; previewFocusChar = displayName; saveSettings(); onRerenderAll(); renderModalContent(); };
-        row.querySelector('.stbs-ov-gen').onchange = (e) => { const t = ensureOv(); if (e.target.value) t.gender = e.target.value; else delete t.gender; previewFocusChar = displayName; saveSettings(); onRerenderAll(); renderModalContent(); };
-        row.querySelector('.stbs-ov-reroll').onclick = () => {
-            const t = ensureOv();
-            delete t.paletteId; delete t.styleId; delete t.dialogueMotion; delete t.thoughtMotion;
-            t.rerollSalt = (Number(t.rerollSalt) || 0) + 1;
-            previewFocusChar = displayName;
-            saveSettings(); onRerenderAll(); renderModalContent();
-        };
-        const delBtn = row.querySelector('.stbs-ov-del');
-        if (delBtn) {
-            delBtn.onclick = () => {
-                delete getSettings().characterOverrides[norm];
-                if (previewFocusChar === displayName) previewFocusChar = '';
-                saveSettings(); onRerenderAll(); renderModalContent();
-            };
-        }
-        listEl.appendChild(row);
-    });
-
-    // 别名归并卡片
-    const aliasCard = document.createElement('div');
-    aliasCard.className = 'stbs-card';
-    const aliasEntries = Object.entries(s.aliases || {});
-    aliasCard.innerHTML = `
-        <div class="stbs-card-title"><span>称呼归并</span></div>
-        <div class="stbs-grid-2">
-            <label class="stbs-switch"><input type="checkbox" id="stbs-al-auto" ${s.aliasAutoMatch !== false ? 'checked' : ''} /> 自动识别昵称与敬称</label>
-            <label class="stbs-switch"><input type="checkbox" id="stbs-al-ai" ${s.aliasAiInfer ? 'checked' : ''} /> AI 辅助识别别名</label>
-        </div>
-        <div class="stbs-row">
-            <input class="stbs-input" id="stbs-al-from" placeholder="别名，如：晚晚" style="flex:1; min-width:100px;" />
-            <span class="stbs-muted">→</span>
-            <input class="stbs-input" id="stbs-al-to" placeholder="归并至，如：林晚" style="flex:1; min-width:100px;" />
-            <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-al-add">绑定</button>
-        </div>
-        <div id="stbs-al-list" style="display:flex; flex-direction:column; gap:6px;">
-            ${aliasEntries.length === 0
-                ? '<div class="stbs-muted">暂无手动归并</div>'
-                : aliasEntries.map(([a, b]) => `<div class="stbs-row stbs-rule-item"><span><b>${escapeHtml(a)}</b> → ${escapeHtml(b)}</span><button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-al-del" data-a="${escapeHtml(a)}">移除</button></div>`).join('')}
-        </div>
-    `;
-    body.appendChild(aliasCard);
-    aliasCard.querySelector('#stbs-al-auto').onchange = (e) => { getSettings().aliasAutoMatch = e.target.checked; saveSettings(); onRerenderAll(); };
-    aliasCard.querySelector('#stbs-al-ai').onchange = (e) => { getSettings().aliasAiInfer = e.target.checked; saveSettings(); };
-    aliasCard.querySelector('#stbs-al-add').onclick = () => {
-        const from = normalizeName(aliasCard.querySelector('#stbs-al-from').value.trim());
-        const to = normalizeName(aliasCard.querySelector('#stbs-al-to').value.trim());
-        if (!from || !to || from === to) return notify('请填写有效的别名与主名', 'warning');
-        const cur = getSettings();
-        if (!cur.aliases) cur.aliases = {};
-        cur.aliases[from] = to;
-        cur.aliasBlocklist = (cur.aliasBlocklist || []).filter((x) => x !== from);
-        saveSettings(); onRerenderAll(); renderModalContent();
-        notify(`已归并：${from} → ${to}`);
-    };
-    aliasCard.querySelectorAll('.stbs-al-del').forEach((btn) => {
-        btn.onclick = () => {
-            delete getSettings().aliases[btn.dataset.a];
-            saveSettings(); onRerenderAll(); renderModalContent();
-        };
-    });
-}
-
-function renderCharsMoodSub(body) {
-    const s = getSettings();
-    const buckets = getMoodBuckets();
-    const mode = getEffectiveThemeMode();
-    const overrides = s.moodOverrides || {};
-
-    const mapCard = document.createElement('div');
-    mapCard.className = 'stbs-card';
-    mapCard.innerHTML = `
-        <div class="stbs-card-title"><span>自定义映射</span></div>
-        <div class="stbs-row">
-            <input class="stbs-input" id="stbs-mood-word" placeholder="心情词，例如：病娇" style="flex:1; min-width:140px;" />
-            <select class="stbs-select" id="stbs-mood-bucket" style="width:auto; min-width:120px;">
-                ${buckets.map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join('')}
-            </select>
-            <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-mood-add">添加</button>
-        </div>
-        <div id="stbs-mood-list" style="display:flex; flex-direction:column; gap:6px;"></div>
-    `;
-    body.appendChild(mapCard);
-
-    mapCard.querySelector('#stbs-mood-add').onclick = () => {
-        const w = normalizeMood(mapCard.querySelector('#stbs-mood-word').value);
-        const bid = mapCard.querySelector('#stbs-mood-bucket').value;
-        if (!w) return notify('请输入心情词', 'warning');
-        getSettings().moodOverrides[w] = bid;
-        saveSettings(); onRerenderAll(); renderModalContent();
-    };
-
-    const listEl = mapCard.querySelector('#stbs-mood-list');
-    const entries = Object.entries(overrides);
-    if (entries.length === 0) {
-        listEl.innerHTML = '<div class="stbs-muted">暂无自定义映射</div>';
-    } else {
-        entries.forEach(([word, bid]) => {
-            const b = buckets.find((x) => x.id === bid);
-            const row = document.createElement('div');
-            row.className = 'stbs-row stbs-rule-item';
-            row.innerHTML = `
-                <span><b>${escapeHtml(word)}</b> → ${escapeHtml(b ? b.name : bid)}</span>
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger">删除</button>
-            `;
-            row.querySelector('button').onclick = () => {
-                delete getSettings().moodOverrides[word];
-                saveSettings(); onRerenderAll(); renderModalContent();
-            };
-            listEl.appendChild(row);
-        });
-    }
-
-    const infoCard = document.createElement('div');
-    infoCard.className = 'stbs-card';
-    infoCard.innerHTML = `
-        <div class="stbs-card-title"><span>情绪色系</span></div>
-        <div class="stbs-grid-2">
-            ${buckets.map((b) => {
-                const c = b[mode] || b.dark;
-                return `
-                    <div class="stbs-palette-item">
-                        <div class="stbs-row">
-                            <span class="stbs-mood" style="--stbs-mood-bg:${escapeHtml(c.bg)};--stbs-mood-border:${escapeHtml(c.border)};--stbs-mood-text:${escapeHtml(c.text)};">${escapeHtml(b.name)}</span>
-                        </div>
-                        <div class="stbs-muted">${escapeHtml((b.keywords || []).slice(0, 8).join('、'))}</div>
-                    </div>
-                `;
-            }).join('')}
-        </div>
-    `;
-    body.appendChild(infoCard);
-}
-
-function renderCharsGenderSub(body) {
-    const g = getSettings().gender;
-    const chatKey = getCurrentChatKey();
-    const curSession = (g.sessionCache && g.sessionCache[chatKey]) || {};
-
-    const card = document.createElement('div');
-    card.className = 'stbs-card';
-    card.innerHTML = `
-        <div class="stbs-card-title"><span>性别识别</span></div>
-        <div class="stbs-grid-2">
-            <label class="stbs-switch"><input type="checkbox" id="stbs-g-autorec" ${g.autoRecord ? 'checked' : ''} /> 记住当前会话结果</label>
-            <label class="stbs-switch"><input type="checkbox" id="stbs-g-ai" ${g.aiInferEnabled ? 'checked' : ''} /> AI 辅助识别</label>
-        </div>
-        <div id="stbs-g-ai-banner-slot"></div>
-        <div style="margin-top:4px; font-weight:700; font-size:12px;">当前会话记录</div>
-        <div id="stbs-g-session-list" style="display:flex; flex-direction:column; gap:6px;"></div>
-    `;
-    body.appendChild(card);
-
-    card.querySelector('#stbs-g-ai-banner-slot').appendChild(createAiStatusBanner());
-    card.querySelector('#stbs-g-autorec').onchange = (e) => { getSettings().gender.autoRecord = e.target.checked; saveSettings(); };
-    card.querySelector('#stbs-g-ai').onchange = (e) => { getSettings().gender.aiInferEnabled = e.target.checked; saveSettings(); };
-
-    const sesEl = card.querySelector('#stbs-g-session-list');
-    const sesEntries = Object.entries(curSession);
-    if (sesEntries.length === 0) {
-        sesEl.innerHTML = '<div class="stbs-muted">暂无记录</div>';
-    } else {
-        sesEntries.forEach(([norm, val]) => {
-            const row = document.createElement('div');
-            row.className = 'stbs-row stbs-rule-item';
-            row.innerHTML = `
-                <span><b>${escapeHtml(norm)}</b> · ${val === 'female' ? '女' : val === 'male' ? '男' : '未知'}</span>
-                <div style="display:flex; gap:6px;">
-                    <button type="button" class="stbs-btn stbs-btn-sm stbs-promote">设为全局</button>
-                    <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-del-ses">移除</button>
-                </div>
-            `;
-            row.querySelector('.stbs-promote').onclick = () => {
-                promoteGenderToGlobal(norm, val);
-                onRerenderAll(); renderModalContent();
-                notify('已设为全局');
-            };
-            row.querySelector('.stbs-del-ses').onclick = () => {
-                delete curSession[norm];
-                saveSettings(); onRerenderAll(); renderModalContent();
-            };
-            sesEl.appendChild(row);
-        });
-    }
-}
-
-/* ==========================================================================
- * 9. AI 助手（model / style / palette / format）
- * ========================================================================== */
-function renderAiModelHubSub(body) {
-    const g = getSettings().gender;
-    const fetched = Array.isArray(g.fetchedModels) ? g.fetchedModels : [];
-    const isCustom = g.aiProvider === 'custom_openai';
-
-    const card = document.createElement('div');
-    card.className = 'stbs-card';
-    card.innerHTML = `
-        <div class="stbs-card-title"><span>模型配置</span></div>
-
-        <div class="stbs-row">
-            <span style="font-weight:600;">服务来源</span>
-            <select class="stbs-select" id="stbs-hub-provider" style="width:auto; min-width:210px;">
-                <option value="custom_openai" ${isCustom ? 'selected' : ''}>自定义接口（OpenAI 兼容）</option>
-                <option value="st_quiet" ${!isCustom ? 'selected' : ''}>当前聊天接口</option>
-            </select>
-        </div>
-
-        <div id="stbs-hub-custom-box" style="display:${isCustom ? 'flex' : 'none'}; flex-direction:column; gap:10px;">
-            <div style="display:flex; flex-direction:column; gap:4px;">
-                <label class="stbs-muted">接口地址</label>
-                <input class="stbs-input" id="stbs-hub-url" placeholder="https://example.com/v1" value="${escapeHtml(g.customApiUrl || '')}" />
-            </div>
-            <div style="display:flex; flex-direction:column; gap:4px;">
-                <label class="stbs-muted">API 密钥</label>
-                <div class="stbs-row">
-                    <input class="stbs-input" id="stbs-hub-key" type="password" placeholder="sk-..." value="${escapeHtml(g.customApiKey || '')}" style="flex:1;" />
-                    <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-hub-toggle-key">显示</button>
-                </div>
-            </div>
-            <div style="display:flex; flex-direction:column; gap:6px;">
-                <div class="stbs-row">
-                    <label class="stbs-muted">模型${fetched.length ? `（${fetched.length} 个可用）` : ''}</label>
-                    <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-hub-fetch">获取模型</button>
-                </div>
-                <div class="stbs-grid-2">
-                    <select class="stbs-select" id="stbs-hub-model-select" ${fetched.length === 0 ? 'disabled' : ''}>
-                        ${fetched.length === 0
-                            ? '<option value="">点击「获取模型」加载列表</option>'
-                            : `<option value="">选择模型</option>${fetched.map((m) => `<option value="${escapeHtml(m)}" ${g.customModel === m ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}`}
-                    </select>
-                    <input class="stbs-input" id="stbs-hub-model-input" placeholder="或输入模型名称" value="${escapeHtml(g.customModel || '')}" />
-                </div>
-            </div>
-        </div>
-
-        <div class="stbs-row" style="padding-top:6px; border-top:1px solid var(--stbs-ui-border-soft);">
-            <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-hub-test">测试连接</button>
-            <div id="stbs-hub-status" style="flex:1; font-size:12px;">
-                ${lastAiTestResult
-                    ? (lastAiTestResult.ok
-                        ? `<span class="stbs-status-ok">已连接 · ${lastAiTestResult.latencyMs} ms</span>`
-                        : `<span class="stbs-status-err">${escapeHtml(lastAiTestResult.error)}</span>`)
-                    : ''}
-            </div>
-        </div>
-    `;
-    body.appendChild(card);
-
-    const statusEl = card.querySelector('#stbs-hub-status');
-    const urlEl = card.querySelector('#stbs-hub-url');
-    const keyEl = card.querySelector('#stbs-hub-key');
-    const selEl = card.querySelector('#stbs-hub-model-select');
-    const inpEl = card.querySelector('#stbs-hub-model-input');
-
-    card.querySelector('#stbs-hub-provider').onchange = (e) => {
-        getSettings().gender.aiProvider = e.target.value;
-        lastAiTestResult = null;
-        saveSettings();
-        renderModalContent();
-    };
-    urlEl.onchange = () => { getSettings().gender.customApiUrl = urlEl.value.trim(); saveSettings(); };
-    keyEl.onchange = () => { getSettings().gender.customApiKey = keyEl.value.trim(); saveSettings(); };
-    card.querySelector('#stbs-hub-toggle-key').onclick = (e) => {
-        const show = keyEl.type === 'password';
-        keyEl.type = show ? 'text' : 'password';
-        e.target.textContent = show ? '隐藏' : '显示';
-    };
-    selEl.onchange = () => {
-        if (!selEl.value) return;
-        getSettings().gender.customModel = selEl.value;
-        inpEl.value = selEl.value;
-        saveSettings();
-    };
-    inpEl.onchange = () => {
-        const val = inpEl.value.trim();
-        getSettings().gender.customModel = val;
-        if (fetched.includes(val)) selEl.value = val;
-        saveSettings();
-    };
-
-    card.querySelector('#stbs-hub-fetch').onclick = async (e) => {
-        const btn = e.currentTarget;
-        const curG = getSettings().gender;
-        curG.customApiUrl = urlEl.value.trim();
-        curG.customApiKey = keyEl.value.trim();
-        saveSettings();
-        btn.disabled = true;
-        btn.textContent = '获取中…';
-        statusEl.innerHTML = '<span class="stbs-muted">正在获取模型列表…</span>';
-        try {
-            const ids = await fetchAvailableModels(curG.customApiUrl, curG.customApiKey);
-            notify(`已获取 ${ids.length} 个模型`, 'success');
-            lastAiTestResult = null;
-            renderModalContent();
-        } catch (err) {
-            btn.disabled = false;
-            btn.textContent = '获取模型';
-            statusEl.innerHTML = `<span class="stbs-status-err">${escapeHtml(err.message)}</span>`;
-            notify(err.message, 'error');
-        }
-    };
-
-    card.querySelector('#stbs-hub-test').onclick = async (e) => {
-        const btn = e.currentTarget;
-        const curG = getSettings().gender;
-        curG.customApiUrl = urlEl.value.trim();
-        curG.customApiKey = keyEl.value.trim();
-        curG.customModel = inpEl.value.trim();
-        saveSettings();
-        btn.disabled = true;
-        btn.textContent = '测试中…';
-        statusEl.innerHTML = '<span class="stbs-muted">正在连接…</span>';
-        try {
-            const res = await testAiConnection();
-            lastAiTestResult = res;
-            statusEl.innerHTML = `<span class="stbs-status-ok">已连接 · ${res.latencyMs} ms</span>`;
-            notify(`已连接 · ${res.latencyMs} ms`, 'success');
-        } catch (err) {
-            lastAiTestResult = { ok: false, error: err.message };
-            statusEl.innerHTML = `<span class="stbs-status-err">${escapeHtml(err.message)}</span>`;
-            notify(err.message, 'error');
-        } finally {
-            btn.disabled = false;
-            btn.textContent = '测试连接';
-        }
-    };
-}
-
 function renderAiStyleSub(body) {
     const card = document.createElement('div');
     card.className = 'stbs-card';

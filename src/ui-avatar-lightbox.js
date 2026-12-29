@@ -1,0 +1,171 @@
+/**
+ * ST-BubbleSkin · 256×256 原图头像预览浮层与 IndexedDB 头像库管理弹窗
+ */
+
+import { escapeHtml } from './utils.js';
+import { getSettings, saveSettings } from './settings.js';
+import {
+    isIdbRef, idbRefToKey, resolveIdbAvatarUrl,
+    listAllStoredAvatars, downloadAvatarByRef,
+    collectUsedAvatarRefs, pruneUnusedAvatars,
+} from './avatar-store.js';
+
+function isKeyLocked(key) {
+    return Array.isArray(getSettings().lockedAvatarKeys) && getSettings().lockedAvatarKeys.includes(key);
+}
+
+function toggleKeyLock(key) {
+    const s = getSettings();
+    if (!Array.isArray(s.lockedAvatarKeys)) s.lockedAvatarKeys = [];
+    const idx = s.lockedAvatarKeys.indexOf(key);
+    if (idx >= 0) {
+        s.lockedAvatarKeys.splice(idx, 1);
+        saveSettings();
+        return false;
+    }
+    s.lockedAvatarKeys.push(key);
+    saveSettings();
+    return true;
+}
+
+/**
+ * 居中弹出 256×256 原尺寸头像预览，支持下载保存与锁定保护
+ */
+export function openAvatarLightbox({ ref, title = '头像预览', notify, onLockChanged } = {}) {
+    if (!ref || typeof document === 'undefined') return;
+    document.getElementById('stbs-av-lightbox')?.remove();
+
+    const idbKey = isIdbRef(ref) ? idbRefToKey(ref) : '';
+    const mask = document.createElement('div');
+    mask.id = 'stbs-av-lightbox';
+    mask.className = 'stbs-av-lightbox-mask';
+    const card = document.createElement('div');
+    card.className = 'stbs-av-lightbox-card';
+    card.innerHTML = `
+        <div class="stbs-row">
+            <strong style="font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(title)}</strong>
+            <button type="button" class="stbs-btn stbs-btn-sm stbs-lb-close">关闭</button>
+        </div>
+        <img class="stbs-av-lightbox-img" alt="${escapeHtml(title)}" />
+        <div class="stbs-row" style="justify-content:center; gap:8px;">
+            <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary stbs-lb-dl">下载保存</button>
+            ${idbKey ? `<button type="button" class="stbs-btn stbs-btn-sm stbs-lb-lock">${isKeyLocked(idbKey) ? '已锁定' : '锁定保护'}</button>` : ''}
+        </div>
+    `;
+    mask.appendChild(card);
+    document.body.appendChild(mask);
+
+    const img = card.querySelector('.stbs-av-lightbox-img');
+    if (isIdbRef(ref)) {
+        const cached = resolveIdbAvatarUrl(ref, (u) => { img.src = u; });
+        if (cached) img.src = cached;
+    } else {
+        img.src = ref;
+    }
+
+    const close = () => {
+        mask.remove();
+        document.removeEventListener('keydown', onEsc);
+    };
+    const onEsc = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onEsc);
+    mask.onclick = (e) => { if (e.target === mask) close(); };
+    card.querySelector('.stbs-lb-close').onclick = close;
+
+    card.querySelector('.stbs-lb-dl').onclick = async () => {
+        const ok = await downloadAvatarByRef(ref, title);
+        if (notify) notify(ok ? '已开始下载' : '下载失败', ok ? 'success' : 'error');
+    };
+
+    const lockBtn = card.querySelector('.stbs-lb-lock');
+    if (lockBtn && idbKey) {
+        lockBtn.onclick = () => {
+            const locked = toggleKeyLock(idbKey);
+            lockBtn.textContent = locked ? '已锁定' : '锁定保护';
+            if (notify) notify(locked ? '已锁定，清理时保留' : '已解除锁定', 'info');
+            if (typeof onLockChanged === 'function') onLockChanged(locked);
+        };
+    }
+}
+
+/**
+ * 打开本地 IndexedDB 头像库弹窗：查看统计、一键清理未引用、锁定保护、下载、选用复用
+ */
+export async function openAvatarLibraryDialog({ onPick, notify } = {}) {
+    if (typeof document === 'undefined') return;
+    document.getElementById('stbs-avlib-mask')?.remove();
+
+    const mask = document.createElement('div');
+    mask.id = 'stbs-avlib-mask';
+    mask.className = 'stbs-av-lightbox-mask';
+    const card = document.createElement('div');
+    card.className = 'stbs-avlib-card';
+    mask.appendChild(card);
+    document.body.appendChild(mask);
+
+    const close = () => mask.remove();
+    mask.onclick = (e) => { if (e.target === mask) close(); };
+
+    async function render() {
+        const items = await listAllStoredAvatars();
+        const usedSet = collectUsedAvatarRefs(getSettings());
+        const totalKb = Math.round(items.reduce((acc, x) => acc + (x.size || 0), 0) / 1024);
+        const unusedCount = items.filter((x) => !usedSet.has(x.ref) && !isKeyLocked(x.key)).length;
+
+        card.innerHTML = `
+            <div class="stbs-row">
+                <div>
+                    <strong style="font-size:14px;">本地头像库</strong>
+                    <span class="stbs-muted" style="margin-left:8px;">共 ${items.length} 张 · ${totalKb} KB</span>
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-al-prune" ${unusedCount ? '' : 'disabled'}>清理未引用 (${unusedCount})</button>
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-al-close">关闭</button>
+                </div>
+            </div>
+            <div class="stbs-avlib-grid"></div>
+        `;
+        card.querySelector('.stbs-al-close').onclick = close;
+        card.querySelector('.stbs-al-prune').onclick = async () => {
+            const res = await pruneUnusedAvatars(collectUsedAvatarRefs(getSettings()), getSettings().lockedAvatarKeys || []);
+            if (notify) notify(`已清理 ${res.removed} 张，释放 ${Math.round(res.freedBytes / 1024)} KB`, 'success');
+            render();
+        };
+
+        const grid = card.querySelector('.stbs-avlib-grid');
+        if (!items.length) {
+            grid.innerHTML = '<div class="stbs-muted" style="padding:20px 4px;">暂无本地缓存头像</div>';
+            return;
+        }
+        items.forEach((it) => {
+            const used = usedSet.has(it.ref);
+            const locked = isKeyLocked(it.key);
+            const cell = document.createElement('div');
+            cell.className = 'stbs-avlib-item';
+            cell.innerHTML = `
+                <div class="stbs-avlib-thumb" title="点击查看 256×256 原图">
+                    <span class="stbs-avlib-badge">${locked ? '锁' : (used ? '在用' : '闲置')}</span>
+                </div>
+                <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                    ${onPick ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary stbs-al-pick" style="flex:1;">选用</button>' : ''}
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-al-lock">${locked ? '解锁' : '锁定'}</button>
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-al-dl">下载</button>
+                </div>
+            `;
+            const thumb = cell.querySelector('.stbs-avlib-thumb');
+            const applyUrl = (u) => { if (u) thumb.style.backgroundImage = `url("${u.replace(/"/g, '\\"')}")`; };
+            const cached = resolveIdbAvatarUrl(it.ref, applyUrl);
+            if (cached) applyUrl(cached);
+
+            thumb.onclick = () => openAvatarLightbox({ ref: it.ref, title: it.key, notify, onLockChanged: render });
+            cell.querySelector('.stbs-al-lock').onclick = () => { toggleKeyLock(it.key); render(); };
+            cell.querySelector('.stbs-al-dl').onclick = () => downloadAvatarByRef(it.ref, it.key);
+            const pickBtn = cell.querySelector('.stbs-al-pick');
+            if (pickBtn) {
+                pickBtn.onclick = () => { onPick(it.ref); close(); };
+            }
+            grid.appendChild(cell);
+        });
+    }
+    await render();
+}

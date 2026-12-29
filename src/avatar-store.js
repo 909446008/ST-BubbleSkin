@@ -137,3 +137,126 @@ export async function deleteAvatarBlob(ref) {
         });
     } catch { /* ignore */ }
 }
+
+/**
+ * 列出 IndexedDB 中所有已存头像条目（含 key、ref 与字节体积）
+ */
+export async function listAllStoredAvatars() {
+    try {
+        const db = await openDb();
+        return await new Promise((resolve, reject) => {
+            const items = [];
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const req = tx.objectStore(STORE_NAME).openCursor();
+            req.onsuccess = () => {
+                const cursor = req.result;
+                if (!cursor) { resolve(items); return; }
+                const key = String(cursor.key);
+                const val = cursor.value;
+                items.push({
+                    key,
+                    ref: `idb://${key}`,
+                    size: val && typeof val.size === 'number' ? val.size : 0,
+                    type: val && val.type ? val.type : 'image/webp',
+                });
+                cursor.continue();
+            };
+            req.onerror = () => reject(req.error);
+        });
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * 读取指定 IndexedDB 头像原始 Blob
+ */
+export async function getAvatarBlob(ref) {
+    if (!isIdbRef(ref)) return null;
+    const key = idbRefToKey(ref);
+    if (!key) return null;
+    try {
+        const db = await openDb();
+        return await new Promise((resolve) => {
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const req = tx.objectStore(STORE_NAME).get(key);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+        });
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * 将头像（idb:// 或图片 URL）保存到本地文件
+ */
+export async function downloadAvatarByRef(ref, baseName = 'avatar') {
+    if (!ref || typeof document === 'undefined') return false;
+    const safeName = String(baseName || 'avatar').replace(/[\\/:*?"<>|]/g, '_').slice(0, 48) || 'avatar';
+    let blob = null;
+    if (isIdbRef(ref)) {
+        blob = await getAvatarBlob(ref);
+    } else {
+        try {
+            const res = await fetch(ref);
+            if (res.ok) blob = await res.blob();
+        } catch { /* fallback open */ }
+    }
+    if (blob && typeof URL !== 'undefined' && URL.createObjectURL) {
+        const ext = blob.type.includes('png') ? 'png' : (blob.type.includes('jpeg') || blob.type.includes('jpg') ? 'jpg' : 'webp');
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${safeName}.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => { try { URL.revokeObjectURL(url); } catch { /* ignore */ } }, 1500);
+        return true;
+    }
+    if (!isIdbRef(ref)) {
+        window.open(ref, '_blank', 'noopener');
+        return true;
+    }
+    return false;
+}
+
+/**
+ * 收集当前配置中所有仍被引用的 idb:// 头像引用集合
+ */
+export function collectUsedAvatarRefs(settings) {
+    const used = new Set();
+    const ovs = settings?.characterOverrides || {};
+    for (const ov of Object.values(ovs)) {
+        if (!ov || typeof ov !== 'object') continue;
+        if (isIdbRef(ov.avatarUrl)) used.add(ov.avatarUrl);
+        if (ov.moodAvatars && typeof ov.moodAvatars === 'object') {
+            for (const u of Object.values(ov.moodAvatars)) {
+                if (isIdbRef(u)) used.add(u);
+            }
+        }
+    }
+    return used;
+}
+
+/**
+ * 清理未被任何角色引用且未加锁保护的孤儿头像
+ */
+export async function pruneUnusedAvatars(usedRefsSet, lockedKeysArr = []) {
+    const all = await listAllStoredAvatars();
+    const locked = new Set(Array.isArray(lockedKeysArr) ? lockedKeysArr : []);
+    let removed = 0;
+    let kept = 0;
+    let freedBytes = 0;
+    for (const item of all) {
+        if (usedRefsSet.has(item.ref) || locked.has(item.key)) {
+            kept += 1;
+            continue;
+        }
+        await deleteAvatarBlob(item.ref);
+        removed += 1;
+        freedBytes += item.size || 0;
+    }
+    return { removed, kept, freedBytes };
+}

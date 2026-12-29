@@ -3,11 +3,16 @@
  */
 
 import { hashString, normalizeName, contrastRatio, parseColor, deepClone, toHalfWidth } from './utils.js';
-import { getSettings, saveSettings } from './settings.js';
+import { getSettings, saveSettings, getSettingsVersion } from './settings.js';
 import { requestAiCompletion } from './ai-client.js';
 import { renderTaskMessages } from './ai-prompts.js';
 
 let defaultPack = null;
+let packRevision = 0;
+let cachedPalettesKey = '';
+let cachedPalettesVal = null;
+let cachedMoodBucketsKey = '';
+let cachedMoodBucketsVal = null;
 
 /**
  * 加载内置默认色卡 JSON（使用 import.meta.url，兼容任意安装路径）
@@ -20,6 +25,7 @@ export async function loadDefaultPalettePack() {
         throw new Error(`加载默认色卡失败: HTTP ${res.status}`);
     }
     defaultPack = await res.json();
+    packRevision += 1;
     return defaultPack;
 }
 
@@ -28,6 +34,7 @@ export async function loadDefaultPalettePack() {
  */
 export function setDefaultPalettePack(pack) {
     defaultPack = pack;
+    packRevision += 1;
 }
 
 export function getDefaultPalettePack() {
@@ -63,12 +70,16 @@ export function getEnabledStyles() {
  * 获取合并后的完整角色色组列表（内置池 + 编辑覆盖 + 用户自定义池）
  */
 export function getAllPalettes() {
+    const cacheKey = `${packRevision}:${getSettingsVersion()}`;
+    if (cachedPalettesVal && cachedPalettesKey === cacheKey) {
+        return cachedPalettesVal;
+    }
     const settings = getSettings();
     const disabled = new Set(settings.disabledPalettes || []);
     const edited = settings.editedBuiltinPalettes || {};
 
     const builtins = ((defaultPack && defaultPack.characterPalettes) || []).map((p) => {
-        const merged = edited[p.id] ? { ...deepClone(p), ...deepClone(edited[p.id]), id: p.id } : deepClone(p);
+        const merged = edited[p.id] ? { ...deepClone(p), ...deepClone(edited[p.id]), id: p.id } : p;
         return {
             ...merged,
             isBuiltin: true,
@@ -77,12 +88,14 @@ export function getAllPalettes() {
     });
 
     const customs = (settings.customPalettes || []).map((p) => ({
-        ...deepClone(p),
+        ...p,
         isBuiltin: false,
         enabled: !disabled.has(p.id),
     }));
 
-    return [...builtins, ...customs];
+    cachedPalettesKey = cacheKey;
+    cachedPalettesVal = [...builtins, ...customs];
+    return cachedPalettesVal;
 }
 
 /**
@@ -140,6 +153,10 @@ export function synthesizeMoodColorsFromHex(accentHex) {
  * 获取所有心情家族桶（内置 10 桶 + 用户自定义情绪色系 + 单色系样式覆盖）
  */
 export function getMoodBuckets() {
+    const cacheKey = `${packRevision}:${getSettingsVersion()}`;
+    if (cachedMoodBucketsVal && cachedMoodBucketsKey === cacheKey) {
+        return cachedMoodBucketsVal;
+    }
     const s = getSettings();
     const edited = s.editedMoodBuckets || {};
     const builtins = (defaultPack && Array.isArray(defaultPack.moodBuckets)) ? defaultPack.moodBuckets : [];
@@ -154,10 +171,12 @@ export function getMoodBuckets() {
             light: ov.light ? { ...b.light, ...ov.light } : b.light,
         };
     };
-    return [
+    cachedMoodBucketsKey = cacheKey;
+    cachedMoodBucketsVal = [
         ...builtins.map((b) => mergeOv(b, true)),
         ...customs.map((b) => mergeOv(b, false)),
     ];
+    return cachedMoodBucketsVal;
 }
 
 export function getEffectiveMoodShape(bucket) {
