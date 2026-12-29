@@ -22,6 +22,7 @@ import { resolveCharacterVisual, resolveMoodBucket, getEffectiveMoodShape } from
 import { resolveGender, scheduleGenderInference } from './gender.js';
 import { resolveBubbleMotion } from './motion.js';
 import { resolveCanonicalName, scheduleAliasInference, resolveAvatarImageUrl } from './aliases.js';
+import { resolveProfileForBubble } from './profiles.js';
 import { isIdbRef, resolveIdbAvatarUrl } from './avatar-store.js';
 import { resolveMoodIcon, createMoodIconElement } from './mood-icons.js';
 
@@ -524,6 +525,7 @@ export function buildBubbleElement({
     streaming = false,
     isPreview = false,
     overrideKey = '',
+    profileOverride = null,
     themeMode = 'dark',
     unknownIndex = 0,
     messageSeed = '',
@@ -539,6 +541,10 @@ export function buildBubbleElement({
     const displayName = cleanDisplayName(rawName);
     const rawNorm = normalizeName(displayName);
     const norm = overrideKey || (unknown ? '' : (resolveCanonicalName(displayName, knownNames) || rawNorm));
+    const profRes = profileOverride
+        ? { profile: profileOverride, kind: 'explicit', isUser: false, profileId: profileOverride.id || '' }
+        : resolveProfileForBubble({ rawName: displayName, canonicalNorm: norm, overrideKey, isPreview });
+    const activeProfile = profRes.profile || null;
     const visualKey = norm || displayName;
     const glyph = getAvatarGlyph(displayName);
 
@@ -547,12 +553,13 @@ export function buildBubbleElement({
         isUnknown: unknown,
         unknownIndex,
         messageSeed,
+        profileOverride: activeProfile,
     });
 
     const moodResult = rawMood ? resolveMoodBucket(rawMood) : null;
-    const genderInfo = resolveGender(visualKey, unknown);
+    const genderInfo = resolveGender(visualKey, unknown, activeProfile);
 
-    if (!streaming && !isPreview && !unknown) {
+    if (!streaming && !isPreview && !unknown && !profRes.isUser) {
         if (genderInfo.source === 'unknown') {
             scheduleGenderInference(visualKey, contextText, onGenderUpdated);
         }
@@ -562,8 +569,8 @@ export function buildBubbleElement({
     }
 
     const isAlignRight = alignTracker
-        ? alignTracker.next({ canonicalNorm: norm, rawName: displayName, overrideKey, unknown, unknownIndex })
-        : Boolean(alignUserRight && userName && !unknown && norm === normalizeName(userName));
+        ? alignTracker.next({ canonicalNorm: norm, rawName: displayName, overrideKey, unknown, unknownIndex, profileOverride: activeProfile, isUser: profRes.isUser })
+        : Boolean(alignUserRight && !unknown && (profRes.isUser || (userName && norm === normalizeName(userName))));
 
     const settings = getSettings();
     const thoughtStyle = settings.thoughtAvatarStyle || 'quiet';
@@ -575,6 +582,7 @@ export function buildBubbleElement({
         styleId: style?.id || 'pill',
         preferredMotion: style?.preferredMotion || '',
         messageSeed,
+        profileOverride: activeProfile,
     });
 
     const root = document.createElement('div');
@@ -601,6 +609,8 @@ export function buildBubbleElement({
     root.dataset.stbsStyle = style?.id || 'pill';
     root.dataset.stbsPalette = palette?.id || '';
     root.dataset.stbsMotion = motionInfo.id;
+    if (profRes.profileId) root.dataset.stbsProfileId = profRes.profileId;
+    if (profRes.isUser) root.dataset.stbsIsUser = '1';
     if (rawMood) root.dataset.stbsMood = rawMood;
     if (moodResult?.bucket?.id) root.dataset.stbsMoodBucket = moodResult.bucket.id;
 
@@ -637,7 +647,7 @@ export function buildBubbleElement({
     avatar.appendChild(glyphEl);
 
     const moodBucketId = moodResult?.bucket?.id || '';
-    const imgRef = !unknown ? resolveAvatarImageUrl(norm, displayName, moodBucketId) : '';
+    const imgRef = !unknown ? resolveAvatarImageUrl(norm, displayName, moodBucketId, { profileOverride: activeProfile, isUser: profRes.isUser }) : '';
     if (imgRef) {
         const mountImg = (srcUrl) => {
             if (!srcUrl || avatar.querySelector('.stbs-avatar-img')) return;

@@ -110,14 +110,15 @@ export function resolveBubbleMotion({
     styleId = 'pill',
     preferredMotion = '',
     messageSeed = '',
+    profileOverride = null,
 }) {
     const s = getSettings();
     const m = s.motion || {};
     const isThought = type === 'thought';
     const norm = isUnknown ? '' : normalizeName(rawName);
-    const ov = (!isUnknown && norm)
+    const ov = profileOverride || ((!isUnknown && norm)
         ? (norm === '__stbs_demo__' ? (s.demoProfile || {}) : (s.characterOverrides?.[norm] || {}))
-        : {};
+        : {});
 
     const mode = isThought ? (m.thoughtMode || 'global') : (m.dialogueMode || 'global');
     const globalPick = isThought ? (m.thoughtMotion || 'undercurrent') : (m.dialogueMotion || 'breathe');

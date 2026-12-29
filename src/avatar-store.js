@@ -266,16 +266,19 @@ export async function downloadAvatarByRef(ref, baseName = 'avatar') {
  */
 export function collectUsedAvatarRefs(settings) {
     const used = new Set();
-    const ovs = settings?.characterOverrides || {};
-    for (const ov of Object.values(ovs)) {
-        if (!ov || typeof ov !== 'object') continue;
+    const scanObj = (ov) => {
+        if (!ov || typeof ov !== 'object') return;
         if (isIdbRef(ov.avatarUrl)) used.add(ov.avatarUrl);
         if (ov.moodAvatars && typeof ov.moodAvatars === 'object') {
             for (const u of Object.values(ov.moodAvatars)) {
                 if (isIdbRef(u)) used.add(u);
             }
         }
-    }
+    };
+    scanObj(settings?.demoProfile);
+    for (const ov of Object.values(settings?.characterOverrides || {})) scanObj(ov);
+    for (const p of (settings?.characterProfiles || [])) scanObj(p);
+    for (const p of (settings?.userProfiles || [])) scanObj(p);
     for (const u of Object.values(settings?.moodBucketIcons || {})) {
         if (isIdbRef(u)) used.add(u);
     }

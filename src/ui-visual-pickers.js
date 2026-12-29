@@ -238,3 +238,39 @@ export function renderAlignModePicker(host, { settings, onSelect }) {
     wrap.querySelectorAll('.stbs-vpick-card').forEach((btn) => { btn.onclick = () => onSelect(btn.dataset.al || 'left'); });
     host.appendChild(wrap);
 }
+
+export function renderTypographyPickers(host, { settings, onChange }) {
+    const curFontCustom = Boolean(settings.customFontSizeEnabled);
+    const curFontSize = Math.max(11, Math.min(24, Number(settings.customFontSize) || 15));
+    const curMaxWidth = Math.max(40, Math.min(100, Math.round(Number(settings.bubbleMaxWidth) || 100)));
+    const box = document.createElement('div');
+    box.style.cssText = 'display:flex; flex-direction:column; gap:8px;';
+    box.innerHTML = `
+        <div class="stbs-row">
+            <span style="font-size:12px; color:var(--stbs-ui-muted);">正文字号</span>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <div class="stbs-pills">
+                    <button type="button" class="stbs-pill stbs-fs-mode ${!curFontCustom ? 'active' : ''}" data-m="follow">跟随酒馆</button>
+                    <button type="button" class="stbs-pill stbs-fs-mode ${curFontCustom ? 'active' : ''}" data-m="custom">自定义</button>
+                </div>
+                ${curFontCustom ? `<div class="stbs-num-stepper"><button type="button" class="stbs-btn stbs-btn-sm" id="stbs-fs-dec">−</button><input type="number" step="0.5" min="11" max="24" class="stbs-input" id="stbs-fs-num" value="${curFontSize}" /><button type="button" class="stbs-btn stbs-btn-sm" id="stbs-fs-inc">+</button><span class="stbs-num-unit">px</span></div>` : ''}
+            </div>
+        </div>
+        <div class="stbs-row">
+            <span style="font-size:12px; color:var(--stbs-ui-muted);">最大宽度</span>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <div class="stbs-pills">${[65, 80, 100].map((w) => `<button type="button" class="stbs-pill stbs-mw-pill ${curMaxWidth === w ? 'active' : ''}" data-w="${w}">${w === 100 ? '铺满' : `${w}%`}</button>`).join('')}</div>
+                <div class="stbs-num-stepper"><input type="number" min="40" max="100" step="5" class="stbs-input" id="stbs-mw-num" value="${curMaxWidth}" title="40%–100%" /><span class="stbs-num-unit">%</span></div>
+            </div>
+        </div>
+    `;
+    const setFs = (v) => { settings.customFontSize = Math.max(11, Math.min(24, Math.round((Number(v) || 15) * 2) / 2)); onChange(); };
+    const setMw = (v) => { settings.bubbleMaxWidth = Math.max(40, Math.min(100, Math.round(Number(v) || 100))); onChange(); };
+    box.querySelectorAll('.stbs-fs-mode').forEach((b) => { b.onclick = () => { settings.customFontSizeEnabled = b.dataset.m === 'custom'; onChange(); }; });
+    const fsNum = box.querySelector('#stbs-fs-num'); if (fsNum) fsNum.onchange = (e) => setFs(e.target.value);
+    const fsDec = box.querySelector('#stbs-fs-dec'); if (fsDec) fsDec.onclick = () => setFs((Number(settings.customFontSize) || 15) - 0.5);
+    const fsInc = box.querySelector('#stbs-fs-inc'); if (fsInc) fsInc.onclick = () => setFs((Number(settings.customFontSize) || 15) + 0.5);
+    box.querySelectorAll('.stbs-mw-pill').forEach((b) => { b.onclick = () => setMw(b.dataset.w); });
+    box.querySelector('#stbs-mw-num').onchange = (e) => setMw(e.target.value);
+    host.appendChild(box);
+}

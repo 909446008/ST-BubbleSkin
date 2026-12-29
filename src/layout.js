@@ -53,23 +53,24 @@ export function createAlignTracker({ isPreview = false, chatKey = '' } = {}) {
          * 计算下一条气泡是否靠右
          * @returns {boolean} true 表示靠右 (.stbs-align-right)
          */
-        next({ canonicalNorm = '', rawName = '', overrideKey = '', unknown = false, unknownIndex = 0 }) {
+        next({ canonicalNorm = '', rawName = '', overrideKey = '', unknown = false, unknownIndex = 0, profileOverride = null, isUser = null }) {
             const speakerKey = unknown
                 ? `__unk_${unknownIndex}__`
                 : (overrideKey || canonicalNorm || normalizeName(rawName) || '__anon__');
 
-            // 1) 角色个人显式锁边最高优先
-            const ov = overrideKey === DEMO_CHAR_KEY
+            // 1) 角色/用户个人显式锁边最高优先
+            const ov = profileOverride || (overrideKey === DEMO_CHAR_KEY
                 ? s.demoProfile
-                : (overrideKey === DEMO_CHAR_2_KEY ? null : s.characterOverrides?.[canonicalNorm]);
+                : (overrideKey === DEMO_CHAR_2_KEY ? null : s.characterOverrides?.[canonicalNorm]));
             if (ov?.alignSide === 'left' || ov?.alignSide === 'right') {
                 lastSpeaker = speakerKey;
                 lastSide = ov.alignSide;
                 return ov.alignSide === 'right';
             }
 
-            // 2) 独立开关：自己永远靠右
-            if (!isPreview && userRight && isUserSpeaker(canonicalNorm, rawName, overrideKey)) {
+            // 2) 独立开关：自己永远靠右（支持用户映射、Persona 与 我/你）
+            const userFlag = isUser !== null ? Boolean(isUser) : isUserSpeaker(canonicalNorm, rawName, overrideKey);
+            if (!isPreview && userRight && userFlag) {
                 lastSpeaker = speakerKey;
                 lastSide = 'right';
                 return true;

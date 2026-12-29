@@ -12,6 +12,7 @@ import { getSettings, getSTContext } from './src/settings.js';
 import { loadDefaultPalettePack, resolveCharacterVisual, resolveMoodBucket, getEffectiveMoodShape } from './src/palettes.js';
 import { resolveGender } from './src/gender.js';
 import { resolveCanonicalName, resolveAvatarImageUrl } from './src/aliases.js';
+import { resolveProfileForBubble } from './src/profiles.js';
 import { isIdbRef, resolveIdbAvatarUrl } from './src/avatar-store.js';
 import { resolveMoodIcon, createMoodIconElement } from './src/mood-icons.js';
 import { injectCustomStylesCss } from './src/styles.js';
@@ -21,7 +22,7 @@ import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.20.0';
+const ASSET_VERSION = '2.21.0';
 
 function syncDisplayRootClasses() {
     const s = getSettings();
@@ -65,7 +66,15 @@ function syncChatBubbleAlignments() {
         const unknown = isUnknownName(displayName);
         const uIdx = unknown ? unknownCounter++ : 0;
         const canonical = bbl.dataset.stbsNorm || (unknown ? '' : (resolveCanonicalName(displayName) || normalizeName(displayName)));
-        const right = tracker.next({ canonicalNorm: canonical, rawName: displayName, unknown, unknownIndex: uIdx });
+        const profRes = resolveProfileForBubble({ rawName: displayName, canonicalNorm: canonical, pinnedProfileId: bbl.dataset.stbsProfileId || '' });
+        const right = tracker.next({
+            canonicalNorm: canonical,
+            rawName: displayName,
+            unknown,
+            unknownIndex: uIdx,
+            profileOverride: profRes.profile,
+            isUser: profRes.isUser,
+        });
         bbl.classList.toggle('stbs-align-right', right);
     });
 }
@@ -300,6 +309,12 @@ function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
         const unknown = isUnknownName(displayName);
         const uIdx = unknown ? unknownCounter++ : 0;
         const canonical = unknown ? '' : (resolveCanonicalName(displayName) || normalizeName(displayName));
+        const profRes = resolveProfileForBubble({
+            rawName: displayName,
+            canonicalNorm: canonical,
+            pinnedProfileId: bbl.dataset.stbsProfileId || '',
+        });
+        const activeProfile = profRes.profile || null;
         const visualKey = canonical || displayName;
 
         const { palette, style } = resolveCharacterVisual({
@@ -307,15 +322,15 @@ function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
             isUnknown: unknown,
             unknownIndex: uIdx,
             messageSeed,
+            profileOverride: activeProfile,
         });
         const moodResult = rawMood ? resolveMoodBucket(rawMood) : null;
-        const genderInfo = resolveGender(visualKey, unknown);
+        const genderInfo = resolveGender(visualKey, unknown, activeProfile);
 
         const isUserBubble = Boolean(
             settings.alignUserRight &&
-            userName &&
             !unknown &&
-            canonical === normalizeName(userName),
+            (profRes.isUser || (userName && canonical === normalizeName(userName))),
         );
 
         const isStreaming = bbl.classList.contains('stbs-streaming');
@@ -328,8 +343,13 @@ function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
             styleId: style?.id || 'pill',
             preferredMotion: style?.preferredMotion || '',
             messageSeed,
+            profileOverride: activeProfile,
         });
         bbl.dataset.stbsNorm = canonical;
+        if (profRes.profileId) bbl.dataset.stbsProfileId = profRes.profileId;
+        else delete bbl.dataset.stbsProfileId;
+        if (profRes.isUser) bbl.dataset.stbsIsUser = '1';
+        else delete bbl.dataset.stbsIsUser;
         bbl.className = [
             'stbs-bubble',
             type === 'thought' ? 'stbs-thought' : 'stbs-dialogue',
@@ -398,7 +418,7 @@ function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
         if (avEl) {
             const oldImg = avEl.querySelector('.stbs-avatar-img');
             const moodBucketId = moodResult?.bucket?.id || bbl.dataset.stbsMoodBucket || '';
-            const imgRef = !unknown ? resolveAvatarImageUrl(canonical, displayName, moodBucketId) : '';
+            const imgRef = !unknown ? resolveAvatarImageUrl(canonical, displayName, moodBucketId, { profileOverride: activeProfile, isUser: profRes.isUser }) : '';
             const applyAvSrc = (srcUrl) => {
                 const curImg = avEl.querySelector('.stbs-avatar-img');
                 if (curImg) {

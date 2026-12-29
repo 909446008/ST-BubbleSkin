@@ -46,19 +46,20 @@ import {
 } from './parser.js';
 import { bindPanelGestures } from './panel-gestures.js';
 import { renderVisualStyleEditor } from './style-editor.js';
-import { renderCharsUnifiedSub } from './ui-characters.js';
+import { renderCharsUnifiedSub, renderUsersUnifiedSub } from './ui-characters.js';
 import { renderCharsMoodSub as renderCharsMoodPanel } from './ui-moods.js';
 import { renderAiModelHubSub as renderAiModelPanel } from './ui-models.js';
 import { renderAiImageEngineSub } from './ui-image-gen.js';
 import { renderAiPromptsSub, selectPromptTask } from './ui-prompts.js';
 import { openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
-import { renderThoughtAvatarPicker, renderMoodDisplayPicker, renderNarrationStylePicker, renderScenePresetPicker, renderAlignModePicker } from './ui-visual-pickers.js';
+import { renderThoughtAvatarPicker, renderMoodDisplayPicker, renderNarrationStylePicker, renderScenePresetPicker, renderAlignModePicker, renderTypographyPickers } from './ui-visual-pickers.js';
 import { createAlignTracker } from './layout.js';
+import { syncPanelSkin } from './host-skin.js';
 import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 
-const APP_VERSION = 'v2.20.0';
+const APP_VERSION = 'v2.21.0';
 const DEFAULT_PREVIEW_SAMPLE = `窗外细雨轻叩玻璃，壁炉里的木柴发出细微的噼啪声。
 [[BUBBLE|type=对白|name=林晚（示例）|mood=温柔]]
 雨这么大，快进来烤烤火。正文里点我的头像或名字，就能直接换配色和样式。
@@ -109,6 +110,7 @@ const MAIN_TABS = [
         label: '角色',
         subs: [
             { id: 'list', label: '角色列表' },
+            { id: 'users', label: '用户映射' },
             { id: 'mood', label: '心情色标' },
         ],
     },
@@ -235,6 +237,7 @@ export function syncUITheme() {
     if (qp) qp.classList.toggle('stbs-ui-light', isLight);
     const fab = document.getElementById('stbs-fab');
     if (fab) fab.classList.toggle('stbs-ui-light', isLight);
+    syncPanelSkin({ panelSkinMode: getSettings().panelSkinMode || 'host', effMode });
 }
 
 function applyFabPosition(fab) {
@@ -758,7 +761,7 @@ function renderModalContent({ resetScroll = false } = {}) {
         if (currentSub === 'mood') {
             renderCharsMoodPanel(body, { mode: eff, notify, onRerenderAll, renderModalContent });
         } else {
-            renderCharsUnifiedSub(body, {
+            const charProps = {
                 mode: eff,
                 previewFocusChar,
                 setPreviewChar: (name) => {
@@ -778,7 +781,9 @@ function renderModalContent({ resetScroll = false } = {}) {
                 notify,
                 onRerenderAll,
                 renderModalContent,
-            });
+            };
+            if (currentSub === 'users') renderUsersUnifiedSub(body, charProps);
+            else renderCharsUnifiedSub(body, charProps);
         }
     } else if (activeMainTab === 'ai') {
         if (currentSub === 'model') renderAiModelPanel(body, { notify, renderModalContent });
@@ -1034,6 +1039,13 @@ function renderVisualBaseSub(body) {
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-fab" ${s.fabVisible ? 'checked' : ''} /> 显示悬浮入口</label>
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-user-right" ${s.alignUserRight ? 'checked' : ''} /> 自己靠右对齐</label>
         </div>
+        <div class="stbs-row">
+            <span style="font-size:12px; color:var(--stbs-ui-muted);">面板皮肤</span>
+            <div class="stbs-pills">
+                <button type="button" class="stbs-pill stbs-pskin-pill ${(s.panelSkinMode || 'host') !== 'builtin' ? 'active' : ''}" data-sk="host">跟随酒馆</button>
+                <button type="button" class="stbs-pill stbs-pskin-pill ${s.panelSkinMode === 'builtin' ? 'active' : ''}" data-sk="builtin">内置皮肤</button>
+            </div>
+        </div>
     `;
     renderThoughtAvatarPicker(baseCard, {
         settings: s,
@@ -1058,6 +1070,12 @@ function renderVisualBaseSub(body) {
         getSettings().alignUserRight = e.target.checked;
         saveSettings(); onRerenderAll(); renderModalContent();
     };
+    baseCard.querySelectorAll('.stbs-pskin-pill').forEach((btn) => {
+        btn.onclick = () => {
+            getSettings().panelSkinMode = btn.dataset.sk;
+            saveSettings(); syncUITheme(); renderModalContent();
+        };
+    });
     baseCard.querySelector('#stbs-cfg-export').onclick = () => {
         downloadJson('BubbleSkin-config.json', exportSettingsBundle());
         notify('已导出配置');
@@ -1080,10 +1098,6 @@ function renderVisualBaseSub(body) {
         inp.click();
     };
 
-    const curFontCustom = Boolean(s.customFontSizeEnabled);
-    const curFontSize = Math.max(11, Math.min(24, Number(s.customFontSize) || 15));
-    const curMaxWidth = Math.max(40, Math.min(100, Math.round(Number(s.bubbleMaxWidth) || 100)));
-
     const layoutCard = document.createElement('div');
     layoutCard.className = 'stbs-card';
     layoutCard.innerHTML = `
@@ -1094,35 +1108,7 @@ function renderVisualBaseSub(body) {
                 ${[['compact', '紧凑'], ['normal', '标准'], ['relaxed', '宽松']].map(([k, lb]) => `<button type="button" class="stbs-pill stbs-dens-pill ${(s.density || 'normal') === k ? 'active' : ''}" data-d="${k}">${lb}</button>`).join('')}
             </div>
         </div>
-        <div class="stbs-row">
-            <span style="font-size:12px; color:var(--stbs-ui-muted);">正文字号</span>
-            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                <div class="stbs-pills">
-                    <button type="button" class="stbs-pill stbs-fs-mode ${!curFontCustom ? 'active' : ''}" data-m="follow">跟随酒馆</button>
-                    <button type="button" class="stbs-pill stbs-fs-mode ${curFontCustom ? 'active' : ''}" data-m="custom">自定义</button>
-                </div>
-                ${curFontCustom ? `
-                    <div class="stbs-num-stepper">
-                        <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-fs-dec">−</button>
-                        <input type="number" step="0.5" min="11" max="24" class="stbs-input" id="stbs-fs-num" value="${curFontSize}" />
-                        <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-fs-inc">+</button>
-                        <span class="stbs-num-unit">px</span>
-                    </div>
-                ` : ''}
-            </div>
-        </div>
-        <div class="stbs-row">
-            <span style="font-size:12px; color:var(--stbs-ui-muted);">最大宽度</span>
-            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                <div class="stbs-pills">
-                    ${[65, 80, 100].map((w) => `<button type="button" class="stbs-pill stbs-mw-pill ${curMaxWidth === w ? 'active' : ''}" data-w="${w}">${w === 100 ? '铺满' : `${w}%`}</button>`).join('')}
-                </div>
-                <div class="stbs-num-stepper">
-                    <input type="number" min="40" max="100" step="5" class="stbs-input" id="stbs-mw-num" value="${curMaxWidth}" title="40%–100%" />
-                    <span class="stbs-num-unit">%</span>
-                </div>
-            </div>
-        </div>
+        <div id="stbs-layout-typo-slot"></div>
         <div class="stbs-row">
             <span style="font-size:12px; color:var(--stbs-ui-muted);">头像来源</span>
             <div class="stbs-pills">
@@ -1138,6 +1124,10 @@ function renderVisualBaseSub(body) {
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-inline" ${s.inlineExtract !== false ? 'checked' : ''} /> 提取行内混排对白</label>
         </div>
     `;
+    renderTypographyPickers(layoutCard.querySelector('#stbs-layout-typo-slot'), {
+        settings: s,
+        onChange: () => { saveSettings(); onRerenderAll(); renderModalContent(); },
+    });
     const vpickSlot = layoutCard.querySelector('#stbs-layout-vpick-slot');
     renderAlignModePicker(vpickSlot, {
         settings: s,
@@ -1169,30 +1159,6 @@ function renderVisualBaseSub(body) {
     layoutCard.querySelectorAll('.stbs-dens-pill').forEach((btn) => {
         btn.onclick = () => { getSettings().density = btn.dataset.d; saveSettings(); onRerenderAll(); renderModalContent(); };
     });
-    const setFontSize = (v) => {
-        const clamped = Math.max(11, Math.min(24, Math.round((Number(v) || 15) * 2) / 2));
-        getSettings().customFontSize = clamped;
-        saveSettings(); onRerenderAll(); renderModalContent();
-    };
-    layoutCard.querySelectorAll('.stbs-fs-mode').forEach((btn) => {
-        btn.onclick = () => {
-            getSettings().customFontSizeEnabled = btn.dataset.m === 'custom';
-            saveSettings(); onRerenderAll(); renderModalContent();
-        };
-    });
-    const fsNum = layoutCard.querySelector('#stbs-fs-num');
-    if (fsNum) fsNum.onchange = (e) => setFontSize(e.target.value);
-    const fsDec = layoutCard.querySelector('#stbs-fs-dec');
-    if (fsDec) fsDec.onclick = () => setFontSize((Number(getSettings().customFontSize) || 15) - 0.5);
-    const fsInc = layoutCard.querySelector('#stbs-fs-inc');
-    if (fsInc) fsInc.onclick = () => setFontSize((Number(getSettings().customFontSize) || 15) + 0.5);
-    const setMaxWidth = (v) => {
-        const clamped = Math.max(40, Math.min(100, Math.round(Number(v) || 100)));
-        getSettings().bubbleMaxWidth = clamped;
-        saveSettings(); onRerenderAll(); renderModalContent();
-    };
-    layoutCard.querySelectorAll('.stbs-mw-pill').forEach((btn) => { btn.onclick = () => setMaxWidth(btn.dataset.w); });
-    layoutCard.querySelector('#stbs-mw-num').onchange = (e) => setMaxWidth(e.target.value);
     layoutCard.querySelectorAll('.stbs-avm-pill').forEach((btn) => {
         btn.onclick = () => { getSettings().avatarMode = btn.dataset.v; saveSettings(); onRerenderAll(); renderModalContent(); };
     });

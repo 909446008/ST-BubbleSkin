@@ -319,7 +319,7 @@ export async function classifyMoodsWithAI(rawInput, iconSource = '') {
  * @param {number} params.unknownIndex
  * @param {string} [params.messageSeed]
  */
-export function resolveCharacterVisual({ rawName, isUnknown, unknownIndex = 0, messageSeed = '' }) {
+export function resolveCharacterVisual({ rawName, isUnknown, unknownIndex = 0, messageSeed = '', profileOverride = null }) {
     const settings = getSettings();
     const enabledPalettes = getEnabledPalettes();
     const enabledStyles = getEnabledStyles();
@@ -342,9 +342,10 @@ export function resolveCharacterVisual({ rawName, isUnknown, unknownIndex = 0, m
     }
 
     const norm = normalizeName(rawName);
-    const override = norm === '__stbs_demo__'
-        ? (settings.demoProfile || {})
-        : ((settings.characterOverrides && settings.characterOverrides[norm]) || {});
+    const override = profileOverride
+        || (norm === '__stbs_demo__'
+            ? (settings.demoProfile || {})
+            : ((settings.characterOverrides && settings.characterOverrides[norm]) || {}));
     const globalSalt = settings.globalSeedSalt ? `::g${settings.globalSeedSalt}` : '';
     const salt = `${globalSalt}${override.rerollSalt ? `::r${override.rerollSalt}` : ''}`;
 

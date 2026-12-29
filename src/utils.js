@@ -195,6 +195,8 @@ export function sampleHostChatSurface() {
         wallImage: '',
         textColor: '',
         textRgba: null,
+        borderColor: '',
+        accentColor: '',
         fontFamily: '',
         fontSize: '',
         mode: 'dark',
@@ -281,6 +283,28 @@ export function sampleHostChatSurface() {
         }
         if (textStyle?.fontFamily) res.fontFamily = textStyle.fontFamily;
         if (textStyle?.fontSize) res.fontSize = textStyle.fontSize;
+
+        // 采样卡片边框色与强调色，供「面板皮肤跟随酒馆主题」自动生成高对比安全色板
+        const bdCand = [
+            mesStyle?.borderColor || '',
+            rootStyle.getPropertyValue('--SmartThemeBorderColor').trim(),
+        ];
+        for (const rawBd of bdCand) {
+            const p = parseColor(rawBd);
+            if (p && p.a >= 0.15) { res.borderColor = rawBd; break; }
+        }
+        const acCand = [
+            mesStyle?.borderTopColor || '',
+            rootStyle.getPropertyValue('--SmartThemeUnderlineColor').trim(),
+            rootStyle.getPropertyValue('--SmartThemeQuoteColor').trim(),
+        ];
+        for (const rawAc of acCand) {
+            const p = parseColor(rawAc);
+            if (p && p.a >= 0.45) {
+                const lum = relativeLuminance(p);
+                if (lum > 0.04 && lum < 0.88) { res.accentColor = rawAc; break; }
+            }
+        }
 
         if (res.bgRgba && res.bgRgba.a >= 0.45) {
             res.mode = relativeLuminance(res.bgRgba) < 0.36 ? 'dark' : 'light';

@@ -212,12 +212,12 @@ export function resolveAssetOrAvatarUrl(rawUrl) {
  * 3. 酒馆当前角色卡 / {{user}} 头像（avatarMode === 'auto_card'）
  * 4. 空串（自动回退文字首字圆圈）
  */
-export function resolveAvatarImageUrl(canonicalNorm, rawName = '', moodBucketId = '') {
+export function resolveAvatarImageUrl(canonicalNorm, rawName = '', moodBucketId = '', { profileOverride = null, isUser = false } = {}) {
     const s = getSettings();
     const norm = canonicalNorm || normalizeName(rawName);
-    if (!norm) return '';
+    if (!norm && !profileOverride && !isUser) return '';
 
-    const ov = norm === '__stbs_demo__' ? s.demoProfile : s.characterOverrides?.[norm];
+    const ov = profileOverride || (norm === '__stbs_demo__' ? s.demoProfile : s.characterOverrides?.[norm]);
     if (ov) {
         if (moodBucketId && ov.moodAvatars && typeof ov.moodAvatars[moodBucketId] === 'string' && ov.moodAvatars[moodBucketId].trim()) {
             return resolveAssetOrAvatarUrl(ov.moodAvatars[moodBucketId]);
@@ -241,7 +241,7 @@ export function resolveAvatarImageUrl(canonicalNorm, rawName = '', moodBucketId 
     }
 
     const userNorm = normalizeName(ctx.name1 || '');
-    if (userNorm && userNorm === norm) {
+    if (isUser || (userNorm && userNorm === norm)) {
         const ua = globalThis.user_avatar || ctx.user_avatar;
         if (ua && typeof ua === 'string') {
             return ua.startsWith('/') || ua.startsWith('http') ? ua : `/User Avatars/${encodeURIComponent(ua)}`;

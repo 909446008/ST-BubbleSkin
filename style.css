@@ -1405,6 +1405,33 @@ html.stbs-ui-theme-light .stbs-av-lightbox-mask,
     --stbs-ui-shadow: 0 20px 52px rgba(15, 23, 42, 0.22);
 }
 
+html.stbs-panel-host-skin #stbs-quick-pop,
+html.stbs-panel-host-skin #stbs-modal-overlay,
+html.stbs-panel-host-skin #stbs-quick-pop.stbs-ui-light,
+html.stbs-panel-host-skin #stbs-modal-overlay.stbs-ui-light,
+html.stbs-panel-host-skin .stbs-av-lightbox-mask,
+html.stbs-panel-host-skin .stbs-av-lightbox-mask.stbs-ui-light {
+    --stbs-ui-bg: var(--stbs-host-bg);
+    --stbs-ui-head: var(--stbs-host-card);
+    --stbs-ui-card: var(--stbs-host-card);
+    --stbs-ui-sub: var(--stbs-host-sub);
+    --stbs-ui-input: var(--stbs-host-input);
+    --stbs-ui-btn: var(--stbs-host-btn);
+    --stbs-ui-btn-hover: var(--stbs-host-btn-hover);
+    --stbs-ui-text: var(--stbs-host-text);
+    --stbs-ui-fg: var(--stbs-host-text);
+    --stbs-ui-title: var(--stbs-host-title);
+    --stbs-ui-muted: var(--stbs-host-muted);
+    --stbs-ui-border: var(--stbs-host-border);
+    --stbs-ui-border-soft: var(--stbs-host-border-soft);
+    --stbs-ui-preview-bg: var(--stbs-host-bg);
+}
+html.stbs-panel-host-skin #stbs-fab {
+    background: var(--stbs-host-card);
+    color: var(--stbs-host-text);
+    border-color: var(--stbs-host-border);
+}
+
 #stbs-quick-pop {
     position: fixed;
     z-index: 100020;
@@ -4053,4 +4080,39 @@ html.stbs-ui-theme-light .stbs-st-act-trim { color: #7e22ce; }
 .stbs-num-unit {
     font-size: 11px;
     color: var(--stbs-ui-muted);
+}
+.stbs-char-row.is-disabled {
+    opacity: 0.56;
+}
+.stbs-char-row.is-disabled .stbs-char-name {
+    text-decoration: line-through;
+    opacity: 0.78;
+}
+.stbs-user-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(56, 189, 248, 0.16);
+    color: #38bdf8;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+}
+html.stbs-ui-theme-light .stbs-user-badge {
+    color: #0284c7;
+}
+.stbs-dup-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(168, 85, 247, 0.16);
+    color: #c084fc;
+    border: 1px solid rgba(168, 85, 247, 0.35);
+}
+html.stbs-ui-theme-light .stbs-dup-badge {
+    color: #7e22ce;
 }

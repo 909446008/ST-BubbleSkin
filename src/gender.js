@@ -73,7 +73,10 @@ function readCharacterCardGender(normName) {
  * @param {boolean} [isUnknown=false]
  * @returns {{ gender: 'female' | 'male' | 'unknown', source: 'manual' | 'card' | 'session' | 'unknown' }}
  */
-export function resolveGender(rawName, isUnknown = false) {
+export function resolveGender(rawName, isUnknown = false, profileOverride = null) {
+    if (profileOverride && (profileOverride.gender === 'female' || profileOverride.gender === 'male' || profileOverride.gender === 'unknown')) {
+        return { gender: profileOverride.gender, source: 'manual' };
+    }
     if (isUnknown || isUnknownName(rawName)) {
         return { gender: 'unknown', source: 'unknown' };
     }

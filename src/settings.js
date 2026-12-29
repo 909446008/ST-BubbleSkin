@@ -191,6 +191,8 @@ export function createDefaultSettings() {
         /** 主题模式：兼容保留 themeMode，同时支持独立的自动开关与手动日/夜偏好 */
         themeMode: 'auto',
         themeManual: 'dark',
+        /** 面板整体皮肤：host（跟随酒馆主题，默认） | builtin（内置极简皮肤） */
+        panelSkinMode: 'host',
         /** 心声头像风格：quiet（虚线思考点） | breathe（柔光呼吸） | minimal（极简细框） | film（柔焦胶片） */
         thoughtAvatarStyle: 'quiet',
         /** 正交气泡动效配置（对白/心声独立开关、独立全局/按人随机模式、三档强度） */
@@ -287,8 +289,16 @@ export function createDefaultSettings() {
         editedBuiltinPalettes: {},
         /** 用户手动心情映射：{ [normalizedMood]: bucketId } */
         moodOverrides: {},
-        /** 角色手动覆盖：{ [normalizedName]: { paletteId?, styleId?, gender?, rerollSalt? } } */
+        /** 角色手动覆盖（兼容旧版，已自动同步迁移至 characterProfiles） */
         characterOverrides: {},
+        /** 独立 ID 角色方案池（支持启用/停用、彻底改名、同名多方案随机） */
+        characterProfiles: [],
+        /** 独立 ID 用户映射方案池（支持自定义自己气泡、多称呼映射、多套自设方案） */
+        userProfiles: [],
+        /** 用户自动识别：匹配当前酒馆 Persona 用户名 & 匹配第一/第二人称（我/你） */
+        userMatchPersona: true,
+        userMatchPronouns: true,
+        profilesMigratedV221: false,
         /** 性别三层存储与可选模型补全 */
         gender: {
             /** 自动记录开关（开启后允许会话级自动缓存与补全写回） */
