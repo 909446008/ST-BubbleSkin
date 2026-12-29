@@ -79,11 +79,22 @@ export function syncFabVisibility() {
     const fab = document.getElementById('stbs-fab');
     if (!fab) return;
     const s = getSettings();
+    const effMode = getEffectiveThemeMode();
     fab.classList.toggle('stbs-fab-hidden', !s.fabVisible);
     fab.classList.toggle('stbs-fab-paused', !s.enabled);
+    fab.classList.toggle('stbs-ui-light', effMode === 'light');
     fab.title = s.enabled
         ? 'ST-BubbleSkin 气泡美化设置（可拖拽移动）'
         : 'ST-BubbleSkin 已暂停（点击打开设置重新启用）';
+}
+
+export function syncUITheme() {
+    const effMode = getEffectiveThemeMode();
+    const isLight = effMode === 'light';
+    if (modalOverlay) modalOverlay.classList.toggle('stbs-ui-light', isLight);
+    if (quickPop) quickPop.classList.toggle('stbs-ui-light', isLight);
+    const fab = document.getElementById('stbs-fab');
+    if (fab) fab.classList.toggle('stbs-ui-light', isLight);
 }
 
 function applyFabPosition(fab) {
@@ -278,6 +289,7 @@ function openQuickPopover(bubble, rect, displayName, norm) {
 
     const pop = document.createElement('div');
     pop.id = 'stbs-quick-pop';
+    if (getEffectiveThemeMode() === 'light') pop.classList.add('stbs-ui-light');
     pop.innerHTML = `
         <div class="stbs-qp-head">
             <span class="stbs-qp-title">🎭 ${escapeHtml(displayName)}</span>
@@ -466,6 +478,7 @@ function getEffectiveThemeMode() {
 
 function renderModalContent() {
     if (!modalOverlay) return;
+    syncUITheme();
     const s = getSettings();
     const mt = modalOverlay.querySelector('#stbs-master-toggle');
     if (mt) {
@@ -507,7 +520,7 @@ function renderAppearanceTab(body) {
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-fab" ${s.fabVisible ? 'checked' : ''} /> 显示可拖拽悬浮按钮</label>
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-user-right" ${s.alignUserRight ? 'checked' : ''} /> {{user}} 角色气泡靠右对齐</label>
             <div class="stbs-row">
-                <span style="font-size:12px; color:#cbd5e1;">日间 / 夜间模式</span>
+                <span style="font-size:12px; color:var(--stbs-ui-muted);">日间 / 夜间模式</span>
                 <select class="stbs-select" id="stbs-opt-theme" style="width:auto; min-width:130px;">
                     <option value="auto" ${s.themeMode === 'auto' ? 'selected' : ''}>自动（当前：${effMode === 'dark' ? '夜间' : '日间'}）</option>
                     <option value="dark" ${s.themeMode === 'dark' ? 'selected' : ''}>夜间模式</option>
@@ -515,8 +528,26 @@ function renderAppearanceTab(body) {
                 </select>
             </div>
         </div>
+        <div class="stbs-preview-stage" id="stbs-live-preview"></div>
     `;
     body.appendChild(baseCard);
+
+    // 实时预览区：一条对白 + 一条心声，切换日间/夜间/色卡立刻看见效果
+    const previewStage = baseCard.querySelector('#stbs-live-preview');
+    previewStage.appendChild(buildBubbleElement({
+        type: 'dialogue',
+        rawName: '林晚',
+        rawMood: '温柔',
+        bodyText: `当前预览：${effMode === 'dark' ? '🌙 夜间模式' : '☀️ 日间模式'} · 对白气泡效果`,
+        themeMode: effMode,
+    }));
+    previewStage.appendChild(buildBubbleElement({
+        type: 'thought',
+        rawName: '沈砚',
+        rawMood: '警觉',
+        bodyText: '心声气泡自带思考小圆点、轻雾虚线与 💭 浮标，一眼可辨。',
+        themeMode: effMode,
+    }));
 
     baseCard.querySelector('#stbs-opt-enabled').onchange = (e) => {
         s.enabled = e.target.checked;
@@ -532,7 +563,11 @@ function renderAppearanceTab(body) {
         s.alignUserRight = e.target.checked; saveSettings(); onRerenderAll();
     };
     baseCard.querySelector('#stbs-opt-theme').onchange = (e) => {
-        s.themeMode = e.target.value; saveSettings(); onRerenderAll(); renderModalContent();
+        s.themeMode = e.target.value;
+        saveSettings();
+        syncUITheme();
+        onRerenderAll();
+        renderModalContent();
     };
     baseCard.querySelector('#stbs-cfg-export').onclick = () => {
         downloadJson('ST-BubbleSkin-config.json', exportSettingsBundle());

@@ -11,7 +11,7 @@ import { detectHostThemeMode } from './src/utils.js';
 import { getSettings, getSTContext } from './src/settings.js';
 import { loadDefaultPalettePack } from './src/palettes.js';
 import { renderMessageElement } from './src/parser.js';
-import { initUI } from './src/ui.js';
+import { initUI, syncUITheme } from './src/ui.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
 
@@ -87,6 +87,7 @@ function renderLastMessageStreaming() {
 function renderAllVisibleMessages() {
     const settings = getSettings();
     const themeMode = getEffectiveThemeMode();
+    syncUITheme();
     document.documentElement.classList.toggle('stbs-paused', !settings.enabled);
     if (!settings.enabled) return;
 
