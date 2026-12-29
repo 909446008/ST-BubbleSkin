@@ -14,8 +14,19 @@ import { normalizeStyleRecipe } from './styles.js';
 
 export const BUILTIN_PALETTE_SOURCES = [
     {
+        id: 'oriental-36',
+        name: '🎋 东方雅色 36 选（月白墨青·墨玉·靛金等双模精修）',
+        license: 'MIT',
+        url: 'https://cdn.jsdelivr.net/gh/909446008/ST-BubbleSkin@main/palettes/oriental-palettes.json',
+        mirrors: [
+            'https://fastly.jsdelivr.net/gh/909446008/ST-BubbleSkin@main/palettes/oriental-palettes.json',
+            'https://raw.githubusercontent.com/909446008/ST-BubbleSkin/main/palettes/oriental-palettes.json',
+        ],
+        localFallback: '../palettes/oriental-palettes.json',
+    },
+    {
         id: 'community-pack',
-        name: '🏮 精选社区色卡（国风·和风·马卡龙·赛博）',
+        name: '🏮 精选社区色卡（国风·和风·马卡龙·赛博 16 套）',
         license: 'MIT / CC-BY-4.0',
         url: 'https://cdn.jsdelivr.net/gh/909446008/ST-BubbleSkin@main/palettes/community-palettes.json',
         mirrors: [
@@ -42,6 +53,16 @@ export const BUILTIN_PALETTE_SOURCES = [
         mirrors: [
             'https://fastly.jsdelivr.net/gh/yeun/open-color@master/open-color.json',
             'https://raw.githubusercontent.com/yeun/open-color/master/open-color.json',
+        ],
+    },
+    {
+        id: 'coolors-open',
+        name: '🌈 Coolors 开源色带库（4 色方案自动双模合成）',
+        license: 'MIT',
+        url: 'https://cdn.jsdelivr.net/gh/CristhGunners/Coolors@master/source/data/palette.json',
+        mirrors: [
+            'https://fastly.jsdelivr.net/gh/CristhGunners/Coolors@master/source/data/palette.json',
+            'https://raw.githubusercontent.com/CristhGunners/Coolors/master/source/data/palette.json',
         ],
     },
 ];
@@ -192,22 +213,58 @@ export function adaptRemotePalettes(raw) {
         return list;
     }
 
-    // 4. 通用数组格式（直接是 ST 色组数组，或 [{name, hex/color/colors}]）
-    if (Array.isArray(raw)) {
+    // 4. 通用数组格式（直接是 ST 色组数组、Coolors 4色数组、或 [{name, hex/color/colors/1..4}]）
+    const pickBestAccentFromList = (hexArr) => {
+        let best = null;
+        let bestSat = -1;
+        for (const rawC of hexArr) {
+            const c = String(rawC || '').trim();
+            const hex = /^[0-9a-f]{6}$/i.test(c) ? `#${c}` : c;
+            const rgb = parseColor(hex);
+            if (!rgb) continue;
+            const mx = Math.max(rgb.r, rgb.g, rgb.b);
+            const mn = Math.min(rgb.r, rgb.g, rgb.b);
+            const sat = (mx - mn) / (mx || 1);
+            if (sat > bestSat) {
+                bestSat = sat;
+                best = hex;
+            }
+        }
+        return best;
+    };
+
+    const arrayPayload = Array.isArray(raw)
+        ? raw
+        : (Array.isArray(raw.palettes) ? raw.palettes : (Array.isArray(raw.data) ? raw.data : null));
+
+    if (arrayPayload) {
         const out = [];
-        raw.forEach((item, idx) => {
-            if (!item || typeof item !== 'object') return;
+        arrayPayload.slice(0, 60).forEach((item, idx) => {
+            if (!item) return;
+            if (Array.isArray(item)) {
+                const best = pickBestAccentFromList(item);
+                if (best) out.push(synthesizePaletteFromAccent(`band-${idx}`, `色带配色 #${idx + 1}`, best));
+                return;
+            }
+            if (typeof item !== 'object') return;
             if (item.dark || item.light) {
                 const p = normalizeImportedPalette(item);
                 if (validatePalette(p).valid) out.push(p);
                 return;
             }
-            const hex = item.hex || item.color || (Array.isArray(item.colors) ? item.colors[0] : null);
-            if (hex && parseColor(hex)) {
+            const band = [];
+            for (const k of ['1', '2', '3', '4', '5', 'color1', 'color2', 'color3', 'color4']) {
+                if (item[k]) band.push(item[k]);
+            }
+            if (Array.isArray(item.colors)) band.push(...item.colors);
+            if (item.hex) band.push(item.hex);
+            if (item.color) band.push(item.color);
+            const best = pickBestAccentFromList(band);
+            if (best) {
                 out.push(synthesizePaletteFromAccent(
                     item.id || `remote-${idx}`,
-                    item.name || item.label || `导入色组 #${idx + 1}`,
-                    hex,
+                    item.name || item.label || `开源色卡 #${idx + 1}`,
+                    best,
                 ));
             }
         });

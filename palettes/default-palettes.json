@@ -32,7 +32,12 @@
     { "id": "stamp", "name": "邮票齿边", "badge": "复古", "desc": "双层虚线邮票框 + 复古质感" },
     { "id": "folded", "name": "信笺折角", "badge": "原创", "desc": "右上角立体折纸三角 + 细纹纸感" },
     { "id": "neon", "name": "霓虹细框", "badge": "原创", "desc": "暗夜外发光细边 + 顶部霓虹光带" },
-    { "id": "scroll", "name": "云锦卷轴", "badge": "原创", "desc": "上下双饰边线 + 古风奇幻卷轴感" }
+    { "id": "scroll", "name": "云锦卷轴", "badge": "原创", "desc": "上下双饰边线 + 古风奇幻卷轴感" },
+    { "id": "letter-center", "name": "书简诗笺", "badge": "文艺", "desc": "居中对称双线信封 + 衬线大引号水印" },
+    { "id": "rail-left", "name": "侧署竖排", "badge": "古风", "desc": "姓名竖排在气泡左侧色条旁，古籍书签感" },
+    { "id": "edge-rider", "name": "骑边铭牌", "badge": "立体", "desc": "姓名胶囊半压气泡上边框，层次紧凑立体" },
+    { "id": "minimal-line", "name": "素线引语", "badge": "极简", "desc": "去背景底框，仅留色条引语与纯净文字" },
+    { "id": "scroll-ornate", "name": "古卷印笺", "badge": "宋体", "desc": "衬线宋体排版 + 双框线 + 雕花印记" }
   ],
   "characterPalettes": [
     {

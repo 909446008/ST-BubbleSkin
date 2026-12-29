@@ -57,7 +57,11 @@ import {
     applyFormatBundleRules,
     copyTextToClipboard,
 } from './prompt-studio.js';
-import { testParseText, buildBubbleElement } from './parser.js';
+import {
+    testParseText,
+    buildBubbleElement,
+    compileHumanTemplateToRule,
+} from './parser.js';
 
 let onRerenderAll = () => {};
 let activeTab = 'appearance';
@@ -468,7 +472,7 @@ export function openSettingsModal() {
             <div class="stbs-m-head">
                 <div class="stbs-m-title">
                     <span>💬 ST-BubbleSkin</span>
-                    <span class="stbs-m-ver">v1.4.0</span>
+                    <span class="stbs-m-ver">v1.5.0</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
                     <button type="button" class="stbs-master-toggle" id="stbs-master-toggle" title="一键停用或启用气泡美化，无需在扩展管理里关闭"></button>
@@ -654,6 +658,86 @@ function renderAppearanceTab(body) {
             }
         };
         inp.click();
+    };
+
+    // 🎭 一键场景主题套组（换角色卡题材时一键切全套气质，不破坏手动角色锁定）
+    const SCENE_PRESETS = [
+        {
+            id: 'omni',
+            name: '✨ 万相・全库随机',
+            desc: '启用全部样式与色组，百花齐放',
+            enableStyles: null,
+            dlgMotion: 'breathe',
+            thtMotion: 'undercurrent',
+        },
+        {
+            id: 'sujian',
+            name: '🍃 素笺・清光文艺',
+            desc: '圆泡/书简/骑边/折角/素线/玻璃 + 轻呼吸',
+            enableStyles: ['pill', 'letter-center', 'edge-rider', 'folded', 'minimal-line', 'glass'],
+            dlgMotion: 'breathe',
+            thtMotion: 'mist',
+        },
+        {
+            id: 'yelan',
+            name: '🌃 夜澜・赛博浮光',
+            desc: '霓虹/玻璃/卡片/渐变/骑边 + 掠光暗波',
+            enableStyles: ['neon', 'glass', 'card', 'gradient', 'edge-rider', 'terminal-cli', 'chamfer-cut'],
+            dlgMotion: 'sheen',
+            thtMotion: 'undercurrent',
+        },
+        {
+            id: 'gujuan',
+            name: '📜 古卷・宋韵印笺',
+            desc: '古卷宋体/云锦/侧署竖排/书简/折角/邮票 + 潮汐涟漪',
+            enableStyles: ['scroll-ornate', 'scroll', 'rail-left', 'letter-center', 'folded', 'stamp', 'xuan-seal'],
+            dlgMotion: 'halo',
+            thtMotion: 'ripple',
+        },
+    ];
+    const sceneCard = document.createElement('div');
+    sceneCard.className = 'stbs-card';
+    sceneCard.innerHTML = `
+        <div class="stbs-card-title">
+            <span>🎭 一键场景主题套组（换题材秒切全套气质）</span>
+            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-global-reroll-top">🎲 全员重摇</button>
+        </div>
+        <div class="stbs-grid-2">
+            ${SCENE_PRESETS.map((sc) => `
+                <button type="button" class="stbs-btn ${s.activeScenePreset === sc.id ? 'stbs-btn-primary' : ''} stbs-scene-btn" data-id="${escapeHtml(sc.id)}" style="text-align:left; display:flex; flex-direction:column; gap:2px; padding:9px 11px;">
+                    <span style="font-weight:800;">${escapeHtml(sc.name)}</span>
+                    <span style="font-size:11px; opacity:0.82; font-weight:400; white-space:normal;">${escapeHtml(sc.desc)}</span>
+                </button>
+            `).join('')}
+        </div>
+    `;
+    body.appendChild(sceneCard);
+    sceneCard.querySelectorAll('.stbs-scene-btn').forEach((btn) => {
+        btn.onclick = () => {
+            const sc = SCENE_PRESETS.find((x) => x.id === btn.dataset.id);
+            if (!sc) return;
+            s.activeScenePreset = sc.id;
+            if (!sc.enableStyles) {
+                s.disabledStyles = [];
+            } else {
+                const allow = new Set(sc.enableStyles);
+                s.disabledStyles = styles.map((x) => x.id).filter((id) => !allow.has(id));
+            }
+            s.motion.dialogueMotion = sc.dlgMotion;
+            s.motion.thoughtMotion = sc.thtMotion;
+            saveSettings();
+            syncMotionRootClasses();
+            onRerenderAll();
+            renderModalContent();
+            notify(`已切换场景主题：${sc.name}`, 'success');
+        };
+    });
+    sceneCard.querySelector('#stbs-global-reroll-top').onclick = () => {
+        s.globalSeedSalt = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+        saveSettings();
+        onRerenderAll();
+        renderModalContent();
+        notify('🎲 已全员重摇（已手动锁定的角色保持不变）', 'success');
     };
 
     // 🌊 气泡动效控制卡片（对白/心声独立开关 + 全局统一/按人随机 + 7 款动效 + 三档强度）
@@ -1538,13 +1622,25 @@ function renderRulesTab(body) {
             form.className = 'stbs-rule-item';
             form.style.borderColor = '#8b5cf6';
             form.innerHTML = `
-                <div style="font-weight:700;">新增${badge}匹配规则</div>
-                <input class="stbs-input" id="r-name" placeholder="规则名称，例如：古风括号对白" />
-                <input class="stbs-input" id="r-pat" placeholder="正则表达式，例如：^\\【(.+?)\\】\\s*(.+)$" />
-                <div class="stbs-grid-3">
-                    <label>姓名组号 <input type="number" min="0" class="stbs-input" id="r-ng" value="1" /></label>
-                    <label>心情组号(0无) <input type="number" min="0" class="stbs-input" id="r-mg" value="0" /></label>
-                    <label>正文组号 <input type="number" min="1" class="stbs-input" id="r-bg" value="2" /></label>
+                <div class="stbs-row">
+                    <b>新增${badge}匹配规则</b>
+                    <select class="stbs-select" id="r-mode" style="width:auto; min-width:170px;">
+                        <option value="human">✨ 人话模板（免写正则，推荐）</option>
+                        <option value="regex">⚙️ 高级正则模式</option>
+                    </select>
+                </div>
+                <input class="stbs-input" id="r-name" placeholder="规则名称，例如：古风言念格式" />
+                <div id="r-human-box" style="display:flex; flex-direction:column; gap:6px;">
+                    <input class="stbs-input" id="r-tpl" placeholder="人话模板，如：【言|{name}|{mood}|{text}】 或 <对话|{name}|{text}>" />
+                    <div class="stbs-muted">占位符：{name} 姓名（可省）、{mood} 心情（可省）、{text} 正文（必填）；自动兼容全半角符号与漏闭合括号。</div>
+                </div>
+                <div id="r-regex-box" style="display:none; flex-direction:column; gap:6px;">
+                    <input class="stbs-input" id="r-pat" placeholder="正则表达式，例如：^\\【(.+?)\\】\\s*(.+)$" />
+                    <div class="stbs-grid-3">
+                        <label>姓名组号 <input type="number" min="0" class="stbs-input" id="r-ng" value="1" /></label>
+                        <label>心情组号(0无) <input type="number" min="0" class="stbs-input" id="r-mg" value="0" /></label>
+                        <label>正文组号 <input type="number" min="1" class="stbs-input" id="r-bg" value="2" /></label>
+                    </div>
                 </div>
                 <div style="display:flex; gap:8px;">
                     <button type="button" class="stbs-btn stbs-btn-primary stbs-btn-sm" id="r-save">保存并启用</button>
@@ -1552,9 +1648,30 @@ function renderRulesTab(body) {
                 </div>
             `;
             card.appendChild(form);
+            const modeSel = form.querySelector('#r-mode');
+            modeSel.onchange = () => {
+                const isHuman = modeSel.value === 'human';
+                form.querySelector('#r-human-box').style.display = isHuman ? 'flex' : 'none';
+                form.querySelector('#r-regex-box').style.display = isHuman ? 'none' : 'flex';
+            };
             form.querySelector('#r-cancel').onclick = () => form.remove();
             form.querySelector('#r-save').onclick = () => {
                 const name = form.querySelector('#r-name').value.trim();
+                if (modeSel.value === 'human') {
+                    const tpl = form.querySelector('#r-tpl').value.trim();
+                    if (!tpl) return notify('请填写人话模板，例如：【言|{name}|{text}】', 'warning');
+                    try {
+                        const rule = compileHumanTemplateToRule(tpl, name || `${badge}模板 ${tpl}`);
+                        rg[groupKey].push(rule);
+                        saveSettings();
+                        onRerenderAll();
+                        renderModalContent();
+                        notify(`已通过人话模板添加${badge}规则：${rule.name}`, 'success');
+                    } catch (err) {
+                        notify(`模板错误：${err.message}`, 'error');
+                    }
+                    return;
+                }
                 const pattern = form.querySelector('#r-pat').value.trim();
                 if (!name || !pattern) return notify('请填写规则名称与正则表达式', 'warning');
                 try { new RegExp(pattern, 'u'); } catch (err) { return notify(`正则语法错误: ${err.message}`, 'error'); }
@@ -1854,114 +1971,157 @@ function renderMoodsTab(body) {
     }
 }
 
-/* ---------- Tab 4: 角色覆盖（手动锁 + 重摇）与三层性别 ---------- */
+/* ---------- Tab 4: 角色覆盖（全员重摇 + 自动扫描出场角色 + 单人锁）与三层性别 ---------- */
 function renderCharactersTab(body) {
     const s = getSettings();
     const palettes = getAllPalettes();
     const styles = getAllStyles();
+    const motions = getAllMotions();
     const overrides = s.characterOverrides || {};
 
-    // 1) 新增/修改角色手动覆盖
+    // 自动收集当前聊天页面中所有已出场的角色名 + 已保存的手动覆盖角色名
+    const discoveredNames = new Map();
+    try {
+        document.querySelectorAll('#chat .stbs-bubble[data-stbs-norm]').forEach((el) => {
+            const norm = el.dataset.stbsNorm || '';
+            const disp = el.dataset.stbsName || norm;
+            if (norm && disp !== '未知' && !discoveredNames.has(norm)) {
+                discoveredNames.set(norm, disp);
+            }
+        });
+    } catch { /* ignore */ }
+    Object.keys(overrides).forEach((norm) => {
+        if (norm && !discoveredNames.has(norm)) discoveredNames.set(norm, norm);
+    });
+
+    // 1) 全员重摇 + 手动新增角色
     const addCard = document.createElement('div');
     addCard.className = 'stbs-card';
     addCard.innerHTML = `
-        <div class="stbs-card-title"><span>🎭 角色覆盖与一键重摇（也可在聊天中直接点击气泡头像操作）</span></div>
-        <div class="stbs-grid-2">
-            <input class="stbs-input" id="stbs-ch-name" placeholder="角色姓名，如：林晚" />
-            <select class="stbs-select" id="stbs-ch-pal">
-                <option value="">色组：自动哈希</option>
-                ${palettes.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('')}
-            </select>
-            <select class="stbs-select" id="stbs-ch-sty">
-                <option value="">样式：自动哈希</option>
-                ${styles.map((st) => `<option value="${escapeHtml(st.id)}">${escapeHtml(st.name)} (${escapeHtml(st.badge)})</option>`).join('')}
-            </select>
-            <select class="stbs-select" id="stbs-ch-gen">
-                <option value="">性别：按优先级自动</option>
-                <option value="female">❤️ 女性（红心）</option>
-                <option value="male">💙 男性（蓝心）</option>
-                <option value="unknown">🩶 未知（灰心）</option>
-            </select>
+        <div class="stbs-card-title">
+            <span>🎭 角色外观管理（已自动发现当前聊天出场角色 ${discoveredNames.size} 位）</span>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-ch-reroll-all">🎲 全员一键重摇</button>
+                ${s.globalSeedSalt ? '<button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ch-reset-salt">恢复默认盐</button>' : ''}
+            </div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-ch-save">保存角色锁定</button>
-            <button type="button" class="stbs-btn" id="stbs-ch-reroll-new">🎲 直接重摇该角色</button>
+        <div class="stbs-muted">所有已出场角色直接列在下方，点一下就能单独重摇或锁定色组/样式/动效/性别；也可直接点击聊天里的任意气泡头像就地修改。</div>
+        <div class="stbs-row">
+            <input class="stbs-input" id="stbs-ch-name" placeholder="手动添加未出场角色姓名，如：林晚" style="flex:1; min-width:160px;" />
+            <button type="button" class="stbs-btn" id="stbs-ch-add-manual">+ 加入列表</button>
         </div>
-        <div id="stbs-ch-list" style="display:flex; flex-direction:column; gap:7px; margin-top:4px;"></div>
+        <div id="stbs-ch-list" style="display:flex; flex-direction:column; gap:8px; margin-top:4px;"></div>
     `;
     body.appendChild(addCard);
 
-    addCard.querySelector('#stbs-ch-save').onclick = () => {
-        const norm = normalizeName(addCard.querySelector('#stbs-ch-name').value);
-        if (!norm) return notify('请输入有效的角色姓名', 'warning');
-        const next = { ...(s.characterOverrides[norm] || {}) };
-        const pal = addCard.querySelector('#stbs-ch-pal').value;
-        const sty = addCard.querySelector('#stbs-ch-sty').value;
-        const gen = addCard.querySelector('#stbs-ch-gen').value;
-        if (pal) next.paletteId = pal; else delete next.paletteId;
-        if (sty) next.styleId = sty; else delete next.styleId;
-        if (gen) next.gender = gen; else delete next.gender;
-        s.characterOverrides[norm] = next;
+    addCard.querySelector('#stbs-ch-reroll-all').onclick = () => {
+        s.globalSeedSalt = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
         saveSettings();
         onRerenderAll();
         renderModalContent();
-        notify(`已更新角色「${norm}」覆盖设置`, 'success');
+        notify('🎲 已全员重摇（手动锁定的角色保持不变）', 'success');
     };
-
-    addCard.querySelector('#stbs-ch-reroll-new').onclick = () => {
-        const norm = normalizeName(addCard.querySelector('#stbs-ch-name').value);
-        if (!norm) return notify('先输入要重摇的角色姓名', 'warning');
-        const next = { ...(s.characterOverrides[norm] || {}) };
-        delete next.paletteId;
-        delete next.styleId;
-        next.rerollSalt = (Number(next.rerollSalt) || 0) + 1;
-        s.characterOverrides[norm] = next;
+    const resetSaltBtn = addCard.querySelector('#stbs-ch-reset-salt');
+    if (resetSaltBtn) {
+        resetSaltBtn.onclick = () => {
+            s.globalSeedSalt = '';
+            saveSettings();
+            onRerenderAll();
+            renderModalContent();
+            notify('已恢复默认全局随机盐');
+        };
+    }
+    addCard.querySelector('#stbs-ch-add-manual').onclick = () => {
+        const raw = addCard.querySelector('#stbs-ch-name').value.trim();
+        const norm = normalizeName(raw);
+        if (!norm) return notify('请输入有效的角色姓名', 'warning');
+        if (!s.characterOverrides[norm]) s.characterOverrides[norm] = {};
         saveSettings();
-        onRerenderAll();
         renderModalContent();
-        notify(`已重摇「${norm}」的外观`);
     };
 
     const listEl = addCard.querySelector('#stbs-ch-list');
-    const entries = Object.entries(overrides);
-    if (entries.length === 0) {
-        listEl.innerHTML = '<div class="stbs-muted">暂无手动角色覆盖；普通角色零配置自动稳定分配。</div>';
+    if (discoveredNames.size === 0) {
+        listEl.innerHTML = '<div class="stbs-muted">当前聊天还没有识别到出场角色；发一条对话或上方手动输入角色名即可管理。</div>';
     } else {
-        entries.forEach(([norm, ov]) => {
-            const vis = resolveCharacterVisual({ rawName: norm, isUnknown: false });
+        discoveredNames.forEach((displayName, norm) => {
+            const ov = overrides[norm] || {};
+            const vis = resolveCharacterVisual({ rawName: displayName, isUnknown: false });
+            const ensureOv = () => {
+                if (!s.characterOverrides[norm]) s.characterOverrides[norm] = {};
+                return s.characterOverrides[norm];
+            };
             const row = document.createElement('div');
             row.className = 'stbs-rule-item';
             row.innerHTML = `
                 <div class="stbs-row">
                     <span>
-                        <b>${escapeHtml(norm)}</b>
-                        <span class="stbs-muted">
-                            · 色组：${escapeHtml(vis.palette?.name || '自动')}${ov.paletteId ? '(锁)' : ''}
-                            · 样式：${escapeHtml(vis.style?.name || '自动')}${ov.styleId ? '(锁)' : ''}
-                            · 性别：${ov.gender === 'female' ? '❤️女' : ov.gender === 'male' ? '💙男' : ov.gender === 'unknown' ? '🩶未知' : '自动'}
-                            ${ov.rerollSalt ? `· 已重摇#${ov.rerollSalt}` : ''}
-                        </span>
+                        <b>${escapeHtml(displayName)}</b>
+                        <span class="stbs-muted"> → ${escapeHtml(vis.palette?.name || '')} · ${escapeHtml(vis.style?.name || '')}${ov.rerollSalt ? ` · 重摇#${ov.rerollSalt}` : ''}</span>
                     </span>
                     <div style="display:flex; gap:5px;">
-                        <button type="button" class="stbs-btn stbs-btn-sm stbs-ov-reroll">🎲 重摇</button>
-                        <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-ov-del">清除</button>
+                        <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary stbs-ov-reroll">🎲 重摇</button>
+                        ${overrides[norm] ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-ov-del">清除锁</button>' : ''}
                     </div>
                 </div>
+                <div class="stbs-grid-2">
+                    <select class="stbs-select stbs-ov-pal">
+                        <option value="">色组：自动 (${escapeHtml(vis.palette?.name || '')})</option>
+                        ${palettes.map((p) => `<option value="${escapeHtml(p.id)}" ${ov.paletteId === p.id ? 'selected' : ''}>色组：${escapeHtml(p.name)}</option>`).join('')}
+                    </select>
+                    <select class="stbs-select stbs-ov-sty">
+                        <option value="">样式：自动 (${escapeHtml(vis.style?.name || '')})</option>
+                        ${styles.map((st) => `<option value="${escapeHtml(st.id)}" ${ov.styleId === st.id ? 'selected' : ''}>样式：${escapeHtml(st.name)}</option>`).join('')}
+                    </select>
+                    <select class="stbs-select stbs-ov-mot">
+                        <option value="">对白动效：跟随全局/自动</option>
+                        <option value="none" ${ov.dialogueMotion === 'none' ? 'selected' : ''}>对白动效：🔇 静音</option>
+                        ${motions.map((mt) => `<option value="${escapeHtml(mt.id)}" ${ov.dialogueMotion === mt.id ? 'selected' : ''}>对白动效：${escapeHtml(mt.name)}</option>`).join('')}
+                    </select>
+                    <select class="stbs-select stbs-ov-gen">
+                        <option value="">性别：按优先级自动</option>
+                        <option value="female" ${ov.gender === 'female' ? 'selected' : ''}>性别：❤️ 女</option>
+                        <option value="male" ${ov.gender === 'male' ? 'selected' : ''}>性别：💙 男</option>
+                        <option value="unknown" ${ov.gender === 'unknown' ? 'selected' : ''}>性别：🩶 未知</option>
+                    </select>
+                </div>
             `;
+            row.querySelector('.stbs-ov-pal').onchange = (e) => {
+                const t = ensureOv();
+                if (e.target.value) t.paletteId = e.target.value; else delete t.paletteId;
+                saveSettings(); onRerenderAll(); renderModalContent();
+            };
+            row.querySelector('.stbs-ov-sty').onchange = (e) => {
+                const t = ensureOv();
+                if (e.target.value) t.styleId = e.target.value; else delete t.styleId;
+                saveSettings(); onRerenderAll(); renderModalContent();
+            };
+            row.querySelector('.stbs-ov-mot').onchange = (e) => {
+                const t = ensureOv();
+                if (e.target.value) t.dialogueMotion = e.target.value; else delete t.dialogueMotion;
+                saveSettings(); onRerenderAll(); renderModalContent();
+            };
+            row.querySelector('.stbs-ov-gen').onchange = (e) => {
+                const t = ensureOv();
+                if (e.target.value) t.gender = e.target.value; else delete t.gender;
+                saveSettings(); onRerenderAll(); renderModalContent();
+            };
             row.querySelector('.stbs-ov-reroll').onclick = () => {
-                delete ov.paletteId;
-                delete ov.styleId;
-                ov.rerollSalt = (Number(ov.rerollSalt) || 0) + 1;
-                saveSettings();
-                onRerenderAll();
-                renderModalContent();
+                const t = ensureOv();
+                delete t.paletteId;
+                delete t.styleId;
+                delete t.dialogueMotion;
+                delete t.thoughtMotion;
+                t.rerollSalt = (Number(t.rerollSalt) || 0) + 1;
+                saveSettings(); onRerenderAll(); renderModalContent();
             };
-            row.querySelector('.stbs-ov-del').onclick = () => {
-                delete s.characterOverrides[norm];
-                saveSettings();
-                onRerenderAll();
-                renderModalContent();
-            };
+            const delBtn = row.querySelector('.stbs-ov-del');
+            if (delBtn) {
+                delBtn.onclick = () => {
+                    delete s.characterOverrides[norm];
+                    saveSettings(); onRerenderAll(); renderModalContent();
+                };
+            }
             listEl.appendChild(row);
         });
     }

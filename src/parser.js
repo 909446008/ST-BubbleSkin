@@ -170,6 +170,104 @@ function mightContainMarker(text, compiled, containerEl = null) {
 }
 
 /**
+ * 将「人话模板」（如 <对话|{name}|{text}> 或 【言|{name}|{mood}|{text}】）
+ * 自动编译为带全半角/错括号容错的正则规则对象（零正则门槛！）
+ */
+export function compileHumanTemplateToRule(templateStr, name = '') {
+    const raw = String(templateStr || '').trim();
+    if (!raw || /[\r\n]/.test(raw)) {
+        throw new Error('人话模板不能为空，且必须为单行');
+    }
+    const tokens = [];
+    const tokenRe = /\{(name|mood|text)\}/g;
+    let m;
+    while ((m = tokenRe.exec(raw)) !== null) {
+        tokens.push({ key: m[1], index: m.index, len: m[0].length });
+    }
+    if (!tokens.some((t) => t.key === 'text')) {
+        throw new Error('模板必须包含 {text} 占位符（{name} 和 {mood} 可选）');
+    }
+    const seen = new Set();
+    for (const t of tokens) {
+        if (seen.has(t.key)) throw new Error(`占位符 {${t.key}} 只能出现一次`);
+        seen.add(t.key);
+    }
+
+    // 把字面分隔符转为全半角宽容正则片段
+    const escapeLiteralForgiving = (lit, isTrailing) => {
+        let out = '';
+        for (let i = 0; i < lit.length; i++) {
+            const ch = lit[i];
+            if (ch === '|' || ch === '｜' || ch === '丨') out += '[|｜丨]';
+            else if (ch === '<' || ch === '＜') out += '[<＜]';
+            else if (ch === '>' || ch === '＞') out += (isTrailing && i === lit.length - 1 ? '[>＞\\]】]?' : '[>＞]');
+            else if (ch === '【' || ch === '[') out += '[【\\[]';
+            else if (ch === '】' || ch === ']') out += (isTrailing && i === lit.length - 1 ? '[】\\]>]?' : '[】\\]]');
+            else if (ch === ':' || ch === '：') out += '[:：]';
+            else if (ch === '(' || ch === '（') out += '[\\(（]';
+            else if (ch === ')' || ch === '）') out += '[\\)）]';
+            else if (/\s/.test(ch)) out += '\\s*';
+            else out += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        }
+        return out;
+    };
+
+    let regexStr = '^\\s*';
+    let cursor = 0;
+    let nameGroup = 0;
+    let moodGroup = 0;
+    let bodyGroup = 0;
+    let groupIdx = 0;
+
+    tokens.forEach((t, idx) => {
+        const before = raw.slice(cursor, t.index);
+        if (idx === 0 && !before) {
+            throw new Error('模板开头必须有前缀符号或关键词（不能直接以占位符开头）');
+        }
+        if (idx > 0 && !before) {
+            throw new Error('两个相邻占位符之间必须有分隔符（如 |、: 或括号）');
+        }
+        regexStr += escapeLiteralForgiving(before, false);
+        groupIdx++;
+        if (t.key === 'name') {
+            nameGroup = groupIdx;
+            regexStr += '([^\\r\\n|｜丨>＞\\]】]{1,36})';
+        } else if (t.key === 'mood') {
+            moodGroup = groupIdx;
+            regexStr += '([^\\r\\n|｜丨>＞\\]】]{1,12})';
+        } else {
+            bodyGroup = groupIdx;
+            regexStr += '([\\s\\S]+?)';
+        }
+        cursor = t.index + t.len;
+    });
+
+    const after = raw.slice(cursor);
+    regexStr += escapeLiteralForgiving(after, true);
+    regexStr += '\\s*$';
+
+    // 验证生成的正则合法
+    new RegExp(regexStr, 'u');
+
+    return {
+        id: `tpl-${Date.now().toString(36)}`,
+        name: String(name || `模板 ${raw}`).trim().slice(0, 40),
+        enabled: true,
+        builtin: false,
+        pattern: regexStr,
+        humanTemplate: raw,
+        nameGroup,
+        moodGroup,
+        bodyGroup,
+        desc: `由人话模板自动生成：${raw}`,
+    };
+}
+
+/** 拦截模型偶发原样复读的提示词样例占位符，避免渲染出假气泡 */
+const PLACEHOLDER_NAMES = new Set(['角色姓名', '角色名', '姓名', 'character name', 'name']);
+const PLACEHOLDER_BODIES = new Set(['内容', '台词内容', '台词', '心声内容', '心理活动', '正文', 'line', 'thought', 'text']);
+
+/**
  * 尝试匹配一条单行规则（对白组或心声组）
  */
 function matchSingleRule(trimmedText, compiled) {
@@ -180,6 +278,9 @@ function matchSingleRule(trimmedText, compiled) {
         const mood = rule.moodGroup > 0 ? (m[rule.moodGroup] || '').trim() : '';
         const body = rule.bodyGroup > 0 ? (m[rule.bodyGroup] || '').trim() : '';
         if (!body && !name) continue;
+        if (PLACEHOLDER_NAMES.has(name.toLowerCase()) && PLACEHOLDER_BODIES.has(body.toLowerCase())) {
+            continue;
+        }
         return {
             ruleId: rule.id,
             ruleName: rule.name,

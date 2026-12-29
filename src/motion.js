@@ -69,9 +69,12 @@ const THOUGHT_POOL = MOTION_PRESETS.filter((m) => m.group === 'thought').map((m)
 const ALL_MOTION_IDS = new Set(MOTION_PRESETS.map((m) => m.id));
 
 /** 纸感/古风克制样式（自动降低缩放振幅，突出光影质感） */
-const PAPER_STYLES = new Set(['folded', 'stamp', 'scroll', 'xuan-seal', 'sticky-note', 'washi-tape', 'ink-margin']);
+const PAPER_STYLES = new Set([
+    'folded', 'stamp', 'scroll', 'letter-center', 'rail-left', 'minimal-line', 'scroll-ornate',
+    'xuan-seal', 'sticky-note', 'washi-tape', 'ink-margin',
+]);
 /** 玻璃/霓虹通透样式（微增光晕通透感） */
-const LUMINOUS_STYLES = new Set(['glass', 'neon', 'gradient', 'terminal-cli', 'star-crest']);
+const LUMINOUS_STYLES = new Set(['glass', 'neon', 'gradient', 'edge-rider', 'terminal-cli', 'star-crest']);
 
 export function getAllMotions() {
     return MOTION_PRESETS;
@@ -125,8 +128,9 @@ export function resolveBubbleMotion({
     if (manualMotion === 'none' || isValidMotionId(manualMotion)) {
         motionId = manualMotion;
     } else if (mode === 'per_character') {
-        // 2. 按人稳定随机（未知角色按消息内顺序错开；已知角色跨会话稳定，随 rerollSalt 一起重摇）
-        const salt = ov.rerollSalt ? `::r${ov.rerollSalt}` : '';
+        // 2. 按人稳定随机（未知角色按消息内顺序错开；已知角色跨会话稳定，随 globalSeedSalt / rerollSalt 一起重摇）
+        const globalSalt = s.globalSeedSalt ? `::g${s.globalSeedSalt}` : '';
+        const salt = `${globalSalt}${ov.rerollSalt ? `::r${ov.rerollSalt}` : ''}`;
         const h = isUnknown
             ? hashString(`m-unk::${type}::${messageSeed}::${unknownIndex}`, 0x6b43a9b5)
             : hashString(`m-char::${type}::${norm}${salt}`, 0x9e3779b1);

@@ -1,0 +1,1016 @@
+{
+  "schemaVersion": "1.0.0",
+  "format": "ST-BubbleSkin-Palettes",
+  "name": "ST-BubbleSkin 东方雅色 36 选（日/夜双模精修版）",
+  "license": "MIT",
+  "characterPalettes": [
+    {
+      "id": "ori-p01",
+      "name": "雅色 · 月白墨青",
+      "enabled": true,
+      "preferredStyles": [
+        "scroll-ornate",
+        "letter-center",
+        "rail-left"
+      ],
+      "light": {
+        "bg": "#f7f4ec",
+        "bg2": "#eae4d8",
+        "text": "#26302f",
+        "border": "#d8cfbc",
+        "accent": "#2f6f6b",
+        "avatarBg": "#c5d7d6",
+        "avatarText": "#26302f"
+      },
+      "dark": {
+        "bg": "#1a2a31",
+        "bg2": "#131e24",
+        "text": "#f1f3f3",
+        "border": "#2d5157",
+        "accent": "#7ea6a3",
+        "avatarBg": "#a8c3c1",
+        "avatarText": "#182a30"
+      }
+    },
+    {
+      "id": "ori-p02",
+      "name": "雅色 · 樱雪绯",
+      "enabled": true,
+      "preferredStyles": [
+        "edge-rider",
+        "folded",
+        "glass"
+      ],
+      "light": {
+        "bg": "#fff5f7",
+        "bg2": "#f9e2e8",
+        "text": "#3a2630",
+        "border": "#f0c8d3",
+        "accent": "#c4587a",
+        "avatarBg": "#eed0da",
+        "avatarText": "#3a2630"
+      },
+      "dark": {
+        "bg": "#382634",
+        "bg2": "#271b26",
+        "text": "#f3f3f6",
+        "border": "#77455e",
+        "accent": "#da97ad",
+        "avatarBg": "#e6b9c7",
+        "avatarText": "#392533"
+      }
+    },
+    {
+      "id": "ori-p03",
+      "name": "雅色 · 蜜柚白",
+      "enabled": true,
+      "preferredStyles": [
+        "pill",
+        "minimal-line",
+        "card"
+      ],
+      "light": {
+        "bg": "#fff8ed",
+        "bg2": "#f7e8cf",
+        "text": "#3c2f1a",
+        "border": "#ecd3a5",
+        "accent": "#c07a2b",
+        "avatarBg": "#eddac4",
+        "avatarText": "#3c2f1a"
+      },
+      "dark": {
+        "bg": "#372c24",
+        "bg2": "#27201b",
+        "text": "#f3f4f3",
+        "border": "#755637",
+        "accent": "#d8ad7c",
+        "avatarBg": "#e5c7a6",
+        "avatarText": "#382c22"
+      }
+    },
+    {
+      "id": "ori-p04",
+      "name": "雅色 · 雾薄荷",
+      "enabled": true,
+      "preferredStyles": [
+        "scroll-ornate",
+        "letter-center",
+        "rail-left"
+      ],
+      "light": {
+        "bg": "#f2fbf7",
+        "bg2": "#daefe7",
+        "text": "#1f3830",
+        "border": "#b8dfd0",
+        "accent": "#2e8b6f",
+        "avatarBg": "#c4dfd7",
+        "avatarText": "#1f3830"
+      },
+      "dark": {
+        "bg": "#1a3031",
+        "bg2": "#122224",
+        "text": "#eff5f6",
+        "border": "#2c5f59",
+        "accent": "#7db7a6",
+        "avatarBg": "#a7cec3",
+        "avatarText": "#183031"
+      }
+    },
+    {
+      "id": "ori-p05",
+      "name": "雅色 · 天青纸",
+      "enabled": true,
+      "preferredStyles": [
+        "edge-rider",
+        "folded",
+        "glass"
+      ],
+      "light": {
+        "bg": "#f3f8fc",
+        "bg2": "#dce9f4",
+        "text": "#1f2d3c",
+        "border": "#bcd4e8",
+        "accent": "#2f6ea6",
+        "avatarBg": "#c5d6e6",
+        "avatarText": "#1f2d3c"
+      },
+      "dark": {
+        "bg": "#1a2a3c",
+        "bg2": "#131e2c",
+        "text": "#f0f4f8",
+        "border": "#2d5074",
+        "accent": "#7ea5c8",
+        "avatarBg": "#a8c2da",
+        "avatarText": "#18293d"
+      }
+    },
+    {
+      "id": "ori-p06",
+      "name": "雅色 · 藕荷紫",
+      "enabled": true,
+      "preferredStyles": [
+        "pill",
+        "minimal-line",
+        "card"
+      ],
+      "light": {
+        "bg": "#f8f4fc",
+        "bg2": "#eae1f4",
+        "text": "#2c2439",
+        "border": "#d6c7e8",
+        "accent": "#7355a6",
+        "avatarBg": "#d8cfe6",
+        "avatarText": "#2c2439"
+      },
+      "dark": {
+        "bg": "#28253c",
+        "bg2": "#1c1b2c",
+        "text": "#f1f3f8",
+        "border": "#4f4474",
+        "accent": "#a896c8",
+        "avatarBg": "#c4b8da",
+        "avatarText": "#27243d"
+      }
+    },
+    {
+      "id": "ori-p07",
+      "name": "雅色 · 杏乳茶",
+      "enabled": true,
+      "preferredStyles": [
+        "scroll-ornate",
+        "letter-center",
+        "rail-left"
+      ],
+      "light": {
+        "bg": "#fbf5ec",
+        "bg2": "#f0e4d3",
+        "text": "#3a2e22",
+        "border": "#e1ccb0",
+        "accent": "#a0663a",
+        "avatarBg": "#e4d4c8",
+        "avatarText": "#3a2e22"
+      },
+      "dark": {
+        "bg": "#312827",
+        "bg2": "#221d1d",
+        "text": "#f2f3f3",
+        "border": "#654c3e",
+        "accent": "#c4a085",
+        "avatarBg": "#d7bfac",
+        "avatarText": "#312825"
+      }
+    },
+    {
+      "id": "ori-p08",
+      "name": "雅色 · 竹雾青",
+      "enabled": true,
+      "preferredStyles": [
+        "edge-rider",
+        "folded",
+        "glass"
+      ],
+      "light": {
+        "bg": "#f4f8ee",
+        "bg2": "#e2ebd7",
+        "text": "#283322",
+        "border": "#c9d9b8",
+        "accent": "#5c7d3a",
+        "avatarBg": "#d1dbc8",
+        "avatarText": "#283322"
+      },
+      "dark": {
+        "bg": "#232d27",
+        "bg2": "#19201d",
+        "text": "#f0f4f4",
+        "border": "#43583e",
+        "accent": "#9aae85",
+        "avatarBg": "#bbc8ac",
+        "avatarText": "#222d25"
+      }
+    },
+    {
+      "id": "ori-p09",
+      "name": "雅色 · 素霞米",
+      "enabled": true,
+      "preferredStyles": [
+        "pill",
+        "minimal-line",
+        "card"
+      ],
+      "light": {
+        "bg": "#f7f2e8",
+        "bg2": "#eae0cf",
+        "text": "#332c25",
+        "border": "#d8c7ad",
+        "accent": "#9c553f",
+        "avatarBg": "#e3cfc9",
+        "avatarText": "#332c25"
+      },
+      "dark": {
+        "bg": "#302528",
+        "bg2": "#221b1d",
+        "text": "#f1f2f2",
+        "border": "#634441",
+        "accent": "#c29688",
+        "avatarBg": "#d5b8ae",
+        "avatarText": "#302426"
+      }
+    },
+    {
+      "id": "ori-p10",
+      "name": "雅色 · 晨雾灰",
+      "enabled": true,
+      "preferredStyles": [
+        "scroll-ornate",
+        "letter-center",
+        "rail-left"
+      ],
+      "light": {
+        "bg": "#f4f5f7",
+        "bg2": "#e4e6eb",
+        "text": "#22262c",
+        "border": "#cdd2da",
+        "accent": "#56647a",
+        "avatarBg": "#d0d4da",
+        "avatarText": "#22262c"
+      },
+      "dark": {
+        "bg": "#222834",
+        "bg2": "#181d26",
+        "text": "#f0f3f6",
+        "border": "#404b5e",
+        "accent": "#969fad",
+        "avatarBg": "#b8bec7",
+        "avatarText": "#212733"
+      }
+    },
+    {
+      "id": "ori-p11",
+      "name": "雅色 · 桃汽水",
+      "enabled": true,
+      "preferredStyles": [
+        "edge-rider",
+        "folded",
+        "glass"
+      ],
+      "light": {
+        "bg": "#fff6f2",
+        "bg2": "#fae5db",
+        "text": "#3d2a22",
+        "border": "#f3cdbc",
+        "accent": "#d26b44",
+        "avatarBg": "#f2d6cb",
+        "avatarText": "#3d2a22"
+      },
+      "dark": {
+        "bg": "#3b2929",
+        "bg2": "#291e1e",
+        "text": "#f3f3f5",
+        "border": "#7e4f43",
+        "accent": "#e3a38b",
+        "avatarBg": "#ecc1b0",
+        "avatarText": "#3c2927"
+      }
+    },
+    {
+      "id": "ori-p12",
+      "name": "雅色 · 柠檬茶",
+      "enabled": true,
+      "preferredStyles": [
+        "pill",
+        "minimal-line",
+        "card"
+      ],
+      "light": {
+        "bg": "#fdfaea",
+        "bg2": "#f3edce",
+        "text": "#34301e",
+        "border": "#e6dba8",
+        "accent": "#8f7a1e",
+        "avatarBg": "#e0dac0",
+        "avatarText": "#34301e"
+      },
+      "dark": {
+        "bg": "#2d2c21",
+        "bg2": "#202019",
+        "text": "#f3f4f2",
+        "border": "#5d5630",
+        "accent": "#baad74",
+        "avatarBg": "#d0c7a0",
+        "avatarText": "#2e2c1f"
+      }
+    },
+    {
+      "id": "ori-p13",
+      "name": "雅色 · 冰川蓝",
+      "enabled": true,
+      "preferredStyles": [
+        "scroll-ornate",
+        "letter-center",
+        "rail-left"
+      ],
+      "light": {
+        "bg": "#eef7fa",
+        "bg2": "#d6eaf1",
+        "text": "#1b3038",
+        "border": "#b6d9e4",
+        "accent": "#1f7f9c",
+        "avatarBg": "#c0dbe3",
+        "avatarText": "#1b3038"
+      },
+      "dark": {
+        "bg": "#172d3a",
+        "bg2": "#10202a",
+        "text": "#eef3f7",
+        "border": "#25596f",
+        "accent": "#74b0c2",
+        "avatarBg": "#a1c9d5",
+        "avatarText": "#152d3b"
+      }
+    },
+    {
+      "id": "ori-p14",
+      "name": "雅色 · 玫瑰灰",
+      "enabled": true,
+      "preferredStyles": [
+        "edge-rider",
+        "folded",
+        "glass"
+      ],
+      "light": {
+        "bg": "#faf3f4",
+        "bg2": "#f1e1e3",
+        "text": "#35272a",
+        "border": "#e4c7cc",
+        "accent": "#a14a5b",
+        "avatarBg": "#e5ccd1",
+        "avatarText": "#35272a"
+      },
+      "dark": {
+        "bg": "#31232d",
+        "bg2": "#231921",
+        "text": "#f2f2f5",
+        "border": "#663e4f",
+        "accent": "#c58f99",
+        "avatarBg": "#d8b3ba",
+        "avatarText": "#31212c"
+      }
+    },
+    {
+      "id": "ori-p15",
+      "name": "雅色 · 金砂纸",
+      "enabled": true,
+      "preferredStyles": [
+        "pill",
+        "minimal-line",
+        "card"
+      ],
+      "light": {
+        "bg": "#f9f5eb",
+        "bg2": "#ede5cf",
+        "text": "#342d1d",
+        "border": "#ddcfa9",
+        "accent": "#a37e2c",
+        "avatarBg": "#e5dbc4",
+        "avatarText": "#342d1d"
+      },
+      "dark": {
+        "bg": "#312d24",
+        "bg2": "#23201b",
+        "text": "#f1f3f3",
+        "border": "#675837",
+        "accent": "#c6af7c",
+        "avatarBg": "#d8c9a6",
+        "avatarText": "#322d22"
+      }
+    },
+    {
+      "id": "ori-p16",
+      "name": "雅色 · 松烟白",
+      "enabled": true,
+      "preferredStyles": [
+        "scroll-ornate",
+        "letter-center",
+        "rail-left"
+      ],
+      "light": {
+        "bg": "#f5f7f4",
+        "bg2": "#e3e9e3",
+        "text": "#252d27",
+        "border": "#cad6cb",
+        "accent": "#3f6b4f",
+        "avatarBg": "#c9d6ce",
+        "avatarText": "#252d27"
+      },
+      "dark": {
+        "bg": "#1d292b",
+        "bg2": "#151e20",
+        "text": "#f0f3f5",
+        "border": "#354f49",
+        "accent": "#88a392",
+        "avatarBg": "#aec1b5",
+        "avatarText": "#1c292a"
+      }
+    },
+    {
+      "id": "ori-p17",
+      "name": "雅色 · 深靛夜",
+      "enabled": true,
+      "preferredStyles": [
+        "edge-rider",
+        "folded",
+        "glass"
+      ],
+      "dark": {
+        "bg": "#1d2436",
+        "bg2": "#161c2a",
+        "text": "#e7ecf7",
+        "border": "#3a4660",
+        "accent": "#7ea6e8",
+        "avatarBg": "#aac4f0",
+        "avatarText": "#151a25"
+      },
+      "light": {
+        "bg": "#f3f7fd",
+        "bg2": "#e9f0fb",
+        "text": "#2e3d55",
+        "border": "#cbdbf6",
+        "accent": "#546f9d",
+        "avatarBg": "#d8e4f8",
+        "avatarText": "#2d3c55"
+      }
+    },
+    {
+      "id": "ori-p18",
+      "name": "雅色 · 墨玉",
+      "enabled": true,
+      "preferredStyles": [
+        "pill",
+        "minimal-line",
+        "card"
+      ],
+      "dark": {
+        "bg": "#16231f",
+        "bg2": "#121b1a",
+        "text": "#e4f3ec",
+        "border": "#2c473e",
+        "accent": "#5bc3a0",
+        "avatarBg": "#93d7c0",
+        "avatarText": "#12191d"
+      },
+      "light": {
+        "bg": "#f0faf6",
+        "bg2": "#e3f5ef",
+        "text": "#274446",
+        "border": "#bde7d9",
+        "accent": "#3f8170",
+        "avatarBg": "#ceede3",
+        "avatarText": "#244343"
+      }
+    },
+    {
+      "id": "ori-p19",
+      "name": "雅色 · 绛紫",
+      "enabled": true,
+      "preferredStyles": [
+        "scroll-ornate",
+        "letter-center",
+        "rail-left"
+      ],
+      "dark": {
+        "bg": "#2a2038",
+        "bg2": "#1f192b",
+        "text": "#f1e9fb",
+        "border": "#4a3a60",
+        "accent": "#b18be8",
+        "avatarBg": "#ccb2f0",
+        "avatarText": "#191826"
+      },
+      "light": {
+        "bg": "#f8f5fd",
+        "bg2": "#f2ebfb",
+        "text": "#3a3855",
+        "border": "#e0d1f6",
+        "accent": "#745f9d",
+        "avatarBg": "#e8dcf8",
+        "avatarText": "#3a3555"
+      }
+    },
+    {
+      "id": "ori-p20",
+      "name": "雅色 · 赤墨",
+      "enabled": true,
+      "preferredStyles": [
+        "edge-rider",
+        "folded",
+        "glass"
+      ],
+      "dark": {
+        "bg": "#2b1e1f",
+        "bg2": "#20181a",
+        "text": "#f7e9e7",
+        "border": "#53393a",
+        "accent": "#e28b7a",
+        "avatarBg": "#ecb2a7",
+        "avatarText": "#19181d"
+      },
+      "light": {
+        "bg": "#fcf5f3",
+        "bg2": "#faebe8",
+        "text": "#44383d",
+        "border": "#f3d1ca",
+        "accent": "#925f59",
+        "avatarBg": "#f6dcd7",
+        "avatarText": "#46353a"
+      }
+    },
+    {
+      "id": "ori-p21",
+      "name": "雅色 · 靛金",
+      "enabled": true,
+      "preferredStyles": [
+        "pill",
+        "minimal-line",
+        "card"
+      ],
+      "dark": {
+        "bg": "#20242b",
+        "bg2": "#181c22",
+        "text": "#f2eee2",
+        "border": "#414850",
+        "accent": "#d6b46a",
+        "avatarBg": "#e4ce9d",
+        "avatarText": "#161a21"
+      },
+      "light": {
+        "bg": "#fbf8f2",
+        "bg2": "#f8f2e6",
+        "text": "#42413a",
+        "border": "#efe1c3",
+        "accent": "#8b784f",
+        "avatarBg": "#f3e9d2",
+        "avatarText": "#433f36"
+      }
+    },
+    {
+      "id": "ori-p22",
+      "name": "雅色 · 夜深蓝",
+      "enabled": true,
+      "preferredStyles": [
+        "scroll-ornate",
+        "letter-center",
+        "rail-left"
+      ],
+      "dark": {
+        "bg": "#141d2d",
+        "bg2": "#101723",
+        "text": "#e2ecf8",
+        "border": "#2b3c56",
+        "accent": "#5b9ce4",
+        "avatarBg": "#93beed",
+        "avatarText": "#111722"
+      },
+      "light": {
+        "bg": "#f0f6fd",
+        "bg2": "#e3eefa",
+        "text": "#273b54",
+        "border": "#bdd7f4",
+        "accent": "#3f699a",
+        "avatarBg": "#cee1f7",
+        "avatarText": "#243954"
+      }
+    },
+    {
+      "id": "ori-p23",
+      "name": "雅色 · 松石绿",
+      "enabled": true,
+      "preferredStyles": [
+        "edge-rider",
+        "folded",
+        "glass"
+      ],
+      "dark": {
+        "bg": "#1b2623",
+        "bg2": "#151d1d",
+        "text": "#e3f0ea",
+        "border": "#334a42",
+        "accent": "#7bc0a2",
+        "avatarBg": "#a8d5c2",
+        "avatarText": "#141a1e"
+      },
+      "light": {
+        "bg": "#f3f9f7",
+        "bg2": "#e9f4ef",
+        "text": "#2e4346",
+        "border": "#cae6da",
+        "accent": "#527f71",
+        "avatarBg": "#d7ece3",
+        "avatarText": "#2c4244"
+      }
+    },
+    {
+      "id": "ori-p24",
+      "name": "雅色 · 紫烟灰",
+      "enabled": true,
+      "preferredStyles": [
+        "pill",
+        "minimal-line",
+        "card"
+      ],
+      "dark": {
+        "bg": "#242128",
+        "bg2": "#1b1a20",
+        "text": "#ece8f0",
+        "border": "#413b4c",
+        "accent": "#b08fc4",
+        "avatarBg": "#cbb5d8",
+        "avatarText": "#171920"
+      },
+      "light": {
+        "bg": "#f8f5fa",
+        "bg2": "#f2ecf5",
+        "text": "#39384d",
+        "border": "#dfd2e7",
+        "accent": "#736186",
+        "avatarBg": "#e7dded",
+        "avatarText": "#3a364c"
+      }
+    },
+    {
+      "id": "ori-p25",
+      "name": "雅色 · 咖啡棕",
+      "enabled": true,
+      "preferredStyles": [
+        "scroll-ornate",
+        "letter-center",
+        "rail-left"
+      ],
+      "dark": {
+        "bg": "#2a221d",
+        "bg2": "#1f1a19",
+        "text": "#f3eae2",
+        "border": "#4d3e33",
+        "accent": "#c9975f",
+        "avatarBg": "#dbba95",
+        "avatarText": "#19191c"
+      },
+      "light": {
+        "bg": "#faf6f1",
+        "bg2": "#f6ede4",
+        "text": "#3f3a37",
+        "border": "#e9d5bf",
+        "accent": "#836648",
+        "avatarBg": "#efe0cf",
+        "avatarText": "#403833"
+      }
+    },
+    {
+      "id": "ori-p26",
+      "name": "雅色 · 银灰黑",
+      "enabled": true,
+      "preferredStyles": [
+        "edge-rider",
+        "folded",
+        "glass"
+      ],
+      "dark": {
+        "bg": "#202225",
+        "bg2": "#181a1e",
+        "text": "#eef0f2",
+        "border": "#3b3f45",
+        "accent": "#c3cad2",
+        "avatarBg": "#d7dce1",
+        "avatarText": "#16191f"
+      },
+      "light": {
+        "bg": "#fafafb",
+        "bg2": "#f5f6f7",
+        "text": "#3e4551",
+        "border": "#e7eaed",
+        "accent": "#7f868f",
+        "avatarBg": "#edeff2",
+        "avatarText": "#3e4550"
+      }
+    },
+    {
+      "id": "ori-p27",
+      "name": "雅色 · 橘锈夜",
+      "enabled": true,
+      "preferredStyles": [
+        "pill",
+        "minimal-line",
+        "card"
+      ],
+      "dark": {
+        "bg": "#2b211c",
+        "bg2": "#201a18",
+        "text": "#f8ede5",
+        "border": "#513b31",
+        "accent": "#e0935f",
+        "avatarBg": "#ebb895",
+        "avatarText": "#19191c"
+      },
+      "light": {
+        "bg": "#fcf5f1",
+        "bg2": "#faede4",
+        "text": "#443937",
+        "border": "#f3d4bf",
+        "accent": "#916448",
+        "avatarBg": "#f6dfcf",
+        "avatarText": "#463733"
+      }
+    },
+    {
+      "id": "ori-p28",
+      "name": "雅色 · 玫粉夜",
+      "enabled": true,
+      "preferredStyles": [
+        "scroll-ornate",
+        "letter-center",
+        "rail-left"
+      ],
+      "dark": {
+        "bg": "#2c1f28",
+        "bg2": "#201820",
+        "text": "#f9edf4",
+        "border": "#523545",
+        "accent": "#e18fba",
+        "avatarBg": "#ebb5d1",
+        "avatarText": "#1a1820"
+      },
+      "light": {
+        "bg": "#fcf5f9",
+        "bg2": "#faecf3",
+        "text": "#44384b",
+        "border": "#f3d2e3",
+        "accent": "#926180",
+        "avatarBg": "#f6ddea",
+        "avatarText": "#46364a"
+      }
+    },
+    {
+      "id": "ori-p29",
+      "name": "雅色 · 青蓝夜",
+      "enabled": true,
+      "preferredStyles": [
+        "edge-rider",
+        "folded",
+        "glass"
+      ],
+      "dark": {
+        "bg": "#18272b",
+        "bg2": "#131e22",
+        "text": "#e4f3f5",
+        "border": "#2d444a",
+        "accent": "#62bdd0",
+        "avatarBg": "#97d3e0",
+        "avatarText": "#131b21"
+      },
+      "light": {
+        "bg": "#f1f9fb",
+        "bg2": "#e4f4f7",
+        "text": "#284350",
+        "border": "#c0e5ec",
+        "accent": "#437e8e",
+        "avatarBg": "#d0ebf1",
+        "avatarText": "#26414f"
+      }
+    },
+    {
+      "id": "ori-p30",
+      "name": "雅色 · 枯黄夜",
+      "enabled": true,
+      "preferredStyles": [
+        "pill",
+        "minimal-line",
+        "card"
+      ],
+      "dark": {
+        "bg": "#28251c",
+        "bg2": "#1e1c18",
+        "text": "#f2eedf",
+        "border": "#464136",
+        "accent": "#c8a95e",
+        "avatarBg": "#dbc695",
+        "avatarText": "#181a1c"
+      },
+      "light": {
+        "bg": "#faf7f1",
+        "bg2": "#f6f0e4",
+        "text": "#3f3e37",
+        "border": "#e9ddbf",
+        "accent": "#827147",
+        "avatarBg": "#efe5cf",
+        "avatarText": "#403c33"
+      }
+    },
+    {
+      "id": "ori-p31",
+      "name": "雅色 · 青灰墨",
+      "enabled": true,
+      "preferredStyles": [
+        "scroll-ornate",
+        "letter-center",
+        "rail-left"
+      ],
+      "dark": {
+        "bg": "#1f2427",
+        "bg2": "#181c1f",
+        "text": "#e8eef0",
+        "border": "#354046",
+        "accent": "#87b4c2",
+        "avatarBg": "#b0ced7",
+        "avatarText": "#151a20"
+      },
+      "light": {
+        "bg": "#f4f8fa",
+        "bg2": "#ebf2f5",
+        "text": "#30414d",
+        "border": "#cfe1e7",
+        "accent": "#5a7885",
+        "avatarBg": "#dbe9ed",
+        "avatarText": "#2f3f4c"
+      }
+    },
+    {
+      "id": "ori-p32",
+      "name": "雅色 · 深藤紫",
+      "enabled": true,
+      "preferredStyles": [
+        "edge-rider",
+        "folded",
+        "glass"
+      ],
+      "dark": {
+        "bg": "#211f2e",
+        "bg2": "#191824",
+        "text": "#eceaf7",
+        "border": "#3a3654",
+        "accent": "#9a8be0",
+        "avatarBg": "#bcb2eb",
+        "avatarText": "#161822"
+      },
+      "light": {
+        "bg": "#f6f5fc",
+        "bg2": "#eeebfa",
+        "text": "#353854",
+        "border": "#d7d1f3",
+        "accent": "#665f98",
+        "avatarBg": "#e1dcf6",
+        "avatarText": "#343553"
+      }
+    },
+    {
+      "id": "ori-p33",
+      "name": "雅色 · 珊瑚暗",
+      "enabled": true,
+      "preferredStyles": [
+        "pill",
+        "minimal-line",
+        "card"
+      ],
+      "dark": {
+        "bg": "#2b2022",
+        "bg2": "#20191c",
+        "text": "#f5eae8",
+        "border": "#4c393b",
+        "accent": "#dd8a7d",
+        "avatarBg": "#e9b2a9",
+        "avatarText": "#19181e"
+      },
+      "light": {
+        "bg": "#fcf4f3",
+        "bg2": "#f9ebe9",
+        "text": "#43373e",
+        "border": "#f1d0cb",
+        "accent": "#8f5e5a",
+        "avatarBg": "#f5dcd8",
+        "avatarText": "#45353a"
+      }
+    },
+    {
+      "id": "ori-p34",
+      "name": "雅色 · 松针蓝",
+      "enabled": true,
+      "preferredStyles": [
+        "scroll-ornate",
+        "letter-center",
+        "rail-left"
+      ],
+      "dark": {
+        "bg": "#1d2422",
+        "bg2": "#161c1c",
+        "text": "#e7f0ec",
+        "border": "#36423e",
+        "accent": "#84bfa9",
+        "avatarBg": "#aed5c6",
+        "avatarText": "#151a1e"
+      },
+      "light": {
+        "bg": "#f4f9f7",
+        "bg2": "#eaf4f0",
+        "text": "#304348",
+        "border": "#cee5dd",
+        "accent": "#587f76",
+        "avatarBg": "#daece5",
+        "avatarText": "#2f4245"
+      }
+    },
+    {
+      "id": "ori-p35",
+      "name": "雅色 · 雫菊金",
+      "enabled": true,
+      "preferredStyles": [
+        "edge-rider",
+        "folded",
+        "glass"
+      ],
+      "dark": {
+        "bg": "#262420",
+        "bg2": "#1c1c1b",
+        "text": "#f1eee5",
+        "border": "#443f37",
+        "accent": "#cbb37c",
+        "avatarBg": "#ddcda9",
+        "avatarText": "#181a1d"
+      },
+      "light": {
+        "bg": "#faf8f3",
+        "bg2": "#f6f2e9",
+        "text": "#3f403e",
+        "border": "#eae1cb",
+        "accent": "#84775a",
+        "avatarBg": "#efe8d8",
+        "avatarText": "#403f3a"
+      }
+    },
+    {
+      "id": "ori-p36",
+      "name": "雅色 · 银冷灰",
+      "enabled": true,
+      "preferredStyles": [
+        "pill",
+        "minimal-line",
+        "card"
+      ],
+      "dark": {
+        "bg": "#23262b",
+        "bg2": "#1a1d22",
+        "text": "#eaf0f5",
+        "border": "#3d444d",
+        "accent": "#9ab3cc",
+        "avatarBg": "#bccddd",
+        "avatarText": "#171a21"
+      },
+      "light": {
+        "bg": "#f6f8fa",
+        "bg2": "#eef2f6",
+        "text": "#35404f",
+        "border": "#d7e1eb",
+        "accent": "#66778b",
+        "avatarBg": "#e1e8f0",
+        "avatarText": "#343f4e"
+      }
+    }
+  ]
+}

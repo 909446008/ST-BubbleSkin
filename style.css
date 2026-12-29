@@ -454,6 +454,174 @@
     right: 5px;
 }
 
+/* 10) letter-center · 书简诗笺（居中对称双线信封 + 衬线大引号水印） */
+.stbs-bubble.stbs-style-letter-center {
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+.stbs-bubble.stbs-style-letter-center .stbs-col {
+    align-items: center;
+    max-width: min(70ch, 94%);
+}
+.stbs-bubble.stbs-style-letter-center .stbs-meta {
+    justify-content: center;
+    padding: 0;
+}
+.stbs-bubble.stbs-style-letter-center .stbs-body-wrap {
+    transform-origin: center center;
+}
+.stbs-dialogue.stbs-style-letter-center .stbs-body {
+    border-radius: 4px;
+    padding: 15px 20px;
+    border: 1px solid var(--stbs-border);
+    box-shadow:
+        0 0 0 2px var(--stbs-bg),
+        0 0 0 3px color-mix(in srgb, var(--stbs-border) 72%, transparent),
+        0 6px 18px rgba(0, 0, 0, 0.16);
+}
+.stbs-dialogue.stbs-style-letter-center .stbs-body::before {
+    content: "“";
+    position: absolute;
+    top: -12px;
+    left: 8px;
+    font-size: 32px;
+    line-height: 1;
+    color: var(--stbs-accent);
+    opacity: 0.34;
+    font-family: Georgia, "Noto Serif SC", serif;
+    pointer-events: none;
+}
+.stbs-thought.stbs-style-letter-center .stbs-avatar::after {
+    right: 50%;
+    bottom: -9px;
+    transform: translateX(50%);
+    box-shadow: 0 5px 0 -1.5px color-mix(in srgb, var(--stbs-accent) 72%, transparent);
+}
+
+/* 11) rail-left · 侧署竖排（姓名竖排在气泡左侧强调色条旁，古风书签感） */
+.stbs-bubble.stbs-style-rail-left .stbs-col {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 8px;
+    max-width: min(76ch, calc(100% - 48px));
+}
+.stbs-bubble.stbs-style-rail-left .stbs-meta {
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 7px 4px;
+    border-radius: 6px;
+    border: 1px solid color-mix(in srgb, var(--stbs-border) 62%, transparent);
+    background: color-mix(in srgb, var(--stbs-accent) 12%, var(--stbs-bg));
+    flex: 0 0 auto;
+}
+.stbs-bubble.stbs-style-rail-left .stbs-name {
+    writing-mode: vertical-rl;
+    letter-spacing: 0.14em;
+    font-size: 12px;
+}
+.stbs-bubble.stbs-style-rail-left .stbs-mood {
+    writing-mode: vertical-rl;
+    padding: 5px 3px;
+    font-size: 10px;
+}
+.stbs-bubble.stbs-style-rail-left .stbs-body-wrap {
+    flex: 1;
+    min-width: 0;
+}
+.stbs-dialogue.stbs-style-rail-left .stbs-body {
+    border-radius: 3px 14px 14px 3px;
+    border-left: 3px solid var(--stbs-accent);
+}
+.stbs-bubble.stbs-style-rail-left.stbs-align-right .stbs-col {
+    flex-direction: row-reverse;
+}
+.stbs-dialogue.stbs-style-rail-left.stbs-align-right .stbs-body {
+    border-radius: 14px 3px 3px 14px;
+    border-left: 1px solid color-mix(in srgb, var(--stbs-border) 72%, transparent);
+    border-right: 3px solid var(--stbs-accent);
+}
+
+/* 12) edge-rider · 骑边铭牌（姓名胶囊半压气泡上边框，层次紧凑立体） */
+.stbs-bubble.stbs-style-edge-rider .stbs-col {
+    gap: 0;
+}
+.stbs-bubble.stbs-style-edge-rider .stbs-meta {
+    position: relative;
+    z-index: 3;
+    margin: 0 0 -10px 12px;
+    padding: 2.5px 9px;
+    border-radius: 999px;
+    background: var(--stbs-bg2);
+    border: 1px solid color-mix(in srgb, var(--stbs-accent) 55%, var(--stbs-border));
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+}
+.stbs-bubble.stbs-style-edge-rider.stbs-theme-light .stbs-meta {
+    background: #ffffff;
+}
+.stbs-bubble.stbs-style-edge-rider.stbs-align-right .stbs-meta {
+    margin: 0 12px -10px 0;
+}
+.stbs-bubble.stbs-style-edge-rider .stbs-body {
+    padding-top: 15px;
+    border-radius: 6px 15px 15px 15px;
+}
+.stbs-bubble.stbs-style-edge-rider.stbs-align-right .stbs-body {
+    border-radius: 15px 6px 15px 15px;
+}
+
+/* 13) minimal-line · 素线引语（极简无底框，仅留色条引语与纯净文字） */
+.stbs-dialogue.stbs-style-minimal-line .stbs-body {
+    background: transparent;
+    border: none;
+    border-left: 3px solid var(--stbs-accent);
+    border-radius: 0;
+    padding: 2px 4px 2px 13px;
+    box-shadow: none;
+}
+.stbs-dialogue.stbs-style-minimal-line.stbs-align-right .stbs-body {
+    border-left: none;
+    border-right: 3px solid var(--stbs-accent);
+    padding: 2px 13px 2px 4px;
+}
+.stbs-thought.stbs-style-minimal-line .stbs-body {
+    background: transparent;
+    border: none;
+    border-left: 2.5px dashed color-mix(in srgb, var(--stbs-accent) 75%, transparent);
+    border-radius: 0;
+    padding: 2px 4px 2px 13px;
+    box-shadow: none;
+}
+
+/* 14) scroll-ornate · 古卷印笺（衬线宋体排版 + 双框线 + 雕花印记） */
+.stbs-bubble.stbs-style-scroll-ornate {
+    font-family: "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+}
+.stbs-bubble.stbs-style-scroll-ornate .stbs-avatar {
+    border-radius: 8px;
+}
+.stbs-dialogue.stbs-style-scroll-ornate .stbs-body {
+    border-radius: 3px;
+    padding: 13px 18px;
+    border: 1px solid var(--stbs-border);
+    box-shadow:
+        0 0 0 3px var(--stbs-bg),
+        0 0 0 4px color-mix(in srgb, var(--stbs-border) 78%, transparent),
+        0 6px 18px rgba(0, 0, 0, 0.2);
+    margin: 3px 4px;
+}
+.stbs-dialogue.stbs-style-scroll-ornate .stbs-body::before {
+    content: "❖";
+    position: absolute;
+    top: 3px;
+    right: 7px;
+    font-size: 12px;
+    color: var(--stbs-accent);
+    opacity: 0.62;
+    pointer-events: none;
+}
+
 /* ==========================================================================
  * 6. 心声（Thought）专属视觉 — 去文字化、头像实心/虚线反转 + 三点思考泡尾巴
  * - 对白 = 饱满实心头像；心声 = 雾面虚线头像 + 强调色首字 + 三点思考泡衔接气泡
@@ -1419,6 +1587,20 @@ html.stbs-paused .stbs-body::after {
     }
     .stbs-dialogue.stbs-style-folded .stbs-body {
         padding-right: 18px;
+    }
+    .stbs-dialogue.stbs-style-letter-center .stbs-body {
+        padding: 12px 14px;
+    }
+    .stbs-bubble.stbs-style-rail-left .stbs-col {
+        gap: 6px;
+        max-width: calc(100% - 42px);
+    }
+    .stbs-bubble.stbs-style-rail-left .stbs-meta {
+        padding: 5px 3px;
+    }
+    .stbs-dialogue.stbs-style-scroll-ornate .stbs-body {
+        padding: 11px 14px;
+        margin: 2px 3px;
     }
     .stbs-thought .stbs-avatar::after {
         width: 5.5px;

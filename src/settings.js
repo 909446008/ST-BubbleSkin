@@ -59,6 +59,17 @@ export function createDefaultRuleGroups() {
                 desc: '兼容无心情无性别的历史对白，如【对话|知薇|你回来啦。】',
             },
             {
+                id: 'builtin-dlg-angle-pipe',
+                name: '旧脚本 <对话|姓名|正文> / [对话|姓名|正文]',
+                enabled: true,
+                builtin: true,
+                pattern: '^[\\s]*[<＜\\[](?:对话|对白|说话|台词|talk)[|｜丨]([^|｜丨>＞\\]]+)[|｜丨]([\\s\\S]+?)[>＞\\]]?[\\s]*$',
+                nameGroup: 1,
+                moodGroup: 0,
+                bodyGroup: 2,
+                desc: '无缝兼容旧主题工坊脚本的 <对话|知薇|你回来啦。> 及半全角错括号',
+            },
+            {
                 id: 'builtin-dlg-colon',
                 name: '可选：姓名：「对白」（默认关闭）',
                 enabled: false,
@@ -116,6 +127,17 @@ export function createDefaultRuleGroups() {
                 bodyGroup: 2,
                 desc: '兼容无心情无性别的历史心声，如【心声|角色姓名|心声内容】',
             },
+            {
+                id: 'builtin-tht-angle-pipe',
+                name: '旧脚本 <心声|姓名|正文> / [心声|姓名|正文]',
+                enabled: true,
+                builtin: true,
+                pattern: '^[\\s]*[<＜\\[](?:心声|内心|独白|心理|想法|thought|inner)[|｜丨]([^|｜丨>＞\\]]+)[|｜丨]([\\s\\S]+?)[>＞\\]]?[\\s]*$',
+                nameGroup: 1,
+                moodGroup: 0,
+                bodyGroup: 2,
+                desc: '无缝兼容旧主题工坊脚本的 <心声|知薇|内容> 及半全角错括号',
+            },
         ],
     };
 }
@@ -141,6 +163,10 @@ export function createDefaultSettings() {
         },
         /** 是否让 {{user}} 角色气泡靠右显示（默认 false：全部左对齐） */
         alignUserRight: false,
+        /** 全局随机盐（点击“全员重摇”时更新，让所有未手动锁定的角色集体换装） */
+        globalSeedSalt: '',
+        /** 当前激活的场景主题预设名（仅作展示标记） */
+        activeScenePreset: 'omni',
         /** 悬浮球按钮显示与位置 */
         fabVisible: true,
         fabPos: { side: 'right', topPercent: 68 },

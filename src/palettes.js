@@ -134,7 +134,8 @@ export function resolveCharacterVisual({ rawName, isUnknown, unknownIndex = 0, m
 
     const norm = normalizeName(rawName);
     const override = (settings.characterOverrides && settings.characterOverrides[norm]) || {};
-    const salt = override.rerollSalt ? `::r${override.rerollSalt}` : '';
+    const globalSalt = settings.globalSeedSalt ? `::g${settings.globalSeedSalt}` : '';
+    const salt = `${globalSalt}${override.rerollSalt ? `::r${override.rerollSalt}` : ''}`;
 
     // 2. 色组：手动锁 > 确定性哈希（独立盐值）
     let palette = null;
