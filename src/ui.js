@@ -472,9 +472,10 @@ export function openSettingsModal() {
             <div class="stbs-m-head">
                 <div class="stbs-m-title">
                     <span>💬 ST-BubbleSkin</span>
-                    <span class="stbs-m-ver">v1.5.0</span>
+                    <span class="stbs-m-ver">v1.5.1</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
+                    <button type="button" class="stbs-theme-cycle" id="stbs-theme-cycle" title="切换日间 / 夜间 / 自动模式"></button>
                     <button type="button" class="stbs-master-toggle" id="stbs-master-toggle" title="一键停用或启用气泡美化，无需在扩展管理里关闭"></button>
                     <button type="button" class="stbs-m-close" id="stbs-m-close">×</button>
                 </div>
@@ -496,6 +497,21 @@ export function openSettingsModal() {
         if (e.target === modalOverlay) closeSettingsModal();
     });
     modalOverlay.querySelector('#stbs-m-close').onclick = closeSettingsModal;
+    modalOverlay.querySelector('#stbs-theme-cycle').onclick = () => {
+        const s = getSettings();
+        const order = ['auto', 'light', 'dark'];
+        const curIdx = order.indexOf(s.themeMode || 'auto');
+        s.themeMode = order[(curIdx + 1) % order.length];
+        saveSettings();
+        syncUITheme();
+        syncFabVisibility();
+        onRerenderAll();
+        renderModalContent();
+        const label = s.themeMode === 'auto'
+            ? `自动模式（当前：${getEffectiveThemeMode() === 'dark' ? '夜间' : '日间'}）`
+            : (s.themeMode === 'light' ? '日间模式' : '夜间模式');
+        notify(`已切换为：${label}`);
+    };
     modalOverlay.querySelector('#stbs-master-toggle').onclick = () => {
         const s = getSettings();
         s.enabled = !s.enabled;
@@ -528,10 +544,33 @@ function getEffectiveThemeMode() {
     return mode === 'auto' ? detectHostThemeMode() : mode;
 }
 
+function getThemeModeIconSvg(mode) {
+    if (mode === 'light') {
+        // ☀️ 太阳图标
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>';
+    }
+    if (mode === 'dark') {
+        // 🌙 弯月图标
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/></svg>';
+    }
+    // 🌗 自动模式：左半太阳 + 右半月亮
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M12 7.5a4.5 4.5 0 0 0 0 9"/><path d="M4 12h2.2M6.3 6.3l1.5 1.5M6.3 17.7l1.5-1.5"/><path d="M12 7.5a4.5 4.5 0 0 1 4.4 5.4A3.2 3.2 0 0 1 12 16.5" fill="currentColor" fill-opacity="0.28"/><path d="M15.6 8.2a3.8 3.8 0 0 0 2.6 5.2 4.5 4.5 0 0 1-6.2 3.1"/></svg>';
+}
+
 function renderModalContent() {
     if (!modalOverlay) return;
     syncUITheme();
+    syncFabVisibility();
     const s = getSettings();
+    const tc = modalOverlay.querySelector('#stbs-theme-cycle');
+    if (tc) {
+        const tm = s.themeMode || 'auto';
+        const eff = getEffectiveThemeMode();
+        tc.innerHTML = getThemeModeIconSvg(tm);
+        tc.title = tm === 'auto'
+            ? `日夜模式：自动（当前${eff === 'dark' ? '夜间' : '日间'}，点击切换）`
+            : (tm === 'light' ? '日夜模式：日间（点击切换夜间）' : '日夜模式：夜间（点击切换自动）');
+    }
     const mt = modalOverlay.querySelector('#stbs-master-toggle');
     if (mt) {
         mt.classList.toggle('is-off', !s.enabled);
