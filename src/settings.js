@@ -69,6 +69,28 @@ export function createDefaultRuleGroups() {
                 bodyGroup: 2,
                 desc: '适合传统剧本式历史记录，如 林晚：「快进来吧。」（按需开启）',
             },
+            {
+                id: 'builtin-dlg-quote-cjk',
+                name: '老聊天纯「」/『』对白（无姓名自动取本楼角色）',
+                enabled: true,
+                builtin: true,
+                pattern: '^\\s*[「『]([^」』]+)[」』]\\s*$',
+                nameGroup: 0,
+                moodGroup: 0,
+                bodyGroup: 1,
+                desc: '兼容最早无美化、无姓名无心情的「对白」/『对白』独占行；自动归属当前发言角色',
+            },
+            {
+                id: 'builtin-dlg-quote-double',
+                name: '老聊天纯“...”/"..."双引号对白（无姓名自动取本楼角色）',
+                enabled: true,
+                builtin: true,
+                pattern: '^\\s*[“"]([^”"]+)[”"]\\s*$',
+                nameGroup: 0,
+                moodGroup: 0,
+                bodyGroup: 1,
+                desc: '兼容最早无美化、无姓名无心情的纯双引号独占行（同时兼容酒馆 <q> 标签）',
+            },
         ],
         /** 心声组单行/行内兼容规则（匹配多角色卡旧格式，可同时开启多条） */
         thoughtRules: [
@@ -108,8 +130,9 @@ export function createDefaultSettings() {
         /** 悬浮球按钮显示与位置 */
         fabVisible: true,
         fabPos: { side: 'right', topPercent: 68 },
-        /** 样式启用状态（默认 9 种全开） */
+        /** 样式启用状态与自定义/AI 生成样式池 */
         disabledStyles: [],
+        customStyles: [],
         /** 角色色组覆盖/禁用与自定义色组 */
         disabledPalettes: [],
         customPalettes: [],
@@ -172,6 +195,29 @@ function mergeDefaults(target, defaults) {
 let cachedSettings = null;
 
 /**
+ * 增量补齐插件升级后新增的内置规则（不覆盖用户对已有规则的开关状态）
+ */
+function ensureBuiltinRulesMigrated(settings) {
+    const defGroups = createDefaultRuleGroups();
+    if (!settings.ruleGroups) {
+        settings.ruleGroups = defGroups;
+        return;
+    }
+    for (const key of ['blockRules', 'dialogueRules', 'thoughtRules']) {
+        if (!Array.isArray(settings.ruleGroups[key])) {
+            settings.ruleGroups[key] = deepClone(defGroups[key]);
+            continue;
+        }
+        const existingIds = new Set(settings.ruleGroups[key].map((r) => r && r.id));
+        for (const defRule of defGroups[key]) {
+            if (!existingIds.has(defRule.id)) {
+                settings.ruleGroups[key].push(deepClone(defRule));
+            }
+        }
+    }
+}
+
+/**
  * 读取并初始化配置（优先写入 SillyTavern extensionSettings，无 ST 环境时降级 localStorage）
  */
 export function getSettings() {
@@ -189,6 +235,7 @@ export function getSettings() {
         } else {
             ctx.extensionSettings[EXTENSION_KEY] = mergeDefaults(ctx.extensionSettings[EXTENSION_KEY], defaults);
         }
+        ensureBuiltinRulesMigrated(ctx.extensionSettings[EXTENSION_KEY]);
         cachedSettings = ctx.extensionSettings[EXTENSION_KEY];
         return cachedSettings;
     }
@@ -200,6 +247,7 @@ export function getSettings() {
             if (raw) saved = JSON.parse(raw);
         } catch { /* ignore */ }
         cachedSettings = mergeDefaults(saved, defaults);
+        ensureBuiltinRulesMigrated(cachedSettings);
     }
     return cachedSettings;
 }

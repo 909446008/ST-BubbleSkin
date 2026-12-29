@@ -107,9 +107,47 @@ function isPartialOpenLine(trimmedText) {
 }
 
 /**
+ * 检测某逻辑项是否为 SillyTavern 原生渲染的独立 <q> 对白行（例如 <p><q>你好。</q></p>）
+ */
+function extractStandaloneQText(item) {
+    if (!item) return null;
+    if (item.kind === 'node') {
+        const el = item.node;
+        if (el.nodeType !== Node.ELEMENT_NODE) return null;
+        if (el.tagName === 'Q') {
+            const t = (el.textContent || '').trim();
+            return t || null;
+        }
+        if (el.tagName === 'P') {
+            const meaningful = Array.from(el.childNodes).filter((n) =>
+                !(n.nodeType === Node.TEXT_NODE && !n.nodeValue.trim()),
+            );
+            if (meaningful.length === 1 && meaningful[0].nodeType === Node.ELEMENT_NODE && meaningful[0].tagName === 'Q') {
+                const t = (meaningful[0].textContent || '').trim();
+                return t || null;
+            }
+        }
+        return null;
+    }
+    if (item.kind === 'inline-line') {
+        const meaningful = (item.nodes || []).filter((n) =>
+            !(n.nodeType === Node.TEXT_NODE && !n.nodeValue.trim()),
+        );
+        if (meaningful.length === 1 && meaningful[0].nodeType === Node.ELEMENT_NODE && meaningful[0].tagName === 'Q') {
+            const t = (meaningful[0].textContent || '').trim();
+            return t || null;
+        }
+    }
+    return null;
+}
+
+/**
  * 快速预检一个 DOM 子树是否可能命中任何启用规则
  */
-function mightContainMarker(text, compiled) {
+function mightContainMarker(text, compiled, containerEl = null) {
+    if (containerEl && compiled.singles.some((s) => s.id === 'builtin-dlg-quote-double')) {
+        if (containerEl.querySelector && containerEl.querySelector('q')) return true;
+    }
     if (!text || !text.trim()) return false;
     // 块开始/结束预检
     for (const b of compiled.blocks) {
@@ -444,20 +482,22 @@ export function renderMessageElement(mesTextEl, options = {}) {
         streaming = false,
         themeMode = 'dark',
         messageSeed = '',
+        fallbackSpeaker = '',
         onGenderUpdated = null,
     } = options;
 
     const compiled = compileActiveRules(settings.ruleGroups);
     if (compiled.blocks.length === 0 && compiled.singles.length === 0) return 0;
 
-    // 快速短路：整楼没有任何标记文本时完全不触碰 DOM
+    // 快速短路：整楼没有任何标记文本或独立 <q> 引号时完全不触碰 DOM
     const fullText = mesTextEl.textContent || '';
-    if (!mightContainMarker(fullText, compiled)) {
+    if (!mightContainMarker(fullText, compiled, mesTextEl)) {
         return 0;
     }
 
     const ctx = getSTContext();
     const userName = ctx?.name1 || '';
+    const doubleQuoteEnabled = compiled.singles.some((s) => s.id === 'builtin-dlg-quote-double');
 
     // 第 1 步：把顶层子节点整理成逻辑项流（未命中标记的节点完整保留原对象！）
     const items = [];
@@ -484,7 +524,7 @@ export function renderMessageElement(mesTextEl, options = {}) {
         if (node.nodeType === Node.ELEMENT_NODE && node.tagName === 'P') {
             // 如果该段落不含任何特殊嵌套块元素（div/table/pre/img[data-ld-hash]）且内部可能含多行标记，拆成逻辑行
             const hasSpecialChild = node.querySelector('img[data-ld-hash], pre, code, div, table, details, blockquote');
-            if (!hasSpecialChild && mightContainMarker(node.textContent || '', compiled)) {
+            if (!hasSpecialChild && mightContainMarker(node.textContent || '', compiled, node)) {
                 const subLines = splitElementToLogicalLines(node);
                 items.push(...subLines);
                 continue;
@@ -579,13 +619,28 @@ export function renderMessageElement(mesTextEl, options = {}) {
         }
 
         // 不在块内：检查单行/行内兼容规则（对白组 & 心声组）
-        const singleHit = matchSingleRule(trimmed, compiled);
+        let singleHit = matchSingleRule(trimmed, compiled);
+        // 兼容酒馆原生将 "..." 转为独立 <q>...</q> 标签的情况
+        if (!singleHit && doubleQuoteEnabled) {
+            const qText = extractStandaloneQText(item);
+            if (qText) {
+                singleHit = {
+                    ruleId: 'builtin-dlg-quote-double',
+                    ruleName: '老聊天纯双引号 <q>',
+                    type: 'dialogue',
+                    name: '',
+                    mood: '',
+                    body: qText,
+                };
+            }
+        }
         if (singleHit) {
-            const unknown = isUnknownName(singleHit.name);
+            const effectiveName = (singleHit.name && singleHit.name.trim()) ? singleHit.name : fallbackSpeaker;
+            const unknown = isUnknownName(effectiveName);
             const uIdx = unknown ? unknownCounter++ : 0;
             const bbl = buildBubbleElement({
                 type: singleHit.type,
-                rawName: singleHit.name,
+                rawName: effectiveName,
                 rawMood: singleHit.mood,
                 bodyText: singleHit.body,
                 streaming: false,

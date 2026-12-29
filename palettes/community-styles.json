@@ -1,0 +1,88 @@
+{
+  "schemaVersion": "1.0.0",
+  "format": "ST-BubbleSkin-Styles",
+  "name": "ST-BubbleSkin 社区精选气泡样式包",
+  "license": "MIT",
+  "styles": [
+    {
+      "id": "washi-tape",
+      "name": "手账胶带",
+      "badge": "社区",
+      "desc": "顶部斜贴半透明和纸胶带，手账日记风",
+      "dialogueCss": "border-radius: 8px; padding-top: 13px; border: 1px solid color-mix(in srgb, var(--stbs-border) 68%, transparent); box-shadow: 0 5px 15px rgba(0,0,0,0.2);",
+      "beforeCss": "content: ''; position: absolute; top: -7px; left: 18px; width: 42px; height: 12px; border-radius: 2px; background: color-mix(in srgb, var(--stbs-accent) 55%, transparent); border: 1px solid color-mix(in srgb, var(--stbs-accent) 70%, transparent); transform: rotate(-3deg); pointer-events: none;",
+      "afterCss": "",
+      "thoughtCss": "border-radius: 12px;"
+    },
+    {
+      "id": "xuan-seal",
+      "name": "宣纸朱印",
+      "badge": "社区",
+      "desc": "竖线书卷左侧细边 + 右下角精致朱红印章点缀",
+      "dialogueCss": "border-radius: 3px 10px 10px 3px; border: 1px solid color-mix(in srgb, var(--stbs-border) 55%, transparent); border-left: 3px double var(--stbs-accent); padding: 11px 22px 11px 14px;",
+      "beforeCss": "",
+      "afterCss": "content: '印'; position: absolute; right: 6px; bottom: 5px; font-size: 9px; line-height: 1; padding: 2px 3px; border-radius: 2px; color: #fff; background: rgba(196, 52, 52, 0.82); border: 1px solid rgba(255,210,210,0.5); font-style: normal; pointer-events: none;",
+      "thoughtCss": "border-left-style: dashed;"
+    },
+    {
+      "id": "terminal-cli",
+      "name": "终端指令",
+      "badge": "社区",
+      "desc": "硬朗等宽科技边框 + 顶部终端状态条，赛博科幻首选",
+      "dialogueCss": "border-radius: 6px; padding-top: 14px; background: color-mix(in srgb, var(--stbs-bg2) 94%, #000); border: 1px solid color-mix(in srgb, var(--stbs-accent) 65%, transparent); box-shadow: inset 0 18px 0 -14px color-mix(in srgb, var(--stbs-accent) 45%, transparent), 0 6px 18px rgba(0,0,0,0.3);",
+      "beforeCss": "content: '● ● ●'; position: absolute; top: 2px; left: 10px; font-size: 7px; letter-spacing: 2px; color: var(--stbs-accent); opacity: 0.78; pointer-events: none;",
+      "afterCss": "",
+      "thoughtCss": "border-radius: 6px;"
+    },
+    {
+      "id": "chamfer-cut",
+      "name": "机甲切角",
+      "badge": "社区",
+      "desc": "对角斜切几何轮廓 + 利落描边",
+      "dialogueCss": "border-radius: 2px; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); padding: 10px 16px; border: 1px solid var(--stbs-accent);",
+      "beforeCss": "",
+      "afterCss": "",
+      "thoughtCss": "clip-path: none; border-radius: 14px;"
+    },
+    {
+      "id": "sticky-note",
+      "name": "便利贴翘角",
+      "badge": "社区",
+      "desc": "轻盈纸条感 + 底部微翘投影",
+      "dialogueCss": "border-radius: 2px 2px 14px 2px; border: 1px solid color-mix(in srgb, var(--stbs-border) 50%, transparent); border-top: 3px solid var(--stbs-accent); box-shadow: 0 8px 14px -6px rgba(0,0,0,0.35);",
+      "beforeCss": "",
+      "afterCss": "",
+      "thoughtCss": "border-top-style: dashed;"
+    },
+    {
+      "id": "star-crest",
+      "name": "星穹徽章",
+      "badge": "社区",
+      "desc": "柔光边框 + 左上/右下双星芒微饰，奇幻浪漫风",
+      "dialogueCss": "border-radius: 16px; border: 1px solid color-mix(in srgb, var(--stbs-accent) 58%, transparent); box-shadow: inset 0 0 16px color-mix(in srgb, var(--stbs-accent) 12%, transparent), 0 6px 20px rgba(0,0,0,0.22); padding: 11px 16px;",
+      "beforeCss": "content: '✧'; position: absolute; top: -6px; left: 12px; font-size: 11px; color: var(--stbs-accent); pointer-events: none;",
+      "afterCss": "content: '✧'; position: absolute; bottom: -6px; right: 12px; font-size: 11px; color: var(--stbs-accent); pointer-events: none;",
+      "thoughtCss": "border-radius: 22px;"
+    },
+    {
+      "id": "ink-margin",
+      "name": "水墨留白",
+      "badge": "社区",
+      "desc": "极简通透底色 + 上下细墨引线，清冷高级感",
+      "dialogueCss": "border-radius: 2px; background: color-mix(in srgb, var(--stbs-bg) 42%, transparent); border: none; border-left: 2px solid var(--stbs-accent); border-bottom: 1px solid color-mix(in srgb, var(--stbs-border) 45%, transparent); box-shadow: none; padding: 8px 14px;",
+      "beforeCss": "",
+      "afterCss": "",
+      "thoughtCss": "border-left-style: dashed;"
+    },
+    {
+      "id": "ribbon-pill",
+      "name": "丝带果冻",
+      "badge": "社区",
+      "desc": "大圆角糖果高光果冻感，柔和Q弹",
+      "dialogueCss": "border-radius: 22px 22px 22px 6px; border: 1.5px solid color-mix(in srgb, var(--stbs-accent) 52%, transparent); box-shadow: inset 0 2px 6px rgba(255,255,255,0.22), inset 0 -2px 6px rgba(0,0,0,0.16), 0 6px 16px rgba(0,0,0,0.2);",
+      "beforeCss": "",
+      "afterCss": "",
+      "thoughtCss": "border-radius: 22px;"
+    }
+  ]
+}

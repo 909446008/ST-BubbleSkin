@@ -33,10 +33,18 @@ export function getDefaultPalettePack() {
 }
 
 /**
- * 获取所有可用样式定义（内置 9 种）
+ * 获取所有可用样式定义（内置 9 种 + 社区导入/AI 生成的自定义样式）
  */
 export function getAllStyles() {
-    return (defaultPack && Array.isArray(defaultPack.styles)) ? defaultPack.styles : [];
+    const builtins = ((defaultPack && Array.isArray(defaultPack.styles)) ? defaultPack.styles : []).map((s) => ({
+        ...s,
+        isCustom: false,
+    }));
+    const customs = (getSettings().customStyles || []).map((s) => ({
+        ...s,
+        isCustom: true,
+    }));
+    return [...builtins, ...customs];
 }
 
 /**

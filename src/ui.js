@@ -33,6 +33,19 @@ import {
     resolveGender,
     promoteGenderToGlobal,
 } from './gender.js';
+import {
+    injectCustomStylesCss,
+    saveCustomStyleRecipe,
+    deleteCustomStyleRecipe,
+    exportCustomStylesJson,
+    generateStyleWithAI,
+} from './styles.js';
+import {
+    BUILTIN_PALETTE_SOURCES,
+    BUILTIN_STYLE_SOURCES,
+    fetchPaletteSource,
+    fetchStyleSource,
+} from './remote-catalog.js';
 import { testParseText, buildBubbleElement } from './parser.js';
 
 let onRerenderAll = () => {};
@@ -420,7 +433,7 @@ export function openSettingsModal() {
             <div class="stbs-m-head">
                 <div class="stbs-m-title">
                     <span>💬 ST-BubbleSkin</span>
-                    <span class="stbs-m-ver">v1.0.0</span>
+                    <span class="stbs-m-ver">v1.1.0</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
                     <button type="button" class="stbs-master-toggle" id="stbs-master-toggle" title="一键停用或启用气泡美化，无需在扩展管理里关闭"></button>
@@ -594,21 +607,33 @@ function renderAppearanceTab(body) {
         inp.click();
     };
 
-    // 9 种样式池开关
+    // 样式池（内置 9 种 + 社区导入 / AI 生成自定义样式）
     const styleCard = document.createElement('div');
     styleCard.className = 'stbs-card';
     const disabledStyles = new Set(s.disabledStyles || []);
     styleCard.innerHTML = `
-        <div class="stbs-card-title"><span>✨ 样式池（9 种形态，可按需禁用）</span></div>
+        <div class="stbs-card-title">
+            <span>✨ 气泡样式池（共 ${styles.length} 款，可自由开关）</span>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-open-ai-workshop">🤖 AI 样式工坊</button>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-open-style-hub">🌐 在线选样式</button>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-style-export">导出自定义</button>
+            </div>
+        </div>
+        <div id="stbs-ai-workshop-slot"></div>
+        <div id="stbs-style-hub-slot"></div>
         <div class="stbs-grid-3">
             ${styles.map((st) => `
-                <label class="stbs-palette-item ${disabledStyles.has(st.id) ? 'disabled' : ''}" style="cursor:pointer;">
+                <div class="stbs-palette-item ${disabledStyles.has(st.id) ? 'disabled' : ''}">
                     <div class="stbs-row">
-                        <span style="font-weight:700;">${escapeHtml(st.name)}</span>
-                        <input type="checkbox" class="stbs-style-toggle" data-id="${escapeHtml(st.id)}" ${!disabledStyles.has(st.id) ? 'checked' : ''} />
+                        <label class="stbs-switch" style="font-weight:700; flex:1;">
+                            <input type="checkbox" class="stbs-style-toggle" data-id="${escapeHtml(st.id)}" ${!disabledStyles.has(st.id) ? 'checked' : ''} />
+                            <span>${escapeHtml(st.name)}</span>
+                        </label>
+                        ${st.isCustom ? `<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-style-del" data-id="${escapeHtml(st.id)}">删</button>` : ''}
                     </div>
                     <div class="stbs-muted">${escapeHtml(st.badge)} · ${escapeHtml(st.desc)}</div>
-                </label>
+                </div>
             `).join('')}
         </div>
     `;
@@ -624,23 +649,55 @@ function renderAppearanceTab(body) {
             renderModalContent();
         };
     });
+    styleCard.querySelectorAll('.stbs-style-del').forEach((btn) => {
+        btn.onclick = () => {
+            deleteCustomStyleRecipe(btn.dataset.id);
+            onRerenderAll();
+            renderModalContent();
+            notify('已删除自定义样式');
+        };
+    });
+    styleCard.querySelector('#stbs-style-export').onclick = () => {
+        if (!s.customStyles || s.customStyles.length === 0) {
+            return notify('当前还没有自定义/AI 生成的样式可导出', 'warning');
+        }
+        downloadJson('ST-BubbleSkin-custom-styles.json', exportCustomStylesJson());
+        notify('已导出自定义样式 JSON');
+    };
+    styleCard.querySelector('#stbs-open-ai-workshop').onclick = () => {
+        const slot = styleCard.querySelector('#stbs-ai-workshop-slot');
+        if (slot.innerHTML) { slot.innerHTML = ''; injectCustomStylesCss(); return; }
+        renderAiStyleWorkshop(slot, effMode);
+    };
+    styleCard.querySelector('#stbs-open-style-hub').onclick = () => {
+        const slot = styleCard.querySelector('#stbs-style-hub-slot');
+        if (slot.innerHTML) { slot.innerHTML = ''; return; }
+        renderRemoteStyleBrowser(slot);
+    };
 
-    // 色卡池管理 + 导入导出 + 对比度检查
+    // 色卡池管理 + 在线开源色卡浏览器 + 导入导出 + 对比度检查
     const palCard = document.createElement('div');
     palCard.className = 'stbs-card';
     palCard.innerHTML = `
         <div class="stbs-card-title">
             <span>🎨 角色色组池（共 ${palettes.length} 套 · 当前预览：${effMode === 'dark' ? '夜间' : '日间'}）</span>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-pal-import">导入色卡 JSON</button>
-                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-pal-export">导出色卡 JSON</button>
-                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-pal-reset">重置内置编辑</button>
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-open-pal-hub">🌐 开源色卡库</button>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-pal-import">导入本地 JSON</button>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-pal-export">导出色卡</button>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-pal-reset">重置内置</button>
             </div>
         </div>
+        <div id="stbs-pal-hub-slot"></div>
         <div id="stbs-pal-warn"></div>
         <div class="stbs-grid-2" id="stbs-pal-list"></div>
     `;
     body.appendChild(palCard);
+    palCard.querySelector('#stbs-open-pal-hub').onclick = () => {
+        const slot = palCard.querySelector('#stbs-pal-hub-slot');
+        if (slot.innerHTML) { slot.innerHTML = ''; return; }
+        renderRemotePaletteBrowser(slot, effMode);
+    };
 
     const listEl = palCard.querySelector('#stbs-pal-list');
     palettes.forEach((p) => {
@@ -743,6 +800,311 @@ function renderAppearanceTab(body) {
             }
         };
         inp.click();
+    };
+}
+
+/** 🌐 开源色卡库在线浏览器（支持内置默认源一键点选 + 自定义 URL + 单选/多选导入） */
+function renderRemotePaletteBrowser(slot, effMode) {
+    const s = getSettings();
+    slot.innerHTML = `
+        <div class="stbs-rule-item" style="border-color:#8b5cf6; gap:10px;">
+            <div class="stbs-row">
+                <b>🌐 开源色卡库浏览器（点选默认源或贴入任意 JSON 地址）</b>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ph-close">收起</button>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;" id="stbs-ph-presets">
+                ${BUILTIN_PALETTE_SOURCES.map((src) => `
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-ph-src" data-url="${escapeHtml(src.url)}" data-fb="${escapeHtml(src.localFallback || '')}">
+                        ${escapeHtml(src.name)}
+                    </button>
+                `).join('')}
+            </div>
+            <div class="stbs-row">
+                <input class="stbs-input" id="stbs-ph-url" placeholder="输入开源色卡 JSON 地址（支持 ST 格式 / Catppuccin / OpenColor / 通用 hex JSON）" style="flex:1; min-width:180px;" />
+                <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-ph-fetch">拉取色卡</button>
+            </div>
+            <div id="stbs-ph-status" class="stbs-muted">点上方任一默认开源源即可立刻浏览并勾选单选/多选导入。</div>
+            <div id="stbs-ph-results" style="display:none; flex-direction:column; gap:8px;">
+                <div class="stbs-row">
+                    <div style="display:flex; gap:6px;">
+                        <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ph-all">全选</button>
+                        <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ph-none">取消全选</button>
+                    </div>
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-ph-import-sel">✅ 导入已勾选色组</button>
+                </div>
+                <div class="stbs-grid-2" id="stbs-ph-grid" style="max-height:280px; overflow-y:auto;"></div>
+            </div>
+        </div>
+    `;
+
+    let loadedList = [];
+    const statusEl = slot.querySelector('#stbs-ph-status');
+    const resWrap = slot.querySelector('#stbs-ph-results');
+    const gridEl = slot.querySelector('#stbs-ph-grid');
+    const urlInput = slot.querySelector('#stbs-ph-url');
+
+    const doLoad = async (url, fallback) => {
+        urlInput.value = url;
+        statusEl.textContent = '⏳ 正在拉取并解析色卡源…';
+        resWrap.style.display = 'none';
+        try {
+            loadedList = await fetchPaletteSource(url, fallback || null);
+            statusEl.textContent = `✅ 已加载 ${loadedList.length} 套色组（勾选你喜欢的单套或多套，点击右侧按钮导入）`;
+            gridEl.innerHTML = '';
+            loadedList.forEach((p, idx) => {
+                const c = p[effMode] || p.dark;
+                const check = validatePalette(p);
+                const el = document.createElement('label');
+                el.className = 'stbs-palette-item';
+                el.style.cursor = 'pointer';
+                el.innerHTML = `
+                    <div class="stbs-row">
+                        <span style="font-weight:700; display:flex; align-items:center; gap:6px;">
+                            <input type="checkbox" class="stbs-ph-chk" data-idx="${idx}" checked />
+                            <span>${escapeHtml(p.name)}</span>
+                        </span>
+                        ${check.warnings.length > 0 ? '<span class="stbs-muted" title="存在轻微对比度提醒">⚠️</span>' : '<span class="stbs-muted">AA✓</span>'}
+                    </div>
+                    <div class="stbs-swatches">
+                        <span class="stbs-swatch" style="background:${escapeHtml(c.bg)}"></span>
+                        <span class="stbs-swatch" style="background:${escapeHtml(c.text)}"></span>
+                        <span class="stbs-swatch" style="background:${escapeHtml(c.border)}"></span>
+                        <span class="stbs-swatch" style="background:${escapeHtml(c.accent)}"></span>
+                        <span class="stbs-swatch" style="background:${escapeHtml(c.avatarBg)}"></span>
+                    </div>
+                `;
+                gridEl.appendChild(el);
+            });
+            resWrap.style.display = 'flex';
+        } catch (err) {
+            statusEl.textContent = `❌ 拉取失败：${err.message}`;
+        }
+    };
+
+    slot.querySelector('#stbs-ph-close').onclick = () => { slot.innerHTML = ''; };
+    slot.querySelectorAll('.stbs-ph-src').forEach((btn) => {
+        btn.onclick = () => doLoad(btn.dataset.url, btn.dataset.fb);
+    });
+    slot.querySelector('#stbs-ph-fetch').onclick = () => doLoad(urlInput.value, null);
+    slot.querySelector('#stbs-ph-all').onclick = () => gridEl.querySelectorAll('.stbs-ph-chk').forEach((c) => { c.checked = true; });
+    slot.querySelector('#stbs-ph-none').onclick = () => gridEl.querySelectorAll('.stbs-ph-chk').forEach((c) => { c.checked = false; });
+    slot.querySelector('#stbs-ph-import-sel').onclick = () => {
+        const picked = [];
+        gridEl.querySelectorAll('.stbs-ph-chk:checked').forEach((c) => {
+            const p = loadedList[Number(c.dataset.idx)];
+            if (p) picked.push(p);
+        });
+        if (picked.length === 0) return notify('请至少勾选 1 套色组', 'warning');
+        const custom = s.customPalettes || [];
+        let warnCount = 0;
+        for (const p of picked) {
+            if (validatePalette(p).warnings.length > 0) warnCount++;
+            const idx = custom.findIndex((x) => x.id === p.id);
+            if (idx >= 0) custom[idx] = p;
+            else custom.push(p);
+        }
+        s.customPalettes = custom;
+        saveSettings();
+        onRerenderAll();
+        renderModalContent();
+        notify(`已导入 ${picked.length} 套色组${warnCount ? `（其中 ${warnCount} 套有对比度提醒）` : ''}`, 'success');
+    };
+}
+
+/** 🌐 在线样式库浏览器（内置社区精选样式包 + 自定义 URL 单选/多选导入） */
+function renderRemoteStyleBrowser(slot) {
+    slot.innerHTML = `
+        <div class="stbs-rule-item" style="border-color:#8b5cf6; gap:10px;">
+            <div class="stbs-row">
+                <b>🌐 在线气泡样式库（单选/多选一键导入）</b>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-sh-close">收起</button>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                ${BUILTIN_STYLE_SOURCES.map((src) => `
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-sh-src" data-url="${escapeHtml(src.url)}" data-fb="${escapeHtml(src.localFallback || '')}">
+                        ${escapeHtml(src.name)}
+                    </button>
+                `).join('')}
+            </div>
+            <div class="stbs-row">
+                <input class="stbs-input" id="stbs-sh-url" placeholder="输入样式包 JSON 地址…" style="flex:1; min-width:180px;" />
+                <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-sh-fetch">拉取样式</button>
+            </div>
+            <div id="stbs-sh-status" class="stbs-muted">点上方默认样式包或贴入自定义样式 JSON URL 即可勾选导入。</div>
+            <div id="stbs-sh-results" style="display:none; flex-direction:column; gap:8px;">
+                <div class="stbs-row">
+                    <div style="display:flex; gap:6px;">
+                        <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-sh-all">全选</button>
+                        <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-sh-none">取消全选</button>
+                    </div>
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-sh-import-sel">✅ 导入已勾选样式</button>
+                </div>
+                <div class="stbs-grid-2" id="stbs-sh-grid" style="max-height:240px; overflow-y:auto;"></div>
+            </div>
+        </div>
+    `;
+
+    let loaded = [];
+    const statusEl = slot.querySelector('#stbs-sh-status');
+    const resWrap = slot.querySelector('#stbs-sh-results');
+    const gridEl = slot.querySelector('#stbs-sh-grid');
+    const urlInput = slot.querySelector('#stbs-sh-url');
+
+    const doLoad = async (url, fallback) => {
+        urlInput.value = url;
+        statusEl.textContent = '⏳ 正在拉取样式包…';
+        resWrap.style.display = 'none';
+        try {
+            loaded = await fetchStyleSource(url, fallback || null);
+            statusEl.textContent = `✅ 已加载 ${loaded.length} 款样式，请勾选需要导入的款式：`;
+            gridEl.innerHTML = '';
+            loaded.forEach((st, idx) => {
+                const el = document.createElement('label');
+                el.className = 'stbs-palette-item';
+                el.style.cursor = 'pointer';
+                el.innerHTML = `
+                    <span style="font-weight:700; display:flex; align-items:center; gap:6px;">
+                        <input type="checkbox" class="stbs-sh-chk" data-idx="${idx}" checked />
+                        <span>${escapeHtml(st.name)}</span>
+                    </span>
+                    <div class="stbs-muted">${escapeHtml(st.desc)}</div>
+                `;
+                gridEl.appendChild(el);
+            });
+            resWrap.style.display = 'flex';
+        } catch (err) {
+            statusEl.textContent = `❌ 拉取失败：${err.message}`;
+        }
+    };
+
+    slot.querySelector('#stbs-sh-close').onclick = () => { slot.innerHTML = ''; };
+    slot.querySelectorAll('.stbs-sh-src').forEach((btn) => {
+        btn.onclick = () => doLoad(btn.dataset.url, btn.dataset.fb);
+    });
+    slot.querySelector('#stbs-sh-fetch').onclick = () => doLoad(urlInput.value, null);
+    slot.querySelector('#stbs-sh-all').onclick = () => gridEl.querySelectorAll('.stbs-sh-chk').forEach((c) => { c.checked = true; });
+    slot.querySelector('#stbs-sh-none').onclick = () => gridEl.querySelectorAll('.stbs-sh-chk').forEach((c) => { c.checked = false; });
+    slot.querySelector('#stbs-sh-import-sel').onclick = () => {
+        let count = 0;
+        gridEl.querySelectorAll('.stbs-sh-chk:checked').forEach((c) => {
+            const st = loaded[Number(c.dataset.idx)];
+            if (st) { saveCustomStyleRecipe(st); count++; }
+        });
+        if (count === 0) return notify('请至少勾选 1 款样式', 'warning');
+        onRerenderAll();
+        renderModalContent();
+        notify(`成功导入 ${count} 款气泡样式`, 'success');
+    };
+}
+
+/** 🤖 AI 样式工坊（支持酒馆当前模型 / 轻量小模型，随机或按要求出样式，实时预览满意再保存） */
+function renderAiStyleWorkshop(slot, effMode) {
+    const s = getSettings();
+    const g = s.gender;
+    const allPalettes = getAllPalettes();
+    let previewPaletteIdx = 0;
+    let draftRecipe = null;
+
+    slot.innerHTML = `
+        <div class="stbs-rule-item" style="border-color:#8b5cf6; gap:10px;">
+            <div class="stbs-row">
+                <b>🤖 AI 气泡样式工坊（随机出 / 提要求出 · 预览满意再加入）</b>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ai-close">收起</button>
+            </div>
+            <div class="stbs-row">
+                <span class="stbs-muted">生成模型来源（与性别补全共用配置）：</span>
+                <select class="stbs-select" id="stbs-ai-provider" style="width:auto; min-width:190px;">
+                    <option value="st_quiet" ${g.aiProvider === 'st_quiet' ? 'selected' : ''}>酒馆当前 API</option>
+                    <option value="custom_openai" ${g.aiProvider === 'custom_openai' ? 'selected' : ''}>自定义轻量小模型</option>
+                </select>
+            </div>
+            <div id="stbs-ai-custom-cfg" style="display:${g.aiProvider === 'custom_openai' ? 'grid' : 'none'};" class="stbs-grid-3">
+                <input class="stbs-input" id="stbs-ai-url" placeholder="API URL（如 https://newapi.apizy.icu/v1）" value="${escapeHtml(g.customApiUrl || '')}" />
+                <input class="stbs-input" id="stbs-ai-key" type="password" placeholder="API Key" value="${escapeHtml(g.customApiKey || '')}" />
+                <input class="stbs-input" id="stbs-ai-model" placeholder="模型名（如 gpt-4o-mini）" value="${escapeHtml(g.customModel || '')}" />
+            </div>
+            <textarea class="stbs-textarea" id="stbs-ai-req" style="min-height:60px;" placeholder="说说你想要的样式要求（留空可直接点随机），例如：古风宣纸带右上角朱砂印章 / 赛博透明荧光切角 / 甜美手账蕾丝纸条…"></textarea>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-ai-gen-req">✨ 按要求生成样式</button>
+                <button type="button" class="stbs-btn" id="stbs-ai-gen-rand">🎲 随机灵感生成</button>
+            </div>
+            <div id="stbs-ai-status" class="stbs-muted">生成的样式会自动消毒并绑定色组变量，绝不影响酒馆其他界面。</div>
+            <div id="stbs-ai-preview-wrap" style="display:none; flex-direction:column; gap:8px;">
+                <div class="stbs-row">
+                    <span id="stbs-ai-preview-meta" style="font-weight:700;"></span>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ai-swap-pal">🎨 换套色组看效果</button>
+                        <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-ai-save">✅ 满意！加入样式池</button>
+                    </div>
+                </div>
+                <div class="stbs-preview-stage" id="stbs-ai-preview-stage"></div>
+            </div>
+        </div>
+    `;
+
+    const statusEl = slot.querySelector('#stbs-ai-status');
+    const previewWrap = slot.querySelector('#stbs-ai-preview-wrap');
+    const previewStage = slot.querySelector('#stbs-ai-preview-stage');
+    const previewMeta = slot.querySelector('#stbs-ai-preview-meta');
+
+    const renderDraftPreview = () => {
+        if (!draftRecipe) return;
+        injectCustomStylesCss(draftRecipe);
+        previewMeta.textContent = `预览：${draftRecipe.name}（${draftRecipe.desc}）`;
+        previewStage.innerHTML = '';
+        const pal = allPalettes[previewPaletteIdx % Math.max(1, allPalettes.length)];
+        const makePreview = (type, name, mood, text) => {
+            const el = buildBubbleElement({ type, rawName: name, rawMood: mood, bodyText: text, themeMode: effMode });
+            // 强制套用临时预览样式类与当前试穿色组
+            el.className = el.className.replace(/stbs-style-[^\s]+/, 'stbs-style-__preview__');
+            if (pal) {
+                const c = pal[effMode] || pal.dark;
+                el.style.setProperty('--stbs-bg', c.bg);
+                el.style.setProperty('--stbs-bg2', c.bg2 || c.bg);
+                el.style.setProperty('--stbs-text', c.text);
+                el.style.setProperty('--stbs-border', c.border);
+                el.style.setProperty('--stbs-accent', c.accent);
+                el.style.setProperty('--stbs-av-bg', c.avatarBg);
+                el.style.setProperty('--stbs-av-text', c.avatarText || '#1e1e2e');
+            }
+            return el;
+        };
+        previewStage.appendChild(makePreview('dialogue', '林晚', '温柔', '这就是 AI 刚刚为你设计的新样式对白预览，点右侧可换色组验收！'));
+        previewStage.appendChild(makePreview('thought', '沈砚', '若有所思', '心声状态下依然清晰保留虚线、思考小点与轻雾感。'));
+        previewWrap.style.display = 'flex';
+    };
+
+    const runGen = async (isRandom) => {
+        const req = isRandom ? '' : slot.querySelector('#stbs-ai-req').value;
+        statusEl.textContent = isRandom ? '🎲 正在让模型自由发挥设计一款新样式…' : '✨ 正在按你的要求定制样式配方…';
+        try {
+            draftRecipe = await generateStyleWithAI({ requirement: req, provider: g.aiProvider });
+            statusEl.textContent = '✅ 生成成功！下方可直接预览，满意就点「加入样式池」，不满意随时再生成一版。';
+            renderDraftPreview();
+        } catch (err) {
+            statusEl.textContent = `❌ 生成失败：${err.message}`;
+        }
+    };
+
+    slot.querySelector('#stbs-ai-close').onclick = () => { slot.innerHTML = ''; injectCustomStylesCss(); };
+    slot.querySelector('#stbs-ai-provider').onchange = (e) => {
+        g.aiProvider = e.target.value;
+        slot.querySelector('#stbs-ai-custom-cfg').style.display = g.aiProvider === 'custom_openai' ? 'grid' : 'none';
+        saveSettings();
+    };
+    slot.querySelector('#stbs-ai-url').onchange = (e) => { g.customApiUrl = e.target.value.trim(); saveSettings(); };
+    slot.querySelector('#stbs-ai-key').onchange = (e) => { g.customApiKey = e.target.value.trim(); saveSettings(); };
+    slot.querySelector('#stbs-ai-model').onchange = (e) => { g.customModel = e.target.value.trim(); saveSettings(); };
+    slot.querySelector('#stbs-ai-gen-req').onclick = () => runGen(false);
+    slot.querySelector('#stbs-ai-gen-rand').onclick = () => runGen(true);
+    slot.querySelector('#stbs-ai-swap-pal').onclick = () => { previewPaletteIdx++; renderDraftPreview(); };
+    slot.querySelector('#stbs-ai-save').onclick = () => {
+        if (!draftRecipe) return;
+        const saved = saveCustomStyleRecipe(draftRecipe);
+        draftRecipe = null;
+        onRerenderAll();
+        renderModalContent();
+        notify(`已将新样式「${saved.name}」加入样式池！`, 'success');
     };
 }
 
@@ -954,7 +1316,9 @@ function renderRulesTab(body) {
 这么大的雨，怎么还站在门口？
 [[END]]
 【心声|沈砚|她应该还没翻到最后一页。】
-【对话|知薇|你回来啦。】</textarea>
+【对话|知薇|你回来啦。】
+「最早无美化老聊天：纯直角引号也能直接变气泡。」
+“最早无美化老聊天：纯双引号也能直接变气泡。”</textarea>
         <div id="stbs-test-out"></div>
     `;
     body.appendChild(testCard);

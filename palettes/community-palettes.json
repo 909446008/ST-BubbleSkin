@@ -1,0 +1,136 @@
+{
+  "schemaVersion": "1.0.0",
+  "format": "ST-BubbleSkin-Palettes",
+  "name": "ST-BubbleSkin 社区精选色卡包（国风·和风·马卡龙·赛博）",
+  "license": "MIT / CC-BY-4.0",
+  "characterPalettes": [
+    {
+      "id": "cn-daolan",
+      "name": "中国色 · 黛蓝青衫",
+      "enabled": true,
+      "preferredStyles": ["scroll", "folded", "card"],
+      "dark": { "bg": "#1a2538", "bg2": "#111928", "text": "#e8effa", "border": "#46638f", "accent": "#8bb1e8", "avatarBg": "#b6d0f5", "avatarText": "#132138" },
+      "light": { "bg": "#eef3fa", "bg2": "#dfe9f5", "text": "#18273f", "border": "#9cb5d9", "accent": "#32588c", "avatarBg": "#bfd4f0", "avatarText": "#14233b" }
+    },
+    {
+      "id": "cn-yanzhi",
+      "name": "中国色 · 胭脂海棠",
+      "enabled": true,
+      "preferredStyles": ["scroll", "double", "pill"],
+      "dark": { "bg": "#3a1b24", "bg2": "#291119", "text": "#fdecef", "border": "#a64561", "accent": "#f78ca9", "avatarBg": "#ffbacd", "avatarText": "#4d1323" },
+      "light": { "bg": "#fef0f3", "bg2": "#fbe0e7", "text": "#4d1625", "border": "#e8a2b5", "accent": "#ba385c", "avatarBg": "#fac3d2", "avatarText": "#4a1322" }
+    },
+    {
+      "id": "cn-zhuqing",
+      "name": "中国色 · 竹青听雨",
+      "enabled": true,
+      "preferredStyles": ["scroll", "folded", "glass"],
+      "dark": { "bg": "#193026", "bg2": "#10211a", "text": "#e8f7ef", "border": "#3f8064", "accent": "#7bd9b0", "avatarBg": "#b0edd1", "avatarText": "#103324" },
+      "light": { "bg": "#edf8f2", "bg2": "#dcf2e6", "text": "#133627", "border": "#92cfb3", "accent": "#227a54", "avatarBg": "#bce8d3", "avatarText": "#0f3324" }
+    },
+    {
+      "id": "cn-qiuxiang",
+      "name": "中国色 · 秋香鎏金",
+      "enabled": true,
+      "preferredStyles": ["stamp", "double", "scroll"],
+      "dark": { "bg": "#322814", "bg2": "#241c0d", "text": "#faf4e3", "border": "#947834", "accent": "#ebd078", "avatarBg": "#f7e3a6", "avatarText": "#3d2f0c" },
+      "light": { "bg": "#fcf8eb", "bg2": "#f7eed6", "text": "#42330f", "border": "#dec98e", "accent": "#9c7b1e", "avatarBg": "#f2e1ad", "avatarText": "#3d2e0b" }
+    },
+    {
+      "id": "cn-yuebai",
+      "name": "中国色 · 月白霜雪",
+      "enabled": true,
+      "preferredStyles": ["glass", "folded", "pill"],
+      "dark": { "bg": "#212936", "bg2": "#171d27", "text": "#eef4fc", "border": "#5c708f", "accent": "#b5cbe8", "avatarBg": "#d4e3f7", "avatarText": "#1b2636" },
+      "light": { "bg": "#f4f7fc", "bg2": "#e8eef7", "text": "#1c2738", "border": "#b5c4db", "accent": "#435d82", "avatarBg": "#d3e0f2", "avatarText": "#182333" }
+    },
+    {
+      "id": "cn-zitan",
+      "name": "中国色 · 紫檀沉香",
+      "enabled": true,
+      "preferredStyles": ["double", "scroll", "gradient"],
+      "dark": { "bg": "#311e2b", "bg2": "#22131d", "text": "#f7eaf3", "border": "#874e74", "accent": "#de95c5", "avatarBg": "#f0bfe0", "avatarText": "#3d1631" },
+      "light": { "bg": "#faf0f7", "bg2": "#f2e1ed", "text": "#401933", "border": "#d6a4c5", "accent": "#8c3d72", "avatarBg": "#e8c1db", "avatarText": "#3d1630" }
+    },
+    {
+      "id": "jp-matcha",
+      "name": "和风 · 宇治抹茶",
+      "enabled": true,
+      "preferredStyles": ["folded", "stamp", "pill"],
+      "dark": { "bg": "#222e1d", "bg2": "#172013", "text": "#eef5e9", "border": "#5c7d4d", "accent": "#a6d490", "avatarBg": "#cbe8bc", "avatarText": "#1d3014" },
+      "light": { "bg": "#f2f8ee", "bg2": "#e5f0de", "text": "#203317", "border": "#acc99d", "accent": "#497834", "avatarBg": "#c8e0bc", "avatarText": "#1d3014" }
+    },
+    {
+      "id": "jp-sakura",
+      "name": "和风 · 樱吹雪",
+      "enabled": true,
+      "preferredStyles": ["pill", "glass", "folded"],
+      "dark": { "bg": "#36202a", "bg2": "#27151d", "text": "#fceef4", "border": "#9e5977", "accent": "#faa5c8", "avatarBg": "#ffcce1", "avatarText": "#47192d" },
+      "light": { "bg": "#fef2f7", "bg2": "#fce3ed", "text": "#471c2f", "border": "#ebafc7", "accent": "#c2487a", "avatarBg": "#fccce0", "avatarText": "#45182b" }
+    },
+    {
+      "id": "jp-ajisai",
+      "name": "和风 · 紫阳花雨",
+      "enabled": true,
+      "preferredStyles": ["glass", "pill", "gradient"],
+      "dark": { "bg": "#21233d", "bg2": "#16182c", "text": "#eceeff", "border": "#5c63b0", "accent": "#a5adff", "avatarBg": "#c7ccff", "avatarText": "#1c204d" },
+      "light": { "bg": "#f0f2fe", "bg2": "#e2e5fc", "text": "#1f234d", "border": "#a8b0eb", "accent": "#4952b5", "avatarBg": "#c9cefa", "avatarText": "#1c204a" }
+    },
+    {
+      "id": "macaron-peach",
+      "name": "马卡龙 · 白桃乌龙",
+      "enabled": true,
+      "preferredStyles": ["pill", "glass", "stamp"],
+      "dark": { "bg": "#38241f", "bg2": "#291915", "text": "#fdf1ee", "border": "#a86656", "accent": "#ffb29e", "avatarBg": "#ffd0c4", "avatarText": "#4a2016" },
+      "light": { "bg": "#fef4f1", "bg2": "#fce6e0", "text": "#4a2319", "border": "#ebb2a2", "accent": "#bf5a3f", "avatarBg": "#fcd1c5", "avatarText": "#471f15" }
+    },
+    {
+      "id": "macaron-mint",
+      "name": "马卡龙 · 薄荷苏打",
+      "enabled": true,
+      "preferredStyles": ["pill", "glass", "card"],
+      "dark": { "bg": "#15302e", "bg2": "#0d2220", "text": "#e7faf8", "border": "#33877f", "accent": "#73e6db", "avatarBg": "#aaf5ee", "avatarText": "#0d3632" },
+      "light": { "bg": "#ecfaf8", "bg2": "#daf2ef", "text": "#103834", "border": "#88d1c9", "accent": "#188278", "avatarBg": "#b5ebe5", "avatarText": "#0e3632" }
+    },
+    {
+      "id": "cyber-magenta",
+      "name": "赛博 · 霓虹洋红",
+      "enabled": true,
+      "preferredStyles": ["neon", "gradient", "card"],
+      "dark": { "bg": "#2b1433", "bg2": "#1b0b22", "text": "#fbeaff", "border": "#a636cc", "accent": "#f075ff", "avatarBg": "#f7b3ff", "avatarText": "#3b0a47" },
+      "light": { "bg": "#fbf0fe", "bg2": "#f4defa", "text": "#3f104d", "border": "#d694eb", "accent": "#9c22bf", "avatarBg": "#eabef7", "avatarText": "#3b0d47" }
+    },
+    {
+      "id": "cyber-electric",
+      "name": "赛博 · 电光青蓝",
+      "enabled": true,
+      "preferredStyles": ["neon", "card", "glass"],
+      "dark": { "bg": "#0f2836", "bg2": "#091b26", "text": "#e5f8ff", "border": "#1c87b8", "accent": "#4cd3ff", "avatarBg": "#9be7ff", "avatarText": "#082d40" },
+      "light": { "bg": "#ebf9fe", "bg2": "#d8f1fc", "text": "#0d3142", "border": "#7dcbe8", "accent": "#0c77a3", "avatarBg": "#aee3f7", "avatarText": "#0a2e40" }
+    },
+    {
+      "id": "vintage-coffee",
+      "name": "复古 · 焦糖拿铁",
+      "enabled": true,
+      "preferredStyles": ["stamp", "folded", "double"],
+      "dark": { "bg": "#2e221b", "bg2": "#211712", "text": "#f7efe9", "border": "#85624e", "accent": "#deb297", "avatarBg": "#f0d0bc", "avatarText": "#3b2416" },
+      "light": { "bg": "#faf4f0", "bg2": "#f2e7df", "text": "#3d2618", "border": "#d4b39f", "accent": "#8c5738", "avatarBg": "#e8cbb8", "avatarText": "#3b2416" }
+    },
+    {
+      "id": "forest-pine",
+      "name": "森系 · 冷杉暮绿",
+      "enabled": true,
+      "preferredStyles": ["card", "double", "gradient"],
+      "dark": { "bg": "#182b23", "bg2": "#101e18", "text": "#e8f5ee", "border": "#3c755c", "accent": "#76cc9f", "avatarBg": "#a8e6c5", "avatarText": "#0f3021" },
+      "light": { "bg": "#edf7f1", "bg2": "#dceee3", "text": "#133324", "border": "#92c7ab", "accent": "#23734d", "avatarBg": "#bae3cc", "avatarText": "#103020" }
+    },
+    {
+      "id": "sunset-berry",
+      "name": "暮色 · 浆果葡萄酒",
+      "enabled": true,
+      "preferredStyles": ["gradient", "double", "neon"],
+      "dark": { "bg": "#331926", "bg2": "#24101a", "text": "#fae8f0", "border": "#913d65", "accent": "#eb7cb0", "avatarBg": "#f7b5d4", "avatarText": "#45112a" },
+      "light": { "bg": "#fcf0f5", "bg2": "#f7dfe9", "text": "#45142b", "border": "#de9cb9", "accent": "#a62e66", "avatarBg": "#f2bed5", "avatarText": "#421228" }
+    }
+  ]
+}

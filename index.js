@@ -10,6 +10,7 @@
 import { detectHostThemeMode } from './src/utils.js';
 import { getSettings, getSTContext } from './src/settings.js';
 import { loadDefaultPalettePack } from './src/palettes.js';
+import { injectCustomStylesCss } from './src/styles.js';
 import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
 
@@ -47,6 +48,18 @@ function applyGenderUpdateToDom(normName, gender) {
 }
 
 /**
+ * 提取某楼层 DOM 的默认发言角色名（用于纯双引号 /「」老聊天无姓名时自动归属）
+ */
+function getMessageSpeakerName(mesEl) {
+    if (!mesEl) return '';
+    const attr = mesEl.getAttribute('ch_name');
+    if (attr && attr.trim()) return attr.trim();
+    const nameNode = mesEl.querySelector('.name_text');
+    if (nameNode && nameNode.textContent) return nameNode.textContent.trim();
+    return '';
+}
+
+/**
  * 渲染指定楼层 ID 的消息
  */
 function renderMessageById(mesId, { streaming = false } = {}) {
@@ -59,6 +72,7 @@ function renderMessageById(mesId, { streaming = false } = {}) {
         streaming,
         themeMode: getEffectiveThemeMode(),
         messageSeed: `mes-${mesId}`,
+        fallbackSpeaker: getMessageSpeakerName(mesEl),
         onGenderUpdated: applyGenderUpdateToDom,
     });
 }
@@ -77,6 +91,7 @@ function renderLastMessageStreaming() {
         streaming: true,
         themeMode: getEffectiveThemeMode(),
         messageSeed: `mes-${mesId}`,
+        fallbackSpeaker: getMessageSpeakerName(last),
         onGenderUpdated: applyGenderUpdateToDom,
     });
 }
@@ -107,6 +122,7 @@ function renderAllVisibleMessages() {
                 streaming: false,
                 themeMode,
                 messageSeed: `mes-${mesId}`,
+                fallbackSpeaker: getMessageSpeakerName(mesEl),
                 onGenderUpdated: applyGenderUpdateToDom,
             });
         }
@@ -296,6 +312,7 @@ async function bootstrap() {
     try {
         await loadDefaultPalettePack();
         getSettings();
+        injectCustomStylesCss();
         initUI({ rerenderAll: triggerFullRefresh });
         bindHostEvents();
         setTimeout(() => renderAllVisibleMessages(), 350);
