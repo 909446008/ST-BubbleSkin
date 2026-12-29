@@ -522,6 +522,7 @@ export function buildBubbleElement({
     bodyNodes,
     bodyText,
     streaming = false,
+    isPreview = false,
     themeMode = 'dark',
     unknownIndex = 0,
     messageSeed = '',
@@ -549,7 +550,7 @@ export function buildBubbleElement({
     const moodResult = rawMood ? resolveMoodBucket(rawMood) : null;
     const genderInfo = resolveGender(visualKey, unknown);
 
-    if (!streaming && !unknown) {
+    if (!streaming && !isPreview && !unknown) {
         if (genderInfo.source === 'unknown') {
             scheduleGenderInference(visualKey, contextText, onGenderUpdated);
         }

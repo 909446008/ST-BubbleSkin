@@ -28,7 +28,8 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
     const overrides = s.characterOverrides || {};
     const curSessionGender = (g.sessionCache && g.sessionCache[chatKey]) || {};
 
-    // 1) 收集当前对话出场角色 + 本对话手动加入角色 + 全局角色
+    // 1) 收集当前对话出场角色 + 净化历史预览误写入的样式名假角色
+    const inChatDomNorms = new Set();
     const inChatNorms = new Set();
     const displayMap = new Map();
     try {
@@ -36,11 +37,28 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
             const norm = el.dataset.stbsNorm || '';
             const disp = el.dataset.stbsName || norm;
             if (norm && disp !== '未知') {
+                inChatDomNorms.add(norm);
                 inChatNorms.add(norm);
                 if (!displayMap.has(norm)) displayMap.set(norm, disp);
             }
         });
     } catch { /* ignore */ }
+
+    const styleGhostNames = new Set();
+    styles.forEach((st) => {
+        if (!st?.name) return;
+        styleGhostNames.add(normalizeName(st.name));
+        styleGhostNames.add(normalizeName(st.name.slice(0, 4)));
+    });
+    let purgedGhosts = false;
+    Object.keys(curSessionGender).forEach((norm) => {
+        if (norm && styleGhostNames.has(norm) && !inChatDomNorms.has(norm) && !overrides[norm]) {
+            delete curSessionGender[norm];
+            purgedGhosts = true;
+        }
+    });
+    if (purgedGhosts) saveSettings();
+
     Object.keys(curSessionGender).forEach((norm) => {
         if (norm) { inChatNorms.add(norm); if (!displayMap.has(norm)) displayMap.set(norm, norm); }
     });
@@ -58,12 +76,14 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
         return true;
     });
 
-    // 顶部筛选 + 添加角色 + 全员随机
+    const aliasEntries = Object.entries(s.aliases || {});
+
+    // 顶部筛选（含置顶直达「称呼归并」）+ 添加角色 + 全员随机
     const card = document.createElement('div');
     card.className = 'stbs-card';
     card.innerHTML = `
         <div class="stbs-card-title">
-            <span>角色列表（${visibleList.length}）</span>
+            <span>${charScope === 'alias' ? '称呼归并与识别' : `角色列表（${visibleList.length}）`}</span>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-ch-reroll-all">重新随机</button>
                 ${s.globalSeedSalt ? '<button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ch-reset-salt">重置随机</button>' : ''}
@@ -74,11 +94,9 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
                 <button type="button" class="stbs-pill stbs-cs-pill ${charScope === 'chat' ? 'active' : ''}" data-sc="chat">当前对话</button>
                 <button type="button" class="stbs-pill stbs-cs-pill ${charScope === 'global' ? 'active' : ''}" data-sc="global">全局人物</button>
                 <button type="button" class="stbs-pill stbs-cs-pill ${charScope === 'all' ? 'active' : ''}" data-sc="all">全部</button>
+                <button type="button" class="stbs-pill stbs-cs-pill ${charScope === 'alias' ? 'active' : ''}" data-sc="alias">称呼归并${aliasEntries.length ? ` (${aliasEntries.length})` : ''}</button>
             </div>
-            <div style="display:flex; gap:6px; flex:1; min-width:160px;">
-                <input class="stbs-input" id="stbs-ch-name" placeholder="添加角色名" style="flex:1;" />
-                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ch-add">+ 添加</button>
-            </div>
+            ${charScope !== 'alias' ? `<div style="display:flex; gap:6px; flex:1; min-width:150px;"><input class="stbs-input" id="stbs-ch-name" placeholder="添加角色名" style="flex:1;" /><button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ch-add">+ 添加</button></div>` : ''}
         </div>
         <div id="stbs-ch-list" style="display:flex; flex-direction:column; gap:7px;"></div>
     `;
@@ -93,21 +111,61 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
     };
     const resetSalt = card.querySelector('#stbs-ch-reset-salt');
     if (resetSalt) resetSalt.onclick = () => { getSettings().globalSeedSalt = ''; saveSettings(); onRerenderAll(); renderModalContent(); };
-    card.querySelector('#stbs-ch-add').onclick = () => {
-        const norm = normalizeName(card.querySelector('#stbs-ch-name').value.trim());
-        if (!norm) return notify('请输入角色名称', 'warning');
-        const cur = getSettings();
-        if (!cur.characterOverrides[norm]) cur.characterOverrides[norm] = { seenChats: [chatKey] };
-        else {
-            if (!Array.isArray(cur.characterOverrides[norm].seenChats)) cur.characterOverrides[norm].seenChats = [];
-            if (!cur.characterOverrides[norm].seenChats.includes(chatKey)) cur.characterOverrides[norm].seenChats.push(chatKey);
-        }
-        if (charScope === 'global') cur.characterOverrides[norm].isGlobal = true;
-        expandedNorms.add(norm);
-        saveSettings(); renderModalContent();
-    };
+    const addCharBtn = card.querySelector('#stbs-ch-add');
+    if (addCharBtn) {
+        addCharBtn.onclick = () => {
+            const norm = normalizeName(card.querySelector('#stbs-ch-name').value.trim());
+            if (!norm) return notify('请输入角色名称', 'warning');
+            const cur = getSettings();
+            if (!cur.characterOverrides[norm]) cur.characterOverrides[norm] = { seenChats: [chatKey] };
+            else {
+                if (!Array.isArray(cur.characterOverrides[norm].seenChats)) cur.characterOverrides[norm].seenChats = [];
+                if (!cur.characterOverrides[norm].seenChats.includes(chatKey)) cur.characterOverrides[norm].seenChats.push(chatKey);
+            }
+            if (charScope === 'global') cur.characterOverrides[norm].isGlobal = true;
+            expandedNorms.add(norm);
+            saveSettings(); renderModalContent();
+        };
+    }
 
     const listEl = card.querySelector('#stbs-ch-list');
+    if (charScope === 'alias') {
+        listEl.innerHTML = `
+            <div class="stbs-grid-2">
+                <label class="stbs-switch"><input type="checkbox" id="stbs-al-auto" ${s.aliasAutoMatch !== false ? 'checked' : ''} /> 自动识别昵称敬称</label>
+                <label class="stbs-switch"><input type="checkbox" id="stbs-al-ai" ${s.aliasAiInfer ? 'checked' : ''} /> AI 辅助别名识别</label>
+                <label class="stbs-switch"><input type="checkbox" id="stbs-g-autorec" ${g.autoRecord ? 'checked' : ''} /> 记住当前会话性别</label>
+                <label class="stbs-switch"><input type="checkbox" id="stbs-g-ai" ${g.aiInferEnabled ? 'checked' : ''} /> AI 辅助性别识别</label>
+            </div>
+            <div class="stbs-row">
+                <input class="stbs-input" id="stbs-al-from" placeholder="别名，如：晚晚" style="flex:1; min-width:90px;" />
+                <span class="stbs-muted">→</span>
+                <input class="stbs-input" id="stbs-al-to" placeholder="主名，如：林晚" style="flex:1; min-width:90px;" />
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-al-add">绑定</button>
+            </div>
+            ${aliasEntries.length > 0
+                ? `<div style="display:flex; gap:6px; flex-wrap:wrap;">${aliasEntries.map(([a, b]) => `<span class="stbs-pill">${escapeHtml(a)} → ${escapeHtml(b)} <button type="button" class="stbs-al-del" data-a="${escapeHtml(a)}" style="border:none;background:none;color:inherit;cursor:pointer;padding:0 0 0 4px;">×</button></span>`).join('')}</div>`
+                : '<div class="stbs-muted">暂无手动别名绑定</div>'}
+        `;
+        listEl.querySelector('#stbs-al-auto').onchange = (e) => { getSettings().aliasAutoMatch = e.target.checked; saveSettings(); onRerenderAll(); };
+        listEl.querySelector('#stbs-al-ai').onchange = (e) => { getSettings().aliasAiInfer = e.target.checked; saveSettings(); };
+        listEl.querySelector('#stbs-g-autorec').onchange = (e) => { getSettings().gender.autoRecord = e.target.checked; saveSettings(); };
+        listEl.querySelector('#stbs-g-ai').onchange = (e) => { getSettings().gender.aiInferEnabled = e.target.checked; saveSettings(); };
+        listEl.querySelector('#stbs-al-add').onclick = () => {
+            const from = normalizeName(listEl.querySelector('#stbs-al-from').value.trim());
+            const to = normalizeName(listEl.querySelector('#stbs-al-to').value.trim());
+            if (!from || !to || from === to) return notify('请填写有效的别名与主名', 'warning');
+            const cur = getSettings();
+            if (!cur.aliases) cur.aliases = {};
+            cur.aliases[from] = to;
+            cur.aliasBlocklist = (cur.aliasBlocklist || []).filter((x) => x !== from);
+            saveSettings(); onRerenderAll(); renderModalContent();
+        };
+        listEl.querySelectorAll('.stbs-al-del').forEach((btn) => {
+            btn.onclick = () => { delete getSettings().aliases[btn.dataset.a]; saveSettings(); onRerenderAll(); renderModalContent(); };
+        });
+        return;
+    }
     if (visibleList.length === 0) {
         listEl.innerHTML = `<div class="stbs-muted">${charScope === 'global' ? '暂无全局人物（展开任意角色点「设为全局」即可跨对话保留）' : '当前对话暂无已识别角色'}</div>`;
     } else {
@@ -235,43 +293,4 @@ export function renderCharsUnifiedSub(body, { previewFocusChar, setPreviewChar, 
             listEl.appendChild(row);
         });
     }
-
-    // 2) 识别与称呼归并（合并后的极简卡片）
-    const optCard = document.createElement('div');
-    optCard.className = 'stbs-card';
-    const aliasEntries = Object.entries(s.aliases || {});
-    optCard.innerHTML = `
-        <div class="stbs-card-title"><span>识别与称呼归并</span></div>
-        <div class="stbs-grid-2">
-            <label class="stbs-switch"><input type="checkbox" id="stbs-g-autorec" ${g.autoRecord ? 'checked' : ''} /> 记住当前会话性别</label>
-            <label class="stbs-switch"><input type="checkbox" id="stbs-g-ai" ${g.aiInferEnabled ? 'checked' : ''} /> AI 辅助性别识别</label>
-            <label class="stbs-switch"><input type="checkbox" id="stbs-al-auto" ${s.aliasAutoMatch !== false ? 'checked' : ''} /> 自动识别昵称敬称</label>
-            <label class="stbs-switch"><input type="checkbox" id="stbs-al-ai" ${s.aliasAiInfer ? 'checked' : ''} /> AI 辅助别名识别</label>
-        </div>
-        <div class="stbs-row">
-            <input class="stbs-input" id="stbs-al-from" placeholder="别名，如：晚晚" style="flex:1; min-width:90px;" />
-            <span class="stbs-muted">→</span>
-            <input class="stbs-input" id="stbs-al-to" placeholder="主名，如：林晚" style="flex:1; min-width:90px;" />
-            <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-al-add">绑定</button>
-        </div>
-        ${aliasEntries.length > 0 ? `<div style="display:flex; gap:6px; flex-wrap:wrap;">${aliasEntries.map(([a, b]) => `<span class="stbs-pill">${escapeHtml(a)} → ${escapeHtml(b)} <button type="button" class="stbs-al-del" data-a="${escapeHtml(a)}" style="border:none;background:none;color:inherit;cursor:pointer;padding:0 0 0 4px;">×</button></span>`).join('')}</div>` : ''}
-    `;
-    body.appendChild(optCard);
-    optCard.querySelector('#stbs-g-autorec').onchange = (e) => { getSettings().gender.autoRecord = e.target.checked; saveSettings(); };
-    optCard.querySelector('#stbs-g-ai').onchange = (e) => { getSettings().gender.aiInferEnabled = e.target.checked; saveSettings(); };
-    optCard.querySelector('#stbs-al-auto').onchange = (e) => { getSettings().aliasAutoMatch = e.target.checked; saveSettings(); onRerenderAll(); };
-    optCard.querySelector('#stbs-al-ai').onchange = (e) => { getSettings().aliasAiInfer = e.target.checked; saveSettings(); };
-    optCard.querySelector('#stbs-al-add').onclick = () => {
-        const from = normalizeName(optCard.querySelector('#stbs-al-from').value.trim());
-        const to = normalizeName(optCard.querySelector('#stbs-al-to').value.trim());
-        if (!from || !to || from === to) return notify('请填写有效的别名与主名', 'warning');
-        const cur = getSettings();
-        if (!cur.aliases) cur.aliases = {};
-        cur.aliases[from] = to;
-        cur.aliasBlocklist = (cur.aliasBlocklist || []).filter((x) => x !== from);
-        saveSettings(); onRerenderAll(); renderModalContent();
-    };
-    optCard.querySelectorAll('.stbs-al-del').forEach((btn) => {
-        btn.onclick = () => { delete getSettings().aliases[btn.dataset.a]; saveSettings(); onRerenderAll(); renderModalContent(); };
-    });
 }

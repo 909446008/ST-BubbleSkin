@@ -66,7 +66,7 @@ import { buildAvatarPromptWithAI, generateAvatarImage } from './image-gen.js';
 import { saveAvatarBlob, deleteAvatarBlob, isIdbRef, idbRefToKey, collectUsedAvatarRefs, resolveIdbAvatarUrl } from './avatar-store.js';
 import { openAvatarLightbox, openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
 
-const APP_VERSION = 'v2.7.0';
+const APP_VERSION = 'v2.7.1';
 const DEFAULT_PREVIEW_SAMPLE = `酒馆的木门被推开，风铃轻响了一声。
 [[BUBBLE|type=对白|name=林晚|mood=温柔]]
 外面雨这么大，快进来烤烤火吧。
@@ -1063,7 +1063,7 @@ function renderLiveCanvas() {
         ];
         items.forEach((it) => {
             if (previewFilter !== 'all' && it.type !== previewFilter) return;
-            const el = buildBubbleElement({ type: it.type, rawName: it.name, rawMood: it.mood, bodyText: it.text, themeMode: effMode });
+            const el = buildBubbleElement({ type: it.type, rawName: it.name, rawMood: it.mood, bodyText: it.text, themeMode: effMode, isPreview: true });
             applyPreviewOverrides(el, { styleId: '__preview__', palette: pal, effMode });
             body.appendChild(el);
         });
@@ -1102,6 +1102,7 @@ function renderLiveCanvas() {
                 rawMood: it.mood,
                 bodyText: it.text,
                 themeMode: effMode,
+                isPreview: true,
             });
             applyPreviewOverrides(el, {
                 styleId: previewFocusStyleId,
@@ -1132,6 +1133,7 @@ function renderLiveCanvas() {
             rawMood: item.mood,
             bodyText: item.body,
             themeMode: effMode,
+            isPreview: true,
         });
         applyPreviewOverrides(el, {
             styleId: previewFocusStyleId,
@@ -1535,6 +1537,7 @@ function renderVisualStylesSub(body) {
             rawMood: '',
             bodyText: st.desc || st.name,
             themeMode: effMode,
+            isPreview: true,
         });
         applyPreviewOverrides(mini, { styleId: st.id, palette: samplePal, motionId: 'none', effMode });
         card.querySelector('.stbs-mini-stage').appendChild(mini);
