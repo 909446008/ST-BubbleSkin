@@ -200,6 +200,20 @@ export function createDefaultSettings() {
         modalRect: null,
         /** 右侧预览区自定义样例文本（为空则使用内置剧情样例） */
         previewSampleText: '',
+        /** 排版与显示元素控制 */
+        density: 'normal', // compact | normal | relaxed
+        showAvatar: true,
+        showGenderBadge: true,
+        showMoodBadge: true,
+        avatarMode: 'auto_card', // auto_card | glyph
+        narrationStyle: 'none', // none | line | paper
+        inlineExtract: true,
+        /** 角色别名归并（自动启发式 + 手动映射 + 可选 AI 会话级归并） */
+        aliasAutoMatch: true,
+        aliasAiInfer: false,
+        aliases: {},
+        aliasSessionCache: {},
+        aliasBlocklist: [],
         /** 样式启用状态与自定义/AI 生成样式池 */
         disabledStyles: [],
         customStyles: [],

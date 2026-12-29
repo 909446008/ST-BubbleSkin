@@ -16,7 +16,20 @@ import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.1.0';
+const ASSET_VERSION = '2.2.0';
+
+function syncDisplayRootClasses() {
+    const s = getSettings();
+    const html = document.documentElement;
+    html.classList.remove('stbs-dens-compact', 'stbs-dens-relaxed', 'stbs-narr-line', 'stbs-narr-paper');
+    if (s.density === 'compact') html.classList.add('stbs-dens-compact');
+    else if (s.density === 'relaxed') html.classList.add('stbs-dens-relaxed');
+    html.classList.toggle('stbs-hide-avatar', s.showAvatar === false);
+    html.classList.toggle('stbs-hide-heart', s.showGenderBadge === false);
+    html.classList.toggle('stbs-hide-mood', s.showMoodBadge === false);
+    if (s.narrationStyle === 'line') html.classList.add('stbs-narr-line');
+    else if (s.narrationStyle === 'paper') html.classList.add('stbs-narr-paper');
+}
 
 /**
  * 强制加载带版本号的 style.css，彻底绕过 Safari / 浏览器对无 query 样式表的陈旧缓存
@@ -196,6 +209,7 @@ function renderAllVisibleMessages() {
     const themeMode = getEffectiveThemeMode();
     syncUITheme();
     syncMotionRootClasses();
+    syncDisplayRootClasses();
     document.documentElement.classList.toggle('stbs-paused', !settings.enabled);
     if (!settings.enabled) return;
 
@@ -235,6 +249,7 @@ async function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
     const { resolveCharacterVisual, resolveMoodBucket } = await import('./src/palettes.js');
     const { isUnknownName, normalizeName } = await import('./src/utils.js');
     const { resolveGender } = await import('./src/gender.js');
+    const { resolveCanonicalName, resolveAvatarImageUrl } = await import('./src/aliases.js');
     const settings = getSettings();
     const ctx = getSTContext();
     const userName = ctx?.name1 || '';
@@ -246,34 +261,37 @@ async function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
         const rawMood = bbl.dataset.stbsMood || '';
         const unknown = isUnknownName(displayName);
         const uIdx = unknown ? unknownCounter++ : 0;
+        const canonical = unknown ? '' : (resolveCanonicalName(displayName) || normalizeName(displayName));
+        const visualKey = canonical || displayName;
 
         const { palette, style } = resolveCharacterVisual({
-            rawName: displayName,
+            rawName: visualKey,
             isUnknown: unknown,
             unknownIndex: uIdx,
             messageSeed,
         });
         const moodResult = rawMood ? resolveMoodBucket(rawMood) : null;
-        const genderInfo = resolveGender(displayName, unknown);
+        const genderInfo = resolveGender(visualKey, unknown);
 
         const isUserBubble = Boolean(
             settings.alignUserRight &&
             userName &&
             !unknown &&
-            normalizeName(displayName) === normalizeName(userName),
+            canonical === normalizeName(userName),
         );
 
         const isStreaming = bbl.classList.contains('stbs-streaming');
         const thoughtStyle = settings.thoughtAvatarStyle || 'quiet';
         const motionInfo = resolveBubbleMotion({
             type,
-            rawName: displayName,
+            rawName: visualKey,
             isUnknown: unknown,
             unknownIndex: uIdx,
             styleId: style?.id || 'pill',
             preferredMotion: style?.preferredMotion || '',
             messageSeed,
         });
+        bbl.dataset.stbsNorm = canonical;
         bbl.className = [
             'stbs-bubble',
             type === 'thought' ? 'stbs-thought' : 'stbs-dialogue',
@@ -317,6 +335,27 @@ async function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
 
         const heart = bbl.querySelector('.stbs-heart');
         if (heart) heart.className = `stbs-heart stbs-heart-${genderInfo.gender}`;
+
+        const avEl = bbl.querySelector('.stbs-avatar');
+        if (avEl) {
+            const oldImg = avEl.querySelector('.stbs-avatar-img');
+            const imgUrl = !unknown ? resolveAvatarImageUrl(canonical, displayName) : '';
+            if (imgUrl) {
+                if (oldImg) {
+                    if (oldImg.getAttribute('src') !== imgUrl) oldImg.src = imgUrl;
+                } else {
+                    const img = document.createElement('img');
+                    img.className = 'stbs-avatar-img';
+                    img.src = imgUrl;
+                    img.alt = displayName;
+                    img.loading = 'lazy';
+                    img.onerror = () => img.remove();
+                    avEl.appendChild(img);
+                }
+            } else if (oldImg) {
+                oldImg.remove();
+            }
+        }
     });
 }
 
@@ -429,10 +468,11 @@ async function bootstrap() {
         getSettings();
         injectCustomStylesCss();
         syncMotionRootClasses();
+        syncDisplayRootClasses();
         initUI({ rerenderAll: triggerFullRefresh });
         bindHostEvents();
         setTimeout(() => renderAllVisibleMessages(), 350);
-        console.log(MODULE_TAG, '已就绪 (v2.1.0)');
+        console.log(MODULE_TAG, '已就绪 (v2.2.0)');
     } catch (err) {
         console.error(MODULE_TAG, '初始化失败:', err);
     }

@@ -181,9 +181,10 @@ export function contrastRatio(colorA, colorB) {
 }
 
 /**
- * 自动探测当前酒馆/Luker 页面实际是夜间模式还是日间模式
- * 优先测量 #chat / #sheld / body 的真实计算背景色相对亮度，
- * 若全透明则回退到 prefers-color-scheme。
+ * 自动探测当前酒馆/Luker 页面实际是深色还是浅色模式：
+ * 1. 优先测 #chat / #sheld / body 的不透明背景色亮度
+ * 2. 若皮肤使用透明底 + 壁纸图，则读取正文文字颜色 / --SmartThemeBodyColor 亮度反推（亮字=深色皮，暗字=浅色皮）
+ * 3. 最后回退系统 prefers-color-scheme
  * @returns {'dark' | 'light'}
  */
 export function detectHostThemeMode() {
@@ -197,10 +198,27 @@ export function detectHostThemeMode() {
     for (const el of candidates) {
         const style = window.getComputedStyle(el);
         const bg = parseColor(style.backgroundColor);
-        if (bg && bg.a >= 0.25) {
+        if (bg && bg.a >= 0.45) {
             return relativeLuminance(bg) < 0.36 ? 'dark' : 'light';
         }
     }
+
+    // 透明壁纸皮肤：优先用文字颜色亮度反推（避免暗色壁纸+浅色系统误判）
+    try {
+        const rootStyle = window.getComputedStyle(document.documentElement);
+        const themeVar = rootStyle.getPropertyValue('--SmartThemeBodyColor').trim();
+        const varColor = parseColor(themeVar);
+        if (varColor && varColor.a >= 0.4) {
+            return relativeLuminance(varColor) > 0.42 ? 'dark' : 'light';
+        }
+        for (const el of candidates) {
+            const fg = parseColor(window.getComputedStyle(el).color);
+            if (fg && fg.a >= 0.4) {
+                return relativeLuminance(fg) > 0.42 ? 'dark' : 'light';
+            }
+        }
+    } catch { /* ignore */ }
+
     if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
         return 'light';
     }

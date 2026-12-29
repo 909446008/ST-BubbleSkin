@@ -113,6 +113,46 @@
     font-size: 13.5px;
     letter-spacing: -0.03em;
 }
+.stbs-avatar-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+    z-index: 2;
+    pointer-events: none;
+}
+
+/* 排版密度（紧凑 / 宽松）与元素显隐开关 */
+html.stbs-dens-compact .stbs-bubble { margin: 7px 0; gap: 8px; }
+html.stbs-dens-compact .stbs-body { padding: 7px 11px; font-size: 0.94em; line-height: 1.52; }
+html.stbs-dens-compact .stbs-avatar { width: 34px; height: 34px; font-size: 14px; }
+html.stbs-dens-relaxed .stbs-bubble { margin: 18px 0; gap: 13px; }
+html.stbs-dens-relaxed .stbs-body { padding: 13px 17px; font-size: 1.03em; line-height: 1.78; }
+
+html.stbs-hide-avatar .stbs-avatar { display: none !important; }
+html.stbs-hide-avatar .stbs-col { max-width: min(78ch, 100%); }
+html.stbs-hide-heart .stbs-heart { display: none !important; }
+html.stbs-hide-mood .stbs-mood { display: none !important; }
+
+/* 可选旁白轻样式（细线 / 纸底） */
+html.stbs-narr-line .stbs-narration {
+    margin: 9px 0;
+    padding: 4px 0 4px 12px;
+    border-left: 2px solid color-mix(in srgb, currentColor 28%, transparent);
+    opacity: 0.86;
+    line-height: 1.7;
+}
+html.stbs-narr-paper .stbs-narration {
+    margin: 10px 0;
+    padding: 8px 13px;
+    border-radius: 10px;
+    background: color-mix(in srgb, currentColor 6%, transparent);
+    border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    opacity: 0.92;
+    line-height: 1.72;
+}
 
 /* 性别小爱心：女性红 / 男性蓝 / 未知灰 */
 .stbs-heart {

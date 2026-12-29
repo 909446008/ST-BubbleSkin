@@ -62,7 +62,7 @@ import {
 import { bindPanelGestures } from './panel-gestures.js';
 import { renderVisualStyleEditor } from './style-editor.js';
 
-const APP_VERSION = 'v2.1.0';
+const APP_VERSION = 'v2.2.0';
 const DEFAULT_PREVIEW_SAMPLE = `酒馆的木门被推开，风铃轻响了一声。
 [[BUBBLE|type=对白|name=林晚|mood=温柔]]
 外面雨这么大，快进来烤烤火吧。
@@ -422,14 +422,17 @@ function openQuickPopover(bubble, rect, displayName, norm) {
     const currentMotionOv = bblType === 'thought' ? ov.thoughtMotion : ov.dialogueMotion;
     const currentGender = ov.gender || resolveGender(displayName, false).gender;
 
+    const rawNorm = bubble.dataset.stbsRawNorm || norm;
+    const isAliased = rawNorm && rawNorm !== norm;
     const pop = document.createElement('div');
     pop.id = 'stbs-quick-pop';
     if (getEffectiveThemeMode() === 'light') pop.classList.add('stbs-ui-light');
     pop.innerHTML = `
         <div class="stbs-qp-head">
-            <span class="stbs-qp-title">${escapeHtml(displayName)}</span>
+            <span class="stbs-qp-title">${escapeHtml(displayName)}${isAliased ? ` <small style="opacity:.65;">→ ${escapeHtml(norm)}</small>` : ''}</span>
             <button type="button" class="stbs-qp-close" aria-label="关闭">×</button>
         </div>
+        ${isAliased ? '<div class="stbs-qp-row"><button type="button" class="stbs-btn stbs-btn-sm" id="stbs-qp-unalias">拆开别名归并</button></div>' : ''}
         <div class="stbs-qp-row">
             <label>配色</label>
             <select id="stbs-qp-palette">
@@ -453,6 +456,10 @@ function openQuickPopover(bubble, rect, displayName, norm) {
             </select>
         </div>
         <div class="stbs-qp-row">
+            <label>头像图片链接（留空自动）</label>
+            <input class="stbs-input" id="stbs-qp-avatar" placeholder="https://..." value="${escapeHtml(ov.avatarUrl || '')}" />
+        </div>
+        <div class="stbs-qp-row">
             <label>性别</label>
             <div class="stbs-qp-gender-group">
                 <button type="button" class="stbs-qp-gbtn ${currentGender === 'female' ? 'active' : ''}" data-g="female">女</button>
@@ -460,9 +467,11 @@ function openQuickPopover(bubble, rect, displayName, norm) {
                 <button type="button" class="stbs-qp-gbtn ${currentGender === 'unknown' ? 'active' : ''}" data-g="unknown">未知</button>
             </div>
         </div>
+        <div id="stbs-qp-custom-slot"></div>
         <div class="stbs-qp-actions">
             <button type="button" class="stbs-btn-primary" id="stbs-qp-reroll">重新随机</button>
-            <button type="button" id="stbs-qp-open-all">更多设置</button>
+            <button type="button" id="stbs-qp-custom-style">定制样式</button>
+            <button type="button" id="stbs-qp-open-all">更多</button>
         </div>
     `;
 
@@ -497,6 +506,45 @@ function openQuickPopover(bubble, rect, displayName, norm) {
     };
 
     pop.querySelector('.stbs-qp-close').onclick = closeQuickPopover;
+    const unaliasBtn = pop.querySelector('#stbs-qp-unalias');
+    if (unaliasBtn) {
+        unaliasBtn.onclick = () => {
+            const cur = getSettings();
+            if (cur.aliases) delete cur.aliases[rawNorm];
+            if (!Array.isArray(cur.aliasBlocklist)) cur.aliasBlocklist = [];
+            if (!cur.aliasBlocklist.includes(rawNorm)) cur.aliasBlocklist.push(rawNorm);
+            saveSettings(); onRerenderAll(); closeQuickPopover();
+            notify(`已拆分「${displayName}」`);
+        };
+    }
+    pop.querySelector('#stbs-qp-avatar').onchange = (ev) => {
+        const target = ensureOv();
+        const url = ev.target.value.trim();
+        if (url) target.avatarUrl = url; else delete target.avatarUrl;
+        saveSettings(); onRerenderAll();
+    };
+    pop.querySelector('#stbs-qp-custom-style').onclick = () => {
+        const slot = pop.querySelector('#stbs-qp-custom-slot');
+        if (slot.innerHTML) { slot.innerHTML = ''; injectCustomStylesCss(); return; }
+        pop.style.width = '340px';
+        const curStyleObj = styles.find((x) => x.id === ov.styleId && x.isCustom) || null;
+        renderVisualStyleEditor(slot, {
+            existing: curStyleObj || { name: `${displayName}专属`, badge: '专属' },
+            notify,
+            onPreview: (draft) => {
+                injectCustomStylesCss(draft);
+                document.querySelectorAll(`.stbs-bubble[data-stbs-norm="${CSS.escape(norm)}"]`).forEach((el) => {
+                    el.className = el.className.replace(/stbs-style-[^\s]+/, 'stbs-style-__preview__');
+                });
+            },
+            onCancel: () => { injectCustomStylesCss(); onRerenderAll(); },
+            onSaved: (saved) => {
+                ensureOv().styleId = saved.id;
+                saveSettings(); onRerenderAll(); closeQuickPopover();
+                notify(`已为「${displayName}」应用专属样式`, 'success');
+            },
+        });
+    };
     pop.querySelector('#stbs-qp-palette').onchange = (ev) => {
         const target = ensureOv();
         if (ev.target.value) target.paletteId = ev.target.value; else delete target.paletteId;
@@ -1101,6 +1149,52 @@ function renderVisualBaseSub(body) {
         };
         inp.click();
     };
+
+    const layoutCard = document.createElement('div');
+    layoutCard.className = 'stbs-card';
+    layoutCard.innerHTML = `
+        <div class="stbs-card-title"><span>排版与显示</span></div>
+        <div class="stbs-row">
+            <span style="font-size:12px; color:var(--stbs-ui-muted);">气泡密度</span>
+            <div class="stbs-pills">
+                ${[['compact', '紧凑'], ['normal', '标准'], ['relaxed', '宽松']].map(([k, lb]) => `<button type="button" class="stbs-pill stbs-dens-pill ${(s.density || 'normal') === k ? 'active' : ''}" data-d="${k}">${lb}</button>`).join('')}
+            </div>
+        </div>
+        <div class="stbs-row">
+            <span style="font-size:12px; color:var(--stbs-ui-muted);">头像来源</span>
+            <div class="stbs-pills">
+                <button type="button" class="stbs-pill stbs-avm-pill ${(s.avatarMode || 'auto_card') === 'auto_card' ? 'active' : ''}" data-v="auto_card">优先角色图</button>
+                <button type="button" class="stbs-pill stbs-avm-pill ${s.avatarMode === 'glyph' ? 'active' : ''}" data-v="glyph">仅文字</button>
+            </div>
+        </div>
+        <div class="stbs-row">
+            <span style="font-size:12px; color:var(--stbs-ui-muted);">旁白样式</span>
+            <div class="stbs-pills">
+                ${[['none', '无'], ['line', '细线'], ['paper', '纸底']].map(([k, lb]) => `<button type="button" class="stbs-pill stbs-narr-pill ${(s.narrationStyle || 'none') === k ? 'active' : ''}" data-n="${k}">${lb}</button>`).join('')}
+            </div>
+        </div>
+        <div class="stbs-grid-2">
+            <label class="stbs-switch"><input type="checkbox" id="stbs-opt-show-av" ${s.showAvatar !== false ? 'checked' : ''} /> 显示头像</label>
+            <label class="stbs-switch"><input type="checkbox" id="stbs-opt-show-heart" ${s.showGenderBadge !== false ? 'checked' : ''} /> 显示性别角标</label>
+            <label class="stbs-switch"><input type="checkbox" id="stbs-opt-show-mood" ${s.showMoodBadge !== false ? 'checked' : ''} /> 显示心情色标</label>
+            <label class="stbs-switch"><input type="checkbox" id="stbs-opt-inline" ${s.inlineExtract !== false ? 'checked' : ''} /> 提取行内混排对白</label>
+        </div>
+    `;
+    body.appendChild(layoutCard);
+
+    layoutCard.querySelectorAll('.stbs-dens-pill').forEach((btn) => {
+        btn.onclick = () => { getSettings().density = btn.dataset.d; saveSettings(); onRerenderAll(); renderModalContent(); };
+    });
+    layoutCard.querySelectorAll('.stbs-avm-pill').forEach((btn) => {
+        btn.onclick = () => { getSettings().avatarMode = btn.dataset.v; saveSettings(); onRerenderAll(); renderModalContent(); };
+    });
+    layoutCard.querySelectorAll('.stbs-narr-pill').forEach((btn) => {
+        btn.onclick = () => { getSettings().narrationStyle = btn.dataset.n; saveSettings(); onRerenderAll(); renderModalContent(); };
+    });
+    layoutCard.querySelector('#stbs-opt-show-av').onchange = (e) => { getSettings().showAvatar = e.target.checked; saveSettings(); onRerenderAll(); };
+    layoutCard.querySelector('#stbs-opt-show-heart').onchange = (e) => { getSettings().showGenderBadge = e.target.checked; saveSettings(); onRerenderAll(); };
+    layoutCard.querySelector('#stbs-opt-show-mood').onchange = (e) => { getSettings().showMoodBadge = e.target.checked; saveSettings(); onRerenderAll(); };
+    layoutCard.querySelector('#stbs-opt-inline').onchange = (e) => { getSettings().inlineExtract = e.target.checked; triggerRuleReparse(); renderLiveCanvas(); };
 
     const curLimit = Number(s.renderLimit);
     const limitVal = Number.isFinite(curLimit) && curLimit >= 0 ? curLimit : 4;
@@ -2159,7 +2253,15 @@ function renderCharsListSub(body) {
                     <option value="unknown" ${ov.gender === 'unknown' ? 'selected' : ''}>性别：未知</option>
                 </select>
             </div>
+            <input class="stbs-input stbs-ov-av" placeholder="自定义头像图片链接（选填）" value="${escapeHtml(ov.avatarUrl || '')}" />
         `;
+        row.querySelector('.stbs-ov-av').onchange = (e) => {
+            const t = ensureOv();
+            const u = e.target.value.trim();
+            if (u) t.avatarUrl = u; else delete t.avatarUrl;
+            previewFocusChar = displayName;
+            saveSettings(); onRerenderAll(); renderModalContent();
+        };
         row.querySelector('.stbs-ov-preview').onclick = () => {
             previewFocusChar = previewFocusChar === displayName ? '' : displayName;
             previewFocusStyleId = '';
@@ -2187,6 +2289,49 @@ function renderCharsListSub(body) {
             };
         }
         listEl.appendChild(row);
+    });
+
+    // 别名归并卡片
+    const aliasCard = document.createElement('div');
+    aliasCard.className = 'stbs-card';
+    const aliasEntries = Object.entries(s.aliases || {});
+    aliasCard.innerHTML = `
+        <div class="stbs-card-title"><span>称呼归并</span></div>
+        <div class="stbs-grid-2">
+            <label class="stbs-switch"><input type="checkbox" id="stbs-al-auto" ${s.aliasAutoMatch !== false ? 'checked' : ''} /> 自动识别昵称与敬称</label>
+            <label class="stbs-switch"><input type="checkbox" id="stbs-al-ai" ${s.aliasAiInfer ? 'checked' : ''} /> AI 辅助识别别名</label>
+        </div>
+        <div class="stbs-row">
+            <input class="stbs-input" id="stbs-al-from" placeholder="别名，如：晚晚" style="flex:1; min-width:100px;" />
+            <span class="stbs-muted">→</span>
+            <input class="stbs-input" id="stbs-al-to" placeholder="归并至，如：林晚" style="flex:1; min-width:100px;" />
+            <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-al-add">绑定</button>
+        </div>
+        <div id="stbs-al-list" style="display:flex; flex-direction:column; gap:6px;">
+            ${aliasEntries.length === 0
+                ? '<div class="stbs-muted">暂无手动归并</div>'
+                : aliasEntries.map(([a, b]) => `<div class="stbs-row stbs-rule-item"><span><b>${escapeHtml(a)}</b> → ${escapeHtml(b)}</span><button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-al-del" data-a="${escapeHtml(a)}">移除</button></div>`).join('')}
+        </div>
+    `;
+    body.appendChild(aliasCard);
+    aliasCard.querySelector('#stbs-al-auto').onchange = (e) => { getSettings().aliasAutoMatch = e.target.checked; saveSettings(); onRerenderAll(); };
+    aliasCard.querySelector('#stbs-al-ai').onchange = (e) => { getSettings().aliasAiInfer = e.target.checked; saveSettings(); };
+    aliasCard.querySelector('#stbs-al-add').onclick = () => {
+        const from = normalizeName(aliasCard.querySelector('#stbs-al-from').value.trim());
+        const to = normalizeName(aliasCard.querySelector('#stbs-al-to').value.trim());
+        if (!from || !to || from === to) return notify('请填写有效的别名与主名', 'warning');
+        const cur = getSettings();
+        if (!cur.aliases) cur.aliases = {};
+        cur.aliases[from] = to;
+        cur.aliasBlocklist = (cur.aliasBlocklist || []).filter((x) => x !== from);
+        saveSettings(); onRerenderAll(); renderModalContent();
+        notify(`已归并：${from} → ${to}`);
+    };
+    aliasCard.querySelectorAll('.stbs-al-del').forEach((btn) => {
+        btn.onclick = () => {
+            delete getSettings().aliases[btn.dataset.a];
+            saveSettings(); onRerenderAll(); renderModalContent();
+        };
     });
 }
 
