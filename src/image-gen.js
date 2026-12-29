@@ -1,0 +1,268 @@
+/**
+ * ST-BubbleSkin · 多生图引擎执行器（Metheus-Qing / OpenAI 兼容 / 第三方 NovelAI）+ 角色信息读取
+ */
+
+import { normalizeName } from './utils.js';
+import { getSettings, getSTContext } from './settings.js';
+import { requestAiCompletion } from './ai-client.js';
+import { renderTaskMessages } from './ai-prompts.js';
+import { getImageProfileById } from './image-profiles.js';
+import { resolveGender } from './gender.js';
+
+function base64ToBlob(b64, mime = 'image/png') {
+    const clean = String(b64 || '').replace(/^data:image\/[^;]+;base64,/i, '').trim();
+    const bin = atob(clean);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+}
+
+/**
+ * 轻量纯 JS 提取 NovelAI 返回的 ZIP 内首张图片（支持 Stored 与 Deflate）
+ */
+async function extractFirstImageFromZip(arrayBuf) {
+    const bytes = new Uint8Array(arrayBuf);
+    const view = new DataView(arrayBuf);
+    // 查找 Local File Header (0x04034b50)
+    if (bytes.length < 30 || view.getUint32(0, true) !== 0x04034b50) {
+        return new Blob([bytes], { type: 'image/png' });
+    }
+    const method = view.getUint16(8, true);
+    const compSize = view.getUint32(18, true);
+    const nameLen = view.getUint16(26, true);
+    const extraLen = view.getUint16(28, true);
+    const start = 30 + nameLen + extraLen;
+    const end = compSize > 0 ? Math.min(bytes.length, start + compSize) : bytes.length;
+    const slice = bytes.subarray(start, end);
+    if (method === 0) return new Blob([slice], { type: 'image/png' });
+    if (method === 8 && typeof DecompressionStream !== 'undefined') {
+        const ds = new DecompressionStream('deflate-raw');
+        const stream = new Blob([slice]).stream().pipeThrough(ds);
+        return await new Response(stream).blob();
+    }
+    throw new Error('当前浏览器不支持解压 NovelAI ZIP 响应');
+}
+
+/**
+ * 从角色卡（主角色）或当前聊天正文（NPC）自动提取外貌/人设描写
+ */
+export function extractCharacterContext(canonicalNorm, displayName) {
+    const ctx = getSTContext();
+    const norm = canonicalNorm || normalizeName(displayName);
+    const parts = [];
+
+    if (ctx && Array.isArray(ctx.characters)) {
+        const ch = ctx.characters[ctx.characterId];
+        if (ch && normalizeName(ch.name || ctx.name2 || '') === norm) {
+            const desc = String(ch.description || ch.data?.description || '').trim();
+            const pers = String(ch.personality || ch.data?.personality || '').trim();
+            if (desc) parts.push(`角色设定：${desc.slice(0, 1200)}`);
+            if (pers) parts.push(`性格外貌补充：${pers.slice(0, 400)}`);
+        }
+    }
+
+    // 无论主角色还是 NPC，都从当前聊天提取含该角色名的最近描写片段
+    const chatArr = Array.isArray(ctx?.chat) ? ctx.chat : [];
+    const targetWords = Array.from(new Set([displayName, norm].filter((w) => w && w.length >= 1)));
+    const matched = [];
+    for (let i = chatArr.length - 1; i >= 0 && matched.length < 6; i--) {
+        const txt = String(chatArr[i]?.mes || '');
+        if (!txt) continue;
+        if (targetWords.some((w) => txt.includes(w))) {
+            matched.unshift(txt.slice(0, 420));
+        }
+    }
+    if (matched.length > 0) parts.push(`对话描写片段：\n${matched.join('\n---\n')}`);
+    return parts.join('\n\n').slice(0, 2000) || `角色名：${displayName}（暂无更多外貌描写，请合理发挥）`;
+}
+
+/**
+ * 调用语言模型编写适配目标生图引擎风格（自然语言 / Danbooru Tag）的头像提示词
+ */
+export async function buildAvatarPromptWithAI({
+    norm = '',
+    displayName = '',
+    gender = '',
+    moodName = '平静自然',
+    profileId = '',
+    customInfo = '',
+    autoReadContext = null,
+}) {
+    const profile = getImageProfileById(profileId);
+    const s = getSettings();
+    const shouldAuto = autoReadContext !== null ? autoReadContext : (s.imageAutoReadContext !== false);
+    const gVal = gender || resolveGender(norm || displayName, false).gender;
+    const gText = gVal === 'female' ? '女性' : (gVal === 'male' ? '男性' : '未知');
+
+    const ctxPieces = [];
+    if (customInfo && customInfo.trim()) ctxPieces.push(customInfo.trim());
+    if (shouldAuto) ctxPieces.push(extractCharacterContext(norm, displayName));
+    const context = ctxPieces.join('\n\n') || `角色名：${displayName}`;
+
+    const promptStyleDesc = profile.promptStyle === 'tags'
+        ? '英文 Danbooru 逗号分隔 Tag 标签（如 1girl, silver hair, red eyes, gentle smile），不要写完整句子或中文'
+        : '流畅的自然语言画面描写（支持中文或英文，适合 MOSS / GPT-Image 模型，突出人物外貌、服饰与神态）';
+
+    const messages = renderTaskMessages('avatarPrompt', {
+        name: displayName || norm || '角色',
+        gender: gText,
+        mood: moodName || '平静自然',
+        promptStyle: promptStyleDesc,
+        context: context.slice(0, 2200),
+    });
+
+    const out = await requestAiCompletion({
+        task: 'avatarPrompt',
+        messages,
+        temperature: 0.7,
+        maxTokens: 320,
+        timeoutMs: 30000,
+    });
+    return String(out || '').replace(/^["'「『`]+|["'」』`]+$/g, '').trim();
+}
+
+async function runMetheusEngine(profile, fullPrompt, negPrompt, onProgress) {
+    const url = String(profile.apiUrl || '/_metheus/img/generate').trim();
+    const headers = { 'Content-Type': 'application/json', Accept: 'text/event-stream' };
+    if ((profile.apiKey || '').trim()) headers['X-Metheus-Token'] = profile.apiKey.trim();
+
+    const payload = {
+        prompt: fullPrompt,
+        negative_prompt: negPrompt,
+        negative: negPrompt,
+        width: Number(profile.width) || 512,
+        height: Number(profile.height) || 512,
+        size: Number(profile.width) || 512,
+        steps: Number(profile.steps) || 20,
+        cfg: Number(profile.cfg) || 5,
+    };
+
+    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload) });
+    if (!res.ok) throw new Error(`Metheus 返回 HTTP ${res.status}`);
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (ct.startsWith('image/')) return await res.blob();
+    if (ct.includes('application/json')) {
+        const j = await res.json();
+        const img = j.image || j.base64 || j.images?.[0] || j.data?.[0]?.b64_json;
+        if (!img) throw new Error('Metheus JSON 响应中未找到图片');
+        return base64ToBlob(img);
+    }
+
+    // SSE 流式读取进度与最终图片
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buf = '';
+    let finalImg = null;
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop() || '';
+        for (const ln of lines) {
+            if (!ln.startsWith('data:')) continue;
+            const raw = ln.slice(5).trim();
+            if (!raw || raw === '[DONE]') continue;
+            try {
+                const evt = JSON.parse(raw);
+                if (evt.type === 'progress' && typeof onProgress === 'function') {
+                    const pct = evt.progress != null ? evt.progress : (evt.step && evt.total ? Math.round((evt.step / evt.total) * 100) : null);
+                    onProgress(pct != null ? `生成中 ${pct}%` : '生成中…');
+                }
+                if (evt.type === 'error' || evt.error) throw new Error(evt.error || evt.message || 'Metheus 生成失败');
+                const cand = evt.image || evt.base64 || evt.data || (evt.type === 'done' ? evt.result : null);
+                if (typeof cand === 'string' && cand.length > 200) finalImg = cand;
+            } catch (e) {
+                if (e.message && !e.message.includes('JSON')) throw e;
+            }
+        }
+    }
+    if (!finalImg) throw new Error('Metheus 流结束但未收到图片数据');
+    return base64ToBlob(finalImg);
+}
+
+async function runOpenAiImageEngine(profile, fullPrompt) {
+    let base = String(profile.apiUrl || '').trim().replace(/\/+$/, '');
+    if (!base) throw new Error('请先填写 OpenAI 兼容生图接口地址');
+    const url = /\/images\/generations$/i.test(base)
+        ? base
+        : (/\/v\d+$/i.test(base) ? `${base}/images/generations` : `${base}/v1/images/generations`);
+    const headers = { 'Content-Type': 'application/json' };
+    if ((profile.apiKey || '').trim()) headers.Authorization = `Bearer ${profile.apiKey.trim()}`;
+
+    const res = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+            model: profile.model || 'gpt-image-1',
+            prompt: fullPrompt,
+            n: 1,
+            size: `${Number(profile.width) || 1024}x${Number(profile.height) || 1024}`,
+            response_format: 'b64_json',
+        }),
+    });
+    if (!res.ok) throw new Error(`生图接口返回 HTTP ${res.status}`);
+    const j = await res.json();
+    const item = j?.data?.[0];
+    if (item?.b64_json) return base64ToBlob(item.b64_json);
+    if (item?.url) {
+        const imgRes = await fetch(item.url);
+        if (!imgRes.ok) throw new Error(`下载图片失败 HTTP ${imgRes.status}`);
+        return await imgRes.blob();
+    }
+    throw new Error('接口未返回图片数据');
+}
+
+async function runNaiEngine(profile, fullPrompt, negPrompt) {
+    const url = String(profile.apiUrl || '').trim();
+    if (!url) throw new Error('请先填写第三方 NovelAI 接口地址');
+    const headers = { 'Content-Type': 'application/json' };
+    if ((profile.apiKey || '').trim()) {
+        const k = profile.apiKey.trim();
+        headers.Authorization = k.startsWith('Bearer ') ? k : `Bearer ${k}`;
+    }
+    const body = {
+        input: fullPrompt,
+        model: profile.model || 'nai-diffusion-4-curated-preview',
+        action: 'generate',
+        parameters: {
+            width: Number(profile.width) || 832,
+            height: Number(profile.height) || 832,
+            scale: Number(profile.cfg) || 5.5,
+            steps: Number(profile.steps) || 28,
+            n_samples: 1,
+            negative_prompt: negPrompt,
+            ucPreset: 0,
+            qualityToggle: true,
+        },
+    };
+    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(`NovelAI 接口返回 HTTP ${res.status}`);
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (ct.startsWith('image/')) return await res.blob();
+    if (ct.includes('application/json')) {
+        const j = await res.json();
+        const img = j.image || j.base64 || j.data?.[0]?.b64_json;
+        if (img) return base64ToBlob(img);
+        if (j.url) return await (await fetch(j.url)).blob();
+        throw new Error('NovelAI JSON 响应中未找到图片');
+    }
+    const buf = await res.arrayBuffer();
+    return await extractFirstImageFromZip(buf);
+}
+
+/**
+ * 统一调用指定生图引擎生成头像 Blob（自动拼接固定正向头部词 + 固定反向提示词）
+ */
+export async function generateAvatarImage({ profileId = '', prompt = '', negativePrompt = '', onProgress = null }) {
+    const profile = getImageProfileById(profileId);
+    const sep = profile.promptStyle === 'tags' ? ', ' : ' ';
+    const fullPrompt = [profile.headPrompt, prompt].map((s) => String(s || '').trim()).filter(Boolean).join(sep);
+    const fullNeg = [profile.negativePrompt, negativePrompt].map((s) => String(s || '').trim()).filter(Boolean).join(sep);
+    if (!fullPrompt) throw new Error('生图提示词不能为空');
+
+    if (typeof onProgress === 'function') onProgress('正在请求生图…');
+    if (profile.engine === 'openai') return await runOpenAiImageEngine(profile, fullPrompt);
+    if (profile.engine === 'nai') return await runNaiEngine(profile, fullPrompt, fullNeg);
+    return await runMetheusEngine(profile, fullPrompt, fullNeg, onProgress);
+}

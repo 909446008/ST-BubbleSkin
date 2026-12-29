@@ -6,6 +6,7 @@ import { normalizeName, isUnknownName } from './utils.js';
 import { getSettings, saveSettings, getSTContext } from './settings.js';
 import { getCurrentChatKey } from './gender.js';
 import { requestAiCompletion } from './ai-client.js';
+import { renderTaskMessages } from './ai-prompts.js';
 
 const HONORIFIC_SUFFIX_RE = /(小姐|姑娘|女士|夫人|太太|先生|公子|少爷|大人|殿下|师兄|师姐|师弟|师妹|老师|教授|医生|队长|警官|老板|前辈|君|酱|桑)$/;
 const PREFIX_NICK_RE = /^(小|阿|老)([\u4e00-\u9fff])$/;
@@ -140,8 +141,11 @@ export function scheduleAliasInference(rawName, knownNames, contextText, onMappe
 
     requestAiCompletion({
         task: 'alias',
-        systemPrompt: 'Match a character alias to one exact name from the list, or output NONE. Output only the name or NONE.',
-        userPrompt: prompt,
+        messages: renderTaskMessages('alias', {
+            name: rawName,
+            known: known.join('、'),
+            context: String(contextText || '').slice(-1200),
+        }),
         temperature: 0,
         maxTokens: 24,
         timeoutMs: 15000,

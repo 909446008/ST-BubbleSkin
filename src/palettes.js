@@ -5,6 +5,7 @@
 import { hashString, normalizeName, contrastRatio, parseColor, deepClone, toHalfWidth } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
 import { requestAiCompletion } from './ai-client.js';
+import { renderTaskMessages } from './ai-prompts.js';
 
 let defaultPack = null;
 
@@ -161,8 +162,7 @@ export async function classifyMoodsWithAI(rawInput) {
     const bucketDesc = buckets.map((b) => `- ${b.id}: ${b.name}（${(b.keywords || []).slice(0, 6).join('、')}）`).join('\n');
     const raw = await requestAiCompletion({
         task: 'mood',
-        systemPrompt: '你是情绪分类助手。严格只输出 JSON 数组，不要输出任何额外解释或代码块以外文字。',
-        userPrompt: `可选情绪色系：\n${bucketDesc}\n\n请将以下心情词逐一归入最贴切的一个色系 ID：\n${words.join('、')}\n\n返回格式：[{"word":"原词","bucketId":"色系id"}]`,
+        messages: renderTaskMessages('mood', { buckets: bucketDesc, words: words.join('、') }),
         temperature: 0.1,
         maxTokens: Math.min(800, 80 + words.length * 40),
         timeoutMs: 25000,
@@ -458,8 +458,7 @@ export async function generatePalettesWithAI({ requirement = '', count = 3, prov
 
     const rawText = await requestAiCompletion({
         task: 'palette',
-        systemPrompt: systemMsg,
-        userPrompt: userMsg,
+        messages: renderTaskMessages('palette', { requirement: themeHint, count: num }),
         temperature: 0.85,
         maxTokens: 1400,
     });

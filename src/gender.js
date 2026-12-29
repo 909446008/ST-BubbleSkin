@@ -12,6 +12,7 @@
 import { normalizeName, isUnknownName } from './utils.js';
 import { getSettings, saveSettings, getSTContext } from './settings.js';
 import { requestAiCompletion } from './ai-client.js';
+import { renderTaskMessages } from './ai-prompts.js';
 
 /** 防止同一会话内对同一姓名并发重复请求模型补全 */
 const pendingInferences = new Set();
@@ -164,8 +165,7 @@ async function callModelForGender(displayName, contextText) {
     try {
         const content = await requestAiCompletion({
             task: 'gender',
-            systemPrompt: 'You classify character gender from context. Output only one word: female, male, or unknown.',
-            userPrompt: prompt,
+            messages: renderTaskMessages('gender', { name: displayName, context: String(contextText || '').slice(-1500) }),
             temperature: 0,
             maxTokens: 16,
             timeoutMs: 15000,

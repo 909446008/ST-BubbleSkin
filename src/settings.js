@@ -228,8 +228,12 @@ export function createDefaultSettings() {
             alias: '',
             mood: '',
         },
-        /** 各 AI 功能的自定义提示词覆盖（二期提示词编辑器直接使用） */
+        /** 各 AI 功能的自定义提示词覆盖 */
         aiPrompts: {},
+        /** 多生图引擎方案配置（Metheus-Qing / OpenAI 兼容 / 第三方 NovelAI） */
+        imageProfiles: [],
+        imageDefaultProfileId: '',
+        imageAutoReadContext: true,
         /** 样式启用状态与自定义/AI 生成样式池 */
         disabledStyles: [],
         customStyles: [],

@@ -64,8 +64,12 @@ import { renderVisualStyleEditor } from './style-editor.js';
 import { renderCharsUnifiedSub } from './ui-characters.js';
 import { renderCharsMoodSub as renderCharsMoodPanel } from './ui-moods.js';
 import { renderAiModelHubSub as renderAiModelPanel } from './ui-models.js';
+import { renderAiImageEngineSub } from './ui-image-gen.js';
+import { renderAiPromptsSub } from './ui-prompts.js';
+import { buildAvatarPromptWithAI, generateAvatarImage } from './image-gen.js';
+import { saveAvatarBlob, deleteAvatarBlob, isIdbRef } from './avatar-store.js';
 
-const APP_VERSION = 'v2.3.0';
+const APP_VERSION = 'v2.4.0';
 const DEFAULT_PREVIEW_SAMPLE = `酒馆的木门被推开，风铃轻响了一声。
 [[BUBBLE|type=对白|name=林晚|mood=温柔]]
 外面雨这么大，快进来烤烤火吧。
@@ -115,9 +119,11 @@ const MAIN_TABS = [
         label: 'AI 助手',
         subs: [
             { id: 'model', label: '模型' },
-            { id: 'style', label: '生成样式' },
-            { id: 'palette', label: '生成配色' },
-            { id: 'format', label: '生成格式' },
+            { id: 'image', label: '生图' },
+            { id: 'prompts', label: '提示词' },
+            { id: 'style', label: '样式' },
+            { id: 'palette', label: '配色' },
+            { id: 'format', label: '格式' },
         ],
     },
 ];
@@ -470,9 +476,11 @@ function openQuickPopover(bubble, rect, displayName, norm) {
             </div>
         </div>
         <div id="stbs-qp-custom-slot"></div>
+        <div id="stbs-qp-gen-status" class="stbs-muted" style="margin-bottom:4px;"></div>
         <div class="stbs-qp-actions">
-            <button type="button" class="stbs-btn-primary" id="stbs-qp-reroll">重新随机</button>
+            <button type="button" class="stbs-btn-primary" id="stbs-qp-gen-av">生成头像</button>
             <button type="button" id="stbs-qp-custom-style">定制样式</button>
+            <button type="button" id="stbs-qp-reroll">随机</button>
             <button type="button" id="stbs-qp-open-all">更多</button>
         </div>
     `;
@@ -524,6 +532,42 @@ function openQuickPopover(bubble, rect, displayName, norm) {
         const url = ev.target.value.trim();
         if (url) target.avatarUrl = url; else delete target.avatarUrl;
         saveSettings(); onRerenderAll();
+    };
+    pop.querySelector('#stbs-qp-gen-av').onclick = async (e) => {
+        const btn = e.currentTarget;
+        const stEl = pop.querySelector('#stbs-qp-gen-status');
+        const moodBucketId = bubble.dataset.stbsMoodBucket || '';
+        const moodWord = bubble.dataset.stbsMood || '';
+        btn.disabled = true;
+        stEl.textContent = 'AI 编写头像提示词…';
+        try {
+            const promptText = await buildAvatarPromptWithAI({
+                norm,
+                displayName,
+                moodName: moodWord || '平静自然',
+            });
+            const blob = await generateAvatarImage({
+                prompt: promptText,
+                onProgress: (m) => { stEl.textContent = m; },
+            });
+            const ref = await saveAvatarBlob(`main_${norm}_${Date.now().toString(36)}`, blob);
+            const target = ensureOv();
+            if (isIdbRef(target.avatarUrl)) await deleteAvatarBlob(target.avatarUrl);
+            target.avatarUrl = ref;
+            if (moodBucketId) {
+                if (!target.moodAvatars) target.moodAvatars = {};
+                if (isIdbRef(target.moodAvatars[moodBucketId])) await deleteAvatarBlob(target.moodAvatars[moodBucketId]);
+                target.moodAvatars[moodBucketId] = ref;
+            }
+            saveSettings(); onRerenderAll();
+            stEl.textContent = '头像已更新';
+            notify(`已生成「${displayName}」头像`, 'success');
+        } catch (err) {
+            stEl.textContent = `失败：${err.message}`;
+            notify(err.message, 'error');
+        } finally {
+            btn.disabled = false;
+        }
     };
     pop.querySelector('#stbs-qp-custom-style').onclick = () => {
         const slot = pop.querySelector('#stbs-qp-custom-slot');
@@ -924,6 +968,8 @@ function renderModalContent({ resetScroll = false } = {}) {
         }
     } else if (activeMainTab === 'ai') {
         if (currentSub === 'model') renderAiModelPanel(body, { notify, renderModalContent });
+        else if (currentSub === 'image') renderAiImageEngineSub(body, { notify, renderModalContent });
+        else if (currentSub === 'prompts') renderAiPromptsSub(body, { notify, renderModalContent });
         else if (currentSub === 'style') renderAiStyleSub(body);
         else if (currentSub === 'palette') renderAiPaletteSub(body);
         else if (currentSub === 'format') renderAiFormatSub(body);

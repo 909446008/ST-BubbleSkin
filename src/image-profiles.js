@@ -1,0 +1,116 @@
+/**
+ * ST-BubbleSkin · 多生图引擎方案配置管理
+ * 预置三类方案：Metheus-Qing（手机本地/柏宝绘）、OpenAI 兼容、第三方 NovelAI
+ */
+
+import { getSettings, saveSettings } from './settings.js';
+
+export const DEFAULT_HEAD_NATURAL = '1:1 正方形角色头像，单人头肩特写肖像，人物居中构图，五官精致清晰，光线柔和自然，干净虚化背景，高质量插画。';
+export const DEFAULT_NEG_NATURAL = '多人、全身远景、文字水印、畸形手指、脸部崩坏、模糊低质、边框裁切。';
+
+export const DEFAULT_HEAD_TAGS = '1:1 square avatar, solo, portrait, upper body, head and shoulders, centered composition, looking at viewer, detailed face, clean simple background, masterpiece, best quality';
+export const DEFAULT_NEG_TAGS = 'lowres, bad anatomy, bad hands, text, error, watermark, username, blurry, worst quality, low quality, multiple views, 2girls, 2boys, cropped head, border, frame';
+
+export function createBuiltinImageProfiles() {
+    return [
+        {
+            id: 'img-metheus',
+            name: 'Metheus-Qing（手机/柏宝绘）',
+            engine: 'metheus', // metheus | openai | nai
+            apiUrl: '/_metheus/img/generate',
+            apiKey: '',
+            model: 'MOSS',
+            width: 512,
+            height: 512,
+            steps: 20,
+            cfg: 5,
+            promptStyle: 'natural', // natural | tags
+            headPrompt: DEFAULT_HEAD_NATURAL,
+            negativePrompt: DEFAULT_NEG_NATURAL,
+        },
+        {
+            id: 'img-openai',
+            name: 'OpenAI 兼容生图',
+            engine: 'openai',
+            apiUrl: '',
+            apiKey: '',
+            model: 'gpt-image-1',
+            width: 1024,
+            height: 1024,
+            steps: 20,
+            cfg: 5,
+            promptStyle: 'natural',
+            headPrompt: DEFAULT_HEAD_NATURAL,
+            negativePrompt: DEFAULT_NEG_NATURAL,
+        },
+        {
+            id: 'img-nai',
+            name: '第三方 NovelAI',
+            engine: 'nai',
+            apiUrl: '',
+            apiKey: '',
+            model: 'nai-diffusion-4-curated-preview',
+            width: 832,
+            height: 832,
+            steps: 28,
+            cfg: 5.5,
+            promptStyle: 'tags',
+            headPrompt: DEFAULT_HEAD_TAGS,
+            negativePrompt: DEFAULT_NEG_TAGS,
+        },
+    ];
+}
+
+export function ensureImageProfiles() {
+    const s = getSettings();
+    if (!Array.isArray(s.imageProfiles) || s.imageProfiles.length === 0) {
+        s.imageProfiles = createBuiltinImageProfiles();
+        s.imageDefaultProfileId = s.imageProfiles[0].id;
+    }
+    if (!s.imageDefaultProfileId || !s.imageProfiles.some((p) => p.id === s.imageDefaultProfileId)) {
+        s.imageDefaultProfileId = s.imageProfiles[0].id;
+    }
+    return s.imageProfiles;
+}
+
+export function getImageProfiles() {
+    return ensureImageProfiles();
+}
+
+export function getImageProfileById(id) {
+    const list = ensureImageProfiles();
+    return list.find((p) => p.id === id) || list.find((p) => p.id === getSettings().imageDefaultProfileId) || list[0];
+}
+
+export function createImageProfile(engine = 'metheus') {
+    const list = ensureImageProfiles();
+    const isTags = engine === 'nai';
+    const labelMap = { metheus: 'Metheus 方案', openai: 'OpenAI 生图', nai: 'NovelAI 方案' };
+    const item = {
+        id: `img-${Date.now().toString(36)}`,
+        name: `${labelMap[engine] || '生图方案'} ${list.length + 1}`,
+        engine,
+        apiUrl: engine === 'metheus' ? '/_metheus/img/generate' : '',
+        apiKey: '',
+        model: engine === 'nai' ? 'nai-diffusion-4-curated-preview' : (engine === 'openai' ? 'gpt-image-1' : 'MOSS'),
+        width: engine === 'metheus' ? 512 : 832,
+        height: engine === 'metheus' ? 512 : 832,
+        steps: engine === 'nai' ? 28 : 20,
+        cfg: 5.5,
+        promptStyle: isTags ? 'tags' : 'natural',
+        headPrompt: isTags ? DEFAULT_HEAD_TAGS : DEFAULT_HEAD_NATURAL,
+        negativePrompt: isTags ? DEFAULT_NEG_TAGS : DEFAULT_NEG_NATURAL,
+    };
+    list.push(item);
+    saveSettings();
+    return item;
+}
+
+export function deleteImageProfile(id) {
+    const s = getSettings();
+    const list = ensureImageProfiles();
+    if (list.length <= 1) throw new Error('至少保留一套生图方案');
+    s.imageProfiles = list.filter((p) => p.id !== id);
+    if (s.imageDefaultProfileId === id) s.imageDefaultProfileId = s.imageProfiles[0].id;
+    saveSettings();
+}

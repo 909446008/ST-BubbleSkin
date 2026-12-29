@@ -1746,12 +1746,14 @@ html.stbs-motion-int-vivid .stbs-m-ripple .stbs-body-wrap::before { animation-na
 #stbs-modal .stbs-seg {
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: 1fr;
+    grid-auto-columns: minmax(max-content, 1fr);
     gap: 3px;
     padding: 3px;
     border-radius: 10px;
     background: var(--stbs-ui-sub);
     border: 1px solid var(--stbs-ui-border-soft);
+    overflow-x: auto;
+    scrollbar-width: none;
 }
 #stbs-modal .stbs-seg button {
     appearance: none;

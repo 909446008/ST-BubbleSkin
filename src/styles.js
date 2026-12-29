@@ -9,6 +9,7 @@
 
 import { getSettings, saveSettings } from './settings.js';
 import { requestAiCompletion } from './ai-client.js';
+import { renderTaskMessages } from './ai-prompts.js';
 import { isValidMotionId } from './motion.js';
 
 const STYLE_TAG_ID = 'stbs-custom-styles-sheet';
@@ -222,8 +223,7 @@ export async function generateStyleWithAI({ requirement = '', provider } = {}) {
 
     const rawText = await requestAiCompletion({
         task: 'style',
-        systemPrompt: systemMsg,
-        userPrompt: userMsg,
+        messages: renderTaskMessages('style', { requirement: themeHint }),
         temperature: 0.9,
         maxTokens: 700,
     });

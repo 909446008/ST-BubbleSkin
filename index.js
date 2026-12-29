@@ -16,7 +16,7 @@ import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.3.0';
+const ASSET_VERSION = '2.4.0';
 
 function syncDisplayRootClasses() {
     const s = getSettings();
@@ -484,7 +484,7 @@ async function bootstrap() {
         initUI({ rerenderAll: triggerFullRefresh });
         bindHostEvents();
         setTimeout(() => renderAllVisibleMessages(), 350);
-        console.log(MODULE_TAG, '已就绪 (v2.3.0)');
+        console.log(MODULE_TAG, '已就绪 (v2.4.0)');
     } catch (err) {
         console.error(MODULE_TAG, '初始化失败:', err);
     }

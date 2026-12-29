@@ -13,6 +13,7 @@
 
 import { getSettings, saveSettings } from './settings.js';
 import { requestAiCompletion } from './ai-client.js';
+import { renderTaskMessages } from './ai-prompts.js';
 
 export const DEFAULT_FORMAT_PROMPT = `【对话与心声输出格式规范】
 在正文叙事中，凡是角色的「开口对白」与「内心独白（心声）」，必须使用以下块标记包裹；其余环境描写、动作神态、旁白叙述一律保持普通文本，不要套用块标记。
@@ -229,8 +230,7 @@ export async function generateFormatAndRulesWithAI({ requirement = '', provider 
 
     const rawText = await requestAiCompletion({
         task: 'format',
-        systemPrompt: systemMsg,
-        userPrompt: userMsg,
+        messages: renderTaskMessages('format', { requirement: req }),
         temperature: 0.4,
         maxTokens: 1400,
     });
