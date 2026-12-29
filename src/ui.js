@@ -66,16 +66,37 @@ import { buildAvatarPromptWithAI, generateAvatarImage } from './image-gen.js';
 import { saveAvatarBlob, deleteAvatarBlob, isIdbRef, idbRefToKey, collectUsedAvatarRefs, resolveIdbAvatarUrl } from './avatar-store.js';
 import { openAvatarLightbox, openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
 
-const APP_VERSION = 'v2.7.1';
-const DEFAULT_PREVIEW_SAMPLE = `酒馆的木门被推开，风铃轻响了一声。
-[[BUBBLE|type=对白|name=林晚|mood=温柔]]
-外面雨这么大，快进来烤烤火吧。
+const APP_VERSION = 'v2.8.0';
+const DEFAULT_PREVIEW_SAMPLE = `窗外细雨敲打着玻璃，壁炉里的木柴发出轻微的噼啪声。
+[[BUBBLE|type=对白|name=示例人物|mood=温柔]]
+雨这么大，快进来烤烤火吧，茶还温着。
 [[END]]
-[[BUBBLE|type=心声|name=沈砚|mood=警觉]]
-门外的脚步声停在第三级台阶，不是熟客。
+[[BUBBLE|type=心声|name=示例人物|mood=警觉]]
+门外的脚步声停在第三级台阶，并不是熟客。
 [[END]]
-[[BUBBLE|type=对白|name=苏念|mood=欣喜]]
-书我带来了，还温着一壶姜茶。
+[[BUBBLE|type=对白|name=示例人物|mood=欣喜]]
+太好了，你把那本旧笔记完整带回来了！
+[[END]]
+[[BUBBLE|type=心声|name=示例人物|mood=思索]]
+夹页里的日期被撕去了一角，他究竟隐瞒了什么？
+[[END]]
+[[BUBBLE|type=对白|name=示例人物|mood=冷静]]
+先别声张，把门锁好，我们从头梳理一遍。
+[[END]]
+[[BUBBLE|type=心声|name=示例人物|mood=委屈]]
+明明说过不会再一个人涉险的……
+[[END]]
+[[BUBBLE|type=对白|name=示例人物|mood=愤怒]]
+谁允许你擅自动那份封存档案的？
+[[END]]
+[[BUBBLE|type=对白|name=示例人物|mood=坚定]]
+既然已经走到这一步，就没有退缩的理由。
+[[END]]
+[[BUBBLE|type=心声|name=示例人物|mood=偏执]]
+哪怕全世界都背过身去，你也只能留在我视线之内。
+[[END]]
+[[BUBBLE|type=心声|name=示例人物|mood=惊恐]]
+不对……那道影子刚才明明还在窗外！
 [[END]]`;
 
 const MAIN_TABS = [
@@ -1058,8 +1079,8 @@ function renderLiveCanvas() {
         tip.textContent = `配色：${pal?.name || '默认'}`;
         body.appendChild(tip);
         const items = [
-            { type: 'dialogue', name: '林晚', mood: '温柔', text: '雨还没停，进来坐会儿再走吧。' },
-            { type: 'thought', name: '沈砚', mood: '警觉', text: '门外的脚步声停在第三级台阶，不是熟客。' },
+            { type: 'dialogue', name: '示例人物', mood: '温柔', text: '雨还没停，进来坐会儿再走吧。' },
+            { type: 'thought', name: '示例人物', mood: '警觉', text: '门外的脚步声停在第三级台阶，不是熟客。' },
         ];
         items.forEach((it) => {
             if (previewFilter !== 'all' && it.type !== previewFilter) return;
@@ -1129,7 +1150,7 @@ function renderLiveCanvas() {
         if (previewFilter !== 'all' && item.type !== previewFilter) return;
         const el = buildBubbleElement({
             type: item.type,
-            rawName: item.name || '林晚',
+            rawName: item.name || '示例人物',
             rawMood: item.mood,
             bodyText: item.body,
             themeMode: effMode,

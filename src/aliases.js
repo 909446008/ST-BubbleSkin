@@ -167,8 +167,14 @@ export function scheduleAliasInference(rawName, knownNames, contextText, onMappe
     });
 }
 
+const DEMO_AVATAR_BUCKETS = new Set([
+    'warm-gentle', 'bright-joy', 'calm-serene', 'melancholy-grief', 'anger-fierce',
+    'alert-tense', 'mystic-musing', 'firm-resolve', 'obsessive-desire', 'dread-despair',
+]);
+
 /**
  * 解析角色头像（4 级回退链）：
+ * 0. 内置预览示例人物自动匹配 10 情绪差分本地离线头像
  * 1. 当前心情所属情绪桶专属头像 (moodAvatars[moodBucketId])
  * 2. 角色整体主头像 (avatarUrl)
  * 3. 酒馆当前角色卡 / {{user}} 头像（avatarMode === 'auto_card'）
@@ -186,6 +192,15 @@ export function resolveAvatarImageUrl(canonicalNorm, rawName = '', moodBucketId 
         }
         if (typeof ov.avatarUrl === 'string' && ov.avatarUrl.trim()) {
             return ov.avatarUrl.trim();
+        }
+    }
+
+    if (norm === '示例人物') {
+        const key = DEMO_AVATAR_BUCKETS.has(moodBucketId) ? moodBucketId : 'warm-gentle';
+        try {
+            return new URL(`../assets/demo/${key}.jpg`, import.meta.url).href;
+        } catch {
+            return '';
         }
     }
 

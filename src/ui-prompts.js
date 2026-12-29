@@ -32,19 +32,22 @@ export function renderAiPromptsSub(body, { notify, renderModalContent }) {
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-pr-reset">恢复默认</button>
             </div>
         </div>
-        <div class="stbs-pills" id="stbs-pr-tabs">
-            ${PROMPT_TASKS.map((t) => `<button type="button" class="stbs-pill ${t.id === activePromptTask ? 'active' : ''}" data-tid="${t.id}">${escapeHtml(t.label)}</button>`).join('')}
+        <div class="stbs-row" style="gap:8px; flex-wrap:wrap;">
+            <select class="stbs-select" id="stbs-pr-select" style="flex:1; min-width:150px; max-width:240px;">
+                ${PROMPT_TASKS.map((t) => `<option value="${t.id}" ${t.id === activePromptTask ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('')}
+            </select>
+            ${hasSubs ? `<div class="stbs-seg-groove" id="stbs-pr-subtabs">${taskMeta.subTasks.map((st) => `<button type="button" class="${st.id === effectiveTaskId ? 'active' : ''}" data-sid="${st.id}">${escapeHtml(st.label)}</button>`).join('')}</div>` : ''}
         </div>
-        ${hasSubs ? `<div class="stbs-pills" id="stbs-pr-subtabs" style="padding-top:2px;">${taskMeta.subTasks.map((st) => `<button type="button" class="stbs-pill ${st.id === effectiveTaskId ? 'active' : ''}" data-sid="${st.id}">${escapeHtml(st.label)}</button>`).join('')}</div>` : ''}
         <div class="stbs-muted">可用变量：${escapeHtml(taskMeta.vars)}</div>
         <div id="stbs-pr-list" style="display:flex; flex-direction:column; gap:8px;"></div>
     `;
     body.appendChild(card);
 
-    card.querySelectorAll('#stbs-pr-tabs .stbs-pill').forEach((btn) => {
-        btn.onclick = () => { activePromptTask = btn.dataset.tid; renderModalContent(); };
-    });
-    card.querySelectorAll('#stbs-pr-subtabs .stbs-pill').forEach((btn) => {
+    card.querySelector('#stbs-pr-select').onchange = (e) => {
+        activePromptTask = e.target.value;
+        renderModalContent();
+    };
+    card.querySelectorAll('#stbs-pr-subtabs button').forEach((btn) => {
         btn.onclick = () => { activeAvatarSub = btn.dataset.sid; renderModalContent(); };
     });
 

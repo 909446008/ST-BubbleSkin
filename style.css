@@ -2932,3 +2932,55 @@ html.stbs-paused .stbs-body::after {
     background: transparent;
     cursor: pointer;
 }
+
+/* 凹槽分段开关（用于功能提示词二级切换，与顶栏药丸明确区分层级） */
+.stbs-seg-groove {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 8px;
+    background: var(--stbs-ui-card, rgba(148, 163, 184, 0.12));
+    border: 1px solid var(--stbs-ui-border-soft, rgba(255, 255, 255, 0.12));
+    gap: 2px;
+}
+.stbs-seg-groove button {
+    border: none;
+    background: transparent;
+    color: var(--stbs-ui-muted);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+.stbs-seg-groove button.active {
+    background: #8b5cf6;
+    color: #ffffff;
+}
+
+/* 角色展开内部下划线页签（外观 / 头像 / 别称） */
+.stbs-char-tabs {
+    display: flex;
+    gap: 14px;
+    border-bottom: 1px solid var(--stbs-ui-border-soft, rgba(255, 255, 255, 0.1));
+    margin-bottom: 2px;
+}
+.stbs-char-tab {
+    border: none;
+    background: transparent;
+    color: var(--stbs-ui-muted);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 2px 6px;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    cursor: pointer;
+}
+.stbs-char-tab.active {
+    color: var(--stbs-ui-fg);
+    border-bottom-color: #8b5cf6;
+}
+.stbs-row-ico.star-on {
+    color: #f59e0b;
+}
