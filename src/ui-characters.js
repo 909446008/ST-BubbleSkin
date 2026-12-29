@@ -2,7 +2,7 @@
  * ST-BubbleSkin · 角色 -> 角色列表（合并性别识别 + 对话隔离 + 全局人物切换 + 折叠摘要卡 + 多情绪头像）
  */
 
-import { escapeHtml, normalizeName, getAvatarGlyph } from './utils.js';
+import { escapeHtml, normalizeName, getAvatarGlyph, bindSoftConfirm } from './utils.js';
 import { getSettings, saveSettings, DEMO_CHAR_KEY, DEMO_CHAR_NAME, createDemoCharacterOverride } from './settings.js';
 import { getAllStyles, resolveCharacterVisual } from './palettes.js';
 import { getAllMotions, resolveBubbleMotion } from './motion.js';
@@ -274,7 +274,7 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
             saveSettings(); onRerenderAll(); renderModalContent();
         };
         const delHeadBtn = row.querySelector('.stbs-ch-del');
-        if (delHeadBtn) delHeadBtn.onclick = (e) => { e.stopPropagation(); removeCharacter(); };
+        if (delHeadBtn) bindSoftConfirm(delHeadBtn, () => removeCharacter());
         const demoResetBtn = row.querySelector('.stbs-ch-demo-reset');
         if (demoResetBtn) {
             demoResetBtn.onclick = (e) => {

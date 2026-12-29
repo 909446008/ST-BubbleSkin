@@ -3805,3 +3805,111 @@ html.stbs-paused .stbs-body::after {
         font-size: 10.5px;
     }
 }
+
+/* ---------- 轻打扰两段式确认删除按钮 ---------- */
+.stbs-soft-confirm {
+    background: #dc2626 !important;
+    border-color: #ef4444 !important;
+    color: #ffffff !important;
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.28);
+    animation: stbs-soft-pop 0.18s ease-out;
+}
+.stbs-row-ico.stbs-soft-confirm {
+    width: auto !important;
+    min-width: 38px;
+    padding: 0 7px !important;
+    font-size: 10.5px !important;
+    font-weight: 700;
+    border-radius: 999px;
+}
+@keyframes stbs-soft-pop {
+    from { transform: scale(0.92); }
+    to { transform: scale(1); }
+}
+
+/* ---------- 规则 -> 提示词缝合工坊 ---------- */
+.stbs-st-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.stbs-st-lb {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--stbs-ui-muted);
+}
+.stbs-st-res {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--stbs-ui-border-soft);
+}
+.stbs-st-summary {
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.55;
+    background: rgba(139, 92, 246, 0.10);
+    border: 1px solid rgba(139, 92, 246, 0.28);
+    color: var(--stbs-ui-text);
+}
+.stbs-st-subhead {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--stbs-ui-title);
+    margin-bottom: 4px;
+}
+.stbs-st-changes {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--stbs-ui-sub);
+    border: 1px solid var(--stbs-ui-border-soft);
+}
+.stbs-st-chg {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    font-size: 12px;
+    line-height: 1.5;
+}
+.stbs-st-chg-body {
+    flex: 1;
+    min-width: 0;
+    color: var(--stbs-ui-text);
+}
+.stbs-st-chg-body b {
+    display: block;
+    font-size: 11.5px;
+    color: var(--stbs-ui-title);
+    margin-bottom: 1px;
+}
+.stbs-st-act {
+    flex: 0 0 auto;
+    margin-top: 2px;
+    padding: 1.5px 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+.stbs-st-act-keep { background: rgba(59, 130, 246, 0.16); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.35); }
+.stbs-st-act-replace { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+.stbs-st-act-add { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35); }
+.stbs-st-act-trim { background: rgba(168, 85, 247, 0.16); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.35); }
+html.stbs-ui-theme-light .stbs-st-act-keep { color: #1d4ed8; }
+html.stbs-ui-theme-light .stbs-st-act-replace { color: #b45309; }
+html.stbs-ui-theme-light .stbs-st-act-add { color: #15803d; }
+html.stbs-ui-theme-light .stbs-st-act-trim { color: #7e22ce; }
+.stbs-st-rationale {
+    padding: 8px 10px;
+    border-radius: 9px;
+    font-size: 12px;
+    line-height: 1.55;
+    background: var(--stbs-ui-sub);
+    border: 1px solid var(--stbs-ui-border-soft);
+    color: var(--stbs-ui-text);
+}

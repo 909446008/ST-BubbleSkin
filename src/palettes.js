@@ -38,10 +38,6 @@ export function setDefaultPalettePack(pack) {
     packRevision += 1;
 }
 
-export function getDefaultPalettePack() {
-    return defaultPack;
-}
-
 /**
  * 获取所有可用样式定义（内置 9 种 + 社区导入/AI 生成的自定义样式）
  */

@@ -124,21 +124,6 @@ export function setSessionGender(rawName, gender) {
 }
 
 /**
- * 将某个会话级性别提升为全局手动映射
- */
-export function promoteGenderToGlobal(rawName, gender) {
-    const settings = getSettings();
-    const norm = normalizeName(rawName);
-    if (!norm) return;
-    if (!settings.characterOverrides) settings.characterOverrides = {};
-    settings.characterOverrides[norm] = {
-        ...(settings.characterOverrides[norm] || {}),
-        gender,
-    };
-    saveSettings();
-}
-
-/**
  * 解析模型返回的严格三选一结果
  */
 function parseInferredGender(text) {
@@ -154,19 +139,6 @@ function parseInferredGender(text) {
  * 调用模型推断单名角色性别（失败静默返回 null）
  */
 async function callModelForGender(displayName, contextText) {
-    const settings = getSettings();
-    const gCfg = settings.gender || {};
-    const prompt = [
-        `请根据下方对话上下文，判断角色「${displayName}」的性别。`,
-        '严格规则：',
-        '1. 只输出一个英文单词：female 或 male 或 unknown。',
-        '2. 不要解释、不要标点、不要思考过程。',
-        '3. 如果上下文没有明确性别线索，必须输出 unknown，严禁猜测。',
-        '',
-        '上下文：',
-        String(contextText || '').slice(-1500),
-    ].join('\n');
-
     try {
         const content = await requestAiCompletion({
             task: 'gender',

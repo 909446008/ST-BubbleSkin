@@ -2,7 +2,7 @@
  * ST-BubbleSkin · AI 助手 -> 生图引擎（Metheus-Qing / OpenAI 兼容 / 第三方 NovelAI）
  */
 
-import { escapeHtml } from './utils.js';
+import { escapeHtml, bindSoftConfirm } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
 import {
     DEFAULT_HEAD_NATURAL,
@@ -115,7 +115,7 @@ export function renderAiImageEngineSub(body, { notify, renderModalContent }) {
     const defBtn = card.querySelector('#stbs-ig-def');
     if (defBtn) defBtn.onclick = () => { s.imageDefaultProfileId = cur.id; saveSettings(); renderModalContent(); notify(`默认生图引擎：${cur.name}`); };
     const delBtn = card.querySelector('#stbs-ig-del');
-    if (delBtn) delBtn.onclick = () => { deleteImageProfile(cur.id); editingImgId = ''; renderModalContent(); notify('已删除方案'); };
+    if (delBtn) bindSoftConfirm(delBtn, () => { deleteImageProfile(cur.id); editingImgId = ''; renderModalContent(); notify('已删除方案'); });
 
     card.querySelector('#stbs-ig-eng').onchange = (e) => { cur.engine = e.target.value; saveSettings(); renderModalContent(); };
     card.querySelector('#stbs-ig-pstyle').onchange = (e) => { cur.promptStyle = e.target.value; saveSettings(); };

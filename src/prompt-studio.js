@@ -190,43 +190,96 @@ export async function copyTextToClipboard(text) {
 }
 
 /**
+ * 生成当前插件启用的格式协议说明（供提示词缝合作为唯一基准协议使用）
+ */
+export function buildCurrentFormatProtocol(baseMode = 'standard') {
+    if (baseMode !== 'active') return DEFAULT_FORMAT_PROMPT;
+    const rg = getSettings().ruleGroups || {};
+    const blocks = (rg.blockRules || []).filter((r) => r.enabled);
+    const dlgs = (rg.dialogueRules || []).filter((r) => r.enabled);
+    const thts = (rg.thoughtRules || []).filter((r) => r.enabled);
+    if (blocks.length === 1 && blocks[0].id === 'builtin-block-brackets' && dlgs.length === 0 && thts.length === 0) {
+        return DEFAULT_FORMAT_PROMPT;
+    }
+    const lines = ['当前插件已启用的目标输出格式（请优先选用以下格式之一并保持统一）：'];
+    if (blocks.length) {
+        lines.push('【多行块格式】');
+        blocks.forEach((r) => lines.push(`- ${r.name}${r.desc ? `：${r.desc}` : ''}`));
+    }
+    if (dlgs.length) {
+        lines.push('【对白格式】');
+        dlgs.forEach((r) => lines.push(`- ${r.name}${r.desc ? `：${r.desc}` : ''}`));
+    }
+    if (thts.length) {
+        lines.push('【心声格式】');
+        thts.forEach((r) => lines.push(`- ${r.name}${r.desc ? `：${r.desc}` : ''}`));
+    }
+    return lines.length > 1 ? lines.join('\n') : DEFAULT_FORMAT_PROMPT;
+}
+
+/**
+ * 调用模型将目标气泡格式 + 主提示词 + 副提示词缝合，并返回中英对照改动反馈与调整思路
+ */
+export async function stitchPromptsWithAI({
+    baseMode = 'standard',
+    mainPrompt = '',
+    extraPrompt = '',
+    userNote = '',
+    langPref = 'follow',
+} = {}) {
+    const main = String(mainPrompt || '').trim();
+    const extra = String(extraPrompt || '').trim();
+    const note = String(userNote || '').trim();
+    if (!main && !extra && !note) {
+        throw new Error('请至少填写主提示词、参考提示词或额外要求中的一项');
+    }
+    const langMap = {
+        follow: '跟随主提示词语言（若主提示词为英文，正文指令保持英文但气泡格式示例与心情短词保留中文锚定；若未填主提示词则用简体中文）',
+        zh: '统一使用简体中文输出',
+        en: '规则正文使用英文（气泡 type=对白/心声 与示例保留中文锚定）',
+    };
+    const rawText = await requestAiCompletion({
+        task: 'promptStitch',
+        messages: renderTaskMessages('promptStitch', {
+            baseFormat: buildCurrentFormatProtocol(baseMode),
+            mainPrompt: main || '（未提供，请直接生成一份可独立粘贴进预设或世界书的完整规范）',
+            extraPrompt: extra || '（未提供）',
+            langPref: langMap[langPref] || langMap.follow,
+            userNote: note || '（无特殊补充）',
+        }),
+        temperature: 0.35,
+        maxTokens: 2400,
+        timeoutMs: 60000,
+    });
+    const parsed = extractJsonObject(rawText);
+    const stitchedPrompt = String(parsed.stitchedPrompt || '').trim();
+    if (!stitchedPrompt) throw new Error('模型未返回有效的缝合提示词');
+    const validActions = new Set(['保留', '替换', '新增', '精简']);
+    const changes = Array.isArray(parsed.changes)
+        ? parsed.changes
+            .filter((c) => c && (c.section || c.detail))
+            .map((c) => ({
+                section: String(c.section || '格式规范').trim().slice(0, 60),
+                action: validActions.has(String(c.action || '').trim()) ? String(c.action).trim() : '调整',
+                detail: String(c.detail || '').trim(),
+            }))
+        : [];
+    return {
+        stitchedPrompt,
+        summary: String(parsed.summary || '').trim(),
+        changes,
+        rationale: String(parsed.rationale || '').trim(),
+    };
+}
+
+/**
  * 调用模型（酒馆当前 API 或轻量 OpenAI 兼容小模型）生成「格式提示词 + 正则映射规则 + 自检样例」
  */
-export async function generateFormatAndRulesWithAI({ requirement = '', provider } = {}) {
+export async function generateFormatAndRulesWithAI({ requirement = '' } = {}) {
     const req = String(requirement || '').trim();
     if (!req) {
         throw new Error('请先描述你想要的格式，或者直接贴入一段你想兼容的角色卡示例文本');
     }
-
-    const s = getSettings();
-    const g = s.gender || {};
-    const useProvider = provider || g.aiProvider || 'st_quiet';
-
-    const systemMsg = [
-        'You are an expert prompt engineer and JavaScript RegExp author for the SillyTavern plugin ST-BubbleSkin.',
-        'The user wants a custom dialogue/thought output format (or wants to reverse-engineer rules from an existing chat snippet).',
-        'Return ONLY a single valid JSON object with NO commentary outside JSON.',
-        'CRITICAL RULES:',
-        '1. AVOID raw HTML angle brackets like <tag> in newly designed formats because SillyTavern DOMPurify strips unknown HTML tags! Prefer brackets like 【...】, [...], @Name(Mood):, etc.',
-        '2. Each regex in dialogueRules / thoughtRules matches a SINGLE trimmed line (compiled with new RegExp(pattern, "u")), using standard JS capturing groups (1-indexed). Set moodGroup=0 if no mood, nameGroup=0 if no name.',
-        '3. Make sure every regex in dialogueRules / thoughtRules ACTUALLY MATCHES the lines you write in sampleOutput!',
-        '4. In promptText, write a clear, concise Chinese system-prompt rule ready to paste into SillyTavern (forbid outputting colors/styles/HTML, keep narration plain text, include 2 short examples).',
-        '5. JSON schema:',
-        '{',
-        '  "title": "短方案名（如：古风极简言念格式）",',
-        '  "promptText": "完整可直接贴进酒馆的中文格式提示词（含示例）",',
-        '  "dialogueRules": [',
-        '    {"name":"规则名","pattern":"JS regex string","nameGroup":1,"moodGroup":2,"bodyGroup":3,"desc":"简短说明"}',
-        '  ],',
-        '  "thoughtRules": [',
-        '    {"name":"规则名","pattern":"JS regex string","nameGroup":1,"moodGroup":2,"bodyGroup":3,"desc":"简短说明"}',
-        '  ],',
-        '  "blockRules": [],',
-        '  "sampleOutput": "一段包含1句旁白+1句对白+1句心声的示例文本，严格按你设计的格式书写，用于立刻校验正则命中"',
-        '}',
-    ].join('\n');
-
-    const userMsg = `用户的格式想法或待兼容示例：\n${req}\n\n请一次性设计配套的酒馆格式提示词、精准的 JS 正则映射规则（dialogueRules / thoughtRules）以及可立即测试命中的 sampleOutput。只输出单个合法 JSON 对象。`;
 
     const rawText = await requestAiCompletion({
         task: 'format',

@@ -2,7 +2,7 @@
  * ST-BubbleSkin · 角色 -> 心情色标（AI 批量分桶可微调确认 + 自定义情绪色系 + 10 大情绪色系）
  */
 
-import { escapeHtml } from './utils.js';
+import { escapeHtml, bindSoftConfirm } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
 import {
     MOOD_SHAPES,
@@ -222,12 +222,12 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
             del.type = 'button';
             del.className = 'stbs-btn stbs-btn-sm stbs-btn-danger';
             del.textContent = '删除';
-            del.onclick = () => {
+            bindSoftConfirm(del, () => {
                 const cur = getSettings();
                 delete cur.moodOverrides[word];
                 if (cur.moodWordIcons) delete cur.moodWordIcons[nk];
                 saveSettings(); onRerenderAll(); renderModalContent();
-            };
+            });
             row.append(left, del);
             listEl.appendChild(row);
         });
@@ -319,7 +319,7 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
             onSaved: () => { onRerenderAll(); renderModalContent(); },
         });
         const dBtn = item.querySelector('.stbs-bm-del');
-        if (dBtn) dBtn.onclick = () => { deleteCustomMoodBucket(b.id); onRerenderAll(); renderModalContent(); notify('已删除情绪色系'); };
+        if (dBtn) bindSoftConfirm(dBtn, () => { deleteCustomMoodBucket(b.id); onRerenderAll(); renderModalContent(); notify('已删除情绪色系'); });
         gridEl.appendChild(item);
     });
 

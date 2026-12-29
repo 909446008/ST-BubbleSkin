@@ -2,7 +2,7 @@
  * ST-BubbleSkin · 256×256 原图头像预览浮层与 IndexedDB 头像库管理弹窗
  */
 
-import { escapeHtml, shouldIgnoreEscClose } from './utils.js';
+import { escapeHtml, shouldIgnoreEscClose, bindSoftConfirm } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
 import { resolveAssetOrAvatarUrl } from './aliases.js';
 import {
@@ -128,11 +128,11 @@ export async function openAvatarLibraryDialog({ onPick, notify } = {}) {
             <div class="stbs-avlib-grid"></div>
         `;
         card.querySelector('.stbs-al-close').onclick = close;
-        card.querySelector('.stbs-al-prune').onclick = async () => {
+        bindSoftConfirm(card.querySelector('.stbs-al-prune'), async () => {
             const res = await pruneUnusedAvatars(collectUsedAvatarRefs(getSettings()), getSettings().lockedAvatarKeys || []);
             if (notify) notify(`已清理 ${res.removed} 张，释放 ${Math.round(res.freedBytes / 1024)} KB`, 'success');
             render();
-        };
+        }, { confirmText: '确认清理？' });
 
         const grid = card.querySelector('.stbs-avlib-grid');
         if (!items.length) {

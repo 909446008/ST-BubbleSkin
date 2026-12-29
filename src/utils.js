@@ -343,3 +343,57 @@ export function shouldIgnoreEscClose(e, { isMainModal = false } = {}) {
     }
     return false;
 }
+
+/**
+ * 轻打扰两段式确认删除：
+ * - 首次点击进入红色确认态（不弹原生 confirm，不遮挡视野）
+ * - 再次点击执行删除；点击页面别处、按 Esc 或 3.5 秒超时自动静默复位
+ */
+export function bindSoftConfirm(btn, onConfirm, { confirmText = '确认？', timeoutMs = 3500 } = {}) {
+    if (!btn || typeof onConfirm !== 'function') return;
+    let armed = false;
+    let timer = null;
+    let origHtml = '';
+    let origTitle = '';
+
+    const disarm = () => {
+        if (!armed) return;
+        armed = false;
+        if (timer) { clearTimeout(timer); timer = null; }
+        btn.classList.remove('stbs-soft-confirm');
+        btn.innerHTML = origHtml;
+        if (origTitle) btn.title = origTitle; else btn.removeAttribute('title');
+        document.removeEventListener('pointerdown', onOutside, true);
+        document.removeEventListener('keydown', onEsc, true);
+    };
+    const onOutside = (ev) => {
+        if (btn.contains(ev.target)) return;
+        disarm();
+    };
+    const onEsc = (ev) => {
+        if (ev.key === 'Escape') {
+            ev.stopPropagation();
+            disarm();
+        }
+    };
+
+    btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (btn.disabled) return;
+        if (!armed) {
+            armed = true;
+            origHtml = btn.innerHTML;
+            origTitle = btn.title || '';
+            btn.classList.add('stbs-soft-confirm');
+            const isIcon = btn.classList.contains('stbs-row-ico');
+            btn.textContent = isIcon ? '确认' : confirmText;
+            btn.title = '再次点击确认，点击别处取消';
+            document.addEventListener('pointerdown', onOutside, true);
+            document.addEventListener('keydown', onEsc, true);
+            timer = setTimeout(disarm, timeoutMs);
+            return;
+        }
+        disarm();
+        onConfirm(e);
+    });
+}

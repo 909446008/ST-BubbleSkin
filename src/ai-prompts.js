@@ -18,6 +18,7 @@ export const PROMPT_TASKS = [
     { id: 'style', label: '生成样式', vars: '{{requirement}}' },
     { id: 'palette', label: '生成配色', vars: '{{requirement}} {{count}}' },
     { id: 'format', label: '生成格式', vars: '{{requirement}}' },
+    { id: 'promptStitch', label: '提示词缝合', vars: '{{baseFormat}} {{mainPrompt}} {{extraPrompt}} {{langPref}} {{userNote}}' },
     { id: 'mood', label: '心情分桶', vars: '{{buckets}} {{words}}' },
     { id: 'moodDesign', label: '情绪样式设计', vars: '{{buckets}} {{requirement}}' },
     { id: 'gender', label: '性别识别', vars: '{{name}} {{context}}' },
@@ -179,6 +180,20 @@ export const DEFAULT_AI_PROMPTS = {
             role: 'user',
             enabled: true,
             content: '角色姓名：{{name}}\n性别：{{gender}}\n\n请直接输出 3 个高频别称：',
+        },
+    ],
+    promptStitch: [
+        {
+            id: 'ps-sys-1',
+            role: 'system',
+            enabled: true,
+            content: '你是 SillyTavern 提示词工程专家。你的任务是将「目标气泡格式协议」「主提示词（选填）」与「参考/副提示词（选填）」无冲突地缝合为一份可直接贴进酒馆预设或世界书的成品。\n核心硬规则：\n1. 完整保留主提示词中的原有标签骨架（如 XML 标签）及所有与对话格式无关的规则（视角、人称、空间几何、剧情逻辑等），严禁偷偷删减或篡改原意。\n2. 最终输出格式必须严格以「目标气泡格式协议」为唯一标准：从参考/副提示词中提取创作精华（心声生成条件、内容质量、频率长度、防读心、叙事原则等），并彻底清洗或替换其中冲突的旧输出格式标签（如【对话|...】、<talk> 等）。\n3. 严格只输出单个合法 JSON 对象，字段：{"stitchedPrompt":"完整缝合后的最终提示词","summary":"1-2句简体中文总览","changes":[{"section":"对应区块名（英文原名配中文解释）","action":"保留|替换|新增|精简","detail":"用通俗简体中文夹杂原英文关键词的方式，说清这块原本是什么、具体改了什么、为什么要这样改，照顾英语不好的读者"}],"rationale":"简体中文调整思路：说明冲突如何化解、语言与结构为何如此安排，以及后续想微调时应修改哪一段"}。',
+        },
+        {
+            id: 'ps-usr-1',
+            role: 'user',
+            enabled: true,
+            content: '【目标气泡格式协议（唯一合法输出格式）】\n{{baseFormat}}\n\n【主提示词（保留其骨架与非格式条款）】\n{{mainPrompt}}\n\n【参考 / 副提示词（提取精华、清洗旧格式冲突）】\n{{extraPrompt}}\n\n【输出语言偏好】\n{{langPref}}\n\n【本次额外要求】\n{{userNote}}\n\n请严格输出单个合法 JSON 对象，并用中英对照的大白话写清楚改动说明与调整思路：',
         },
     ],
 };

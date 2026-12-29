@@ -8,6 +8,7 @@ export const AI_TASK_META = [
     { id: 'style', label: '生成样式' },
     { id: 'palette', label: '生成配色' },
     { id: 'format', label: '生成格式规则' },
+    { id: 'promptStitch', label: '提示词缝合' },
     { id: 'mood', label: '心情批量分桶' },
     { id: 'moodDesign', label: '情绪样式设计' },
     { id: 'avatarPrompt', label: '头像提示词编写' },

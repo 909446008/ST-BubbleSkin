@@ -2,7 +2,7 @@
  * ST-BubbleSkin · AI 助手 -> 提示词（全功能 system / user 提示词条目增删改与恢复默认）
  */
 
-import { escapeHtml } from './utils.js';
+import { escapeHtml, bindSoftConfirm } from './utils.js';
 import {
     PROMPT_TASKS,
     getTaskPromptEntries,
@@ -15,6 +15,13 @@ const ICO_CHEV = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" st
 let activePromptTask = 'avatarPrompt';
 let activeAvatarSub = 'avatarPromptNatural';
 let menuOpen = false;
+
+export function selectPromptTask(taskId) {
+    if (taskId && PROMPT_TASKS.some((t) => t.id === taskId)) {
+        activePromptTask = taskId;
+        menuOpen = false;
+    }
+}
 
 export function renderAiPromptsSub(body, { notify, renderModalContent }) {
     const taskMeta = PROMPT_TASKS.find((t) => t.id === activePromptTask) || PROMPT_TASKS[0];
@@ -128,10 +135,10 @@ export function renderAiPromptsSub(body, { notify, renderModalContent }) {
         }
         const delBtn = box.querySelector('.stbs-pr-del');
         if (delBtn) {
-            delBtn.onclick = () => {
+            bindSoftConfirm(delBtn, () => {
                 entries.splice(idx, 1);
                 persist(); renderModalContent();
-            };
+            });
         }
         listEl.appendChild(box);
     });

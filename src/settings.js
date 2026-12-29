@@ -11,19 +11,40 @@ const LOCAL_FALLBACK_KEY = 'ST_BubbleSkin_Settings_v1';
  * 内置默认解析规则（分「对白组」「心声组」及「通用块组」）
  * 用户可自由开启/关闭、新增、修改、删除任意规则，支持同时生效兼容历史聊天记录。
  */
+export function createStandardBlockRule() {
+    return {
+        id: 'builtin-block-brackets',
+        name: '标准块 [[BUBBLE|...]] ... [[END]]',
+        enabled: true,
+        builtin: true,
+        openPattern: '^\\s*\\[\\[BUBBLE\\|([^\\]\\r\\n]+)\\]\\]\\s*$',
+        closePattern: '^\\s*\\[\\[END\\]\\]\\s*$',
+        desc: '[[BUBBLE|type=对白|name=林晚|mood=温柔]] ... [[END]]',
+    };
+}
+
+/**
+ * 仅恢复插件自带的核心标准块规则（builtin-block-brackets），不复活其他预置规则，也不动任何自定义规则
+ */
+export function restoreStandardRuleOnly() {
+    const s = getSettings();
+    if (!s.ruleGroups || typeof s.ruleGroups !== 'object') {
+        s.ruleGroups = { blockRules: [], dialogueRules: [], thoughtRules: [] };
+    }
+    if (!Array.isArray(s.ruleGroups.blockRules)) s.ruleGroups.blockRules = [];
+    const std = createStandardBlockRule();
+    const idx = s.ruleGroups.blockRules.findIndex((r) => r && r.id === std.id);
+    if (idx >= 0) s.ruleGroups.blockRules[idx] = std;
+    else s.ruleGroups.blockRules.unshift(std);
+    saveSettings();
+    return std;
+}
+
 export function createDefaultRuleGroups() {
     return {
         /** 块级标记规则（推荐默认，支持多行正文、原生 Markdown 与流式未闭合） */
         blockRules: [
-            {
-                id: 'builtin-block-brackets',
-                name: '标准块 [[BUBBLE|...]] ... [[END]]',
-                enabled: true,
-                builtin: true,
-                openPattern: '^\\s*\\[\\[BUBBLE\\|([^\\]\\r\\n]+)\\]\\]\\s*$',
-                closePattern: '^\\s*\\[\\[END\\]\\]\\s*$',
-                desc: '[[BUBBLE|type=对白|name=林晚|mood=温柔]] ... [[END]]',
-            },
+            createStandardBlockRule(),
             {
                 id: 'builtin-block-angle',
                 name: '尖括号块 <<BUBBLE|...>> ... <<END>>',

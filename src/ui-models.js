@@ -2,7 +2,7 @@
  * ST-BubbleSkin · AI 助手 -> 模型配置（多模型方案管理 + 按功能路由）
  */
 
-import { escapeHtml } from './utils.js';
+import { escapeHtml, bindSoftConfirm } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
 import {
     AI_TASK_META,
@@ -94,7 +94,7 @@ export function renderAiModelHubSub(body, { notify, renderModalContent }) {
     const setDefBtn = card.querySelector('#stbs-llm-set-def');
     if (setDefBtn) setDefBtn.onclick = () => { s.aiDefaultProfileId = cur.id; saveSettings(); renderModalContent(); notify(`默认模型已设为：${cur.name}`); };
     const delBtn = card.querySelector('#stbs-llm-del');
-    if (delBtn) delBtn.onclick = () => { deleteAiProfile(cur.id); editingProfileId = ''; renderModalContent(); notify('已删除方案'); };
+    if (delBtn) bindSoftConfirm(delBtn, () => { deleteAiProfile(cur.id); editingProfileId = ''; renderModalContent(); notify('已删除方案'); });
     card.querySelector('#stbs-llm-prov').onchange = (e) => { cur.provider = e.target.value; saveSettings(); renderModalContent(); };
 
     const urlEl = card.querySelector('#stbs-llm-url');
