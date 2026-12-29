@@ -55,7 +55,7 @@ export function renderAiImageEngineSub(body, { notify, renderModalContent }) {
                 <label style="display:flex; flex-direction:column; gap:3px; font-size:12px;">
                     <span class="stbs-muted">引擎协议</span>
                     <select class="stbs-select" id="stbs-ig-eng">
-                        <option value="metheus" ${cur.engine === 'metheus' ? 'selected' : ''}>Metheus-Qing（手机/柏宝绘）</option>
+                        <option value="metheus" ${cur.engine === 'metheus' ? 'selected' : ''}>Metheus-Qing（直连/柏宝绘）</option>
                         <option value="openai" ${cur.engine === 'openai' ? 'selected' : ''}>OpenAI 兼容生图</option>
                         <option value="nai" ${cur.engine === 'nai' ? 'selected' : ''}>第三方 NovelAI</option>
                     </select>

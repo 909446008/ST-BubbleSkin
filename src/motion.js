@@ -125,11 +125,11 @@ export function resolveBubbleMotion({
 
     let motionId = globalPick;
 
-    // 1. 角色手动锁定动效最高优先（支持设为 'none' 单独静音某角色）
+    // 1. 角色手动锁定动效最高优先（支持 'none' 单独静音，支持 'random' 单人随机不跟全局）
     const manualMotion = isThought ? ov.thoughtMotion : ov.dialogueMotion;
     if (manualMotion === 'none' || isValidMotionId(manualMotion)) {
         motionId = manualMotion;
-    } else if (mode === 'per_character') {
+    } else if (manualMotion === 'random' || mode === 'per_character') {
         // 2. 按人稳定随机（未知角色按消息内顺序错开；已知角色跨会话稳定，随 globalSeedSalt / rerollSalt 一起重摇）
         const globalSalt = s.globalSeedSalt ? `::g${s.globalSeedSalt}` : '';
         const salt = `${globalSalt}${ov.rerollSalt ? `::r${ov.rerollSalt}` : ''}`;

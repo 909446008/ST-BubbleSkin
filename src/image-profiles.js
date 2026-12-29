@@ -15,7 +15,7 @@ export function createBuiltinImageProfiles() {
     return [
         {
             id: 'img-metheus',
-            name: 'Metheus-Qing（手机/柏宝绘）',
+            name: 'Metheus-Qing（直连/柏宝绘）',
             engine: 'metheus', // metheus | openai | nai
             apiUrl: '/_metheus/img/generate',
             apiKey: '',
@@ -71,6 +71,9 @@ export function ensureImageProfiles() {
         s.imageProfiles.forEach((p) => { if (p.engine === 'metheus' && Number(p.steps) === 20) p.steps = 4; });
         s.metheusSteps4Migrated = true;
     }
+    s.imageProfiles.forEach((p) => {
+        if (p && p.name === 'Metheus-Qing（手机/柏宝绘）') p.name = 'Metheus-Qing（直连/柏宝绘）';
+    });
     if (!s.imageDefaultProfileId || !s.imageProfiles.some((p) => p.id === s.imageDefaultProfileId)) {
         s.imageDefaultProfileId = s.imageProfiles[0].id;
     }
