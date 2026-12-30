@@ -201,24 +201,36 @@ export async function requestAiCompletion({
                 { role: 'user', content: userPrompt },
             ];
 
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
-        try {
-            const res = await fetch(chatUrl, {
-                method: 'POST',
-                headers,
-                signal: controller.signal,
-                body: JSON.stringify({ model, temperature, max_tokens: maxTokens, messages: msgs }),
-            });
-            if (!res.ok) {
-                const errText = await res.text().catch(() => '');
-                throw new Error(`HTTP ${res.status}${errText ? ` (${errText.slice(0, 100)})` : ''}`);
+        const doFetch = async (budget) => {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                const res = await fetch(chatUrl, {
+                    method: 'POST',
+                    headers,
+                    signal: controller.signal,
+                    body: JSON.stringify({ model, temperature, max_tokens: budget, messages: msgs }),
+                });
+                if (!res.ok) {
+                    const errText = await res.text().catch(() => '');
+                    throw new Error(`HTTP ${res.status}${errText ? ` (${errText.slice(0, 100)})` : ''}`);
+                }
+                const data = await res.json();
+                const ch = data?.choices?.[0];
+                const rawC = ch?.message?.content;
+                const text = Array.isArray(rawC) ? rawC.map((x) => (typeof x === 'string' ? x : (x?.text || ''))).join('') : String(rawC || '');
+                return { text, finish: ch?.finish_reason || '', hasReasoning: Boolean(ch?.message?.reasoning_content) };
+            } finally {
+                clearTimeout(timer);
             }
-            const data = await res.json();
-            return String(data?.choices?.[0]?.message?.content || '');
-        } finally {
-            clearTimeout(timer);
+        };
+
+        const first = await doFetch(maxTokens);
+        if (!first.text.trim() && first.finish === 'length' && maxTokens < 6144) {
+            const retry = await doFetch(Math.min(8192, Math.max(3200, maxTokens * 2)));
+            return retry.text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
         }
+        return first.text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
     }
 
     const ctx = getSTContext();
@@ -244,7 +256,7 @@ export async function testAiConnection(profileId = null) {
         systemPrompt: 'Reply with OK only.',
         userPrompt: 'Ping',
         temperature: 0,
-        maxTokens: 12,
+        maxTokens: 64,
         timeoutMs: 15000,
         profileId: p.id,
     });

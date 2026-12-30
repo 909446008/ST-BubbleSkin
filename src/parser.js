@@ -16,6 +16,7 @@ import {
     isUnknownName,
     normalizeName,
     toHalfWidth,
+    sampleHostChatSurface,
 } from './utils.js';
 import { getSettings, getSTContext } from './settings.js';
 import { resolveCharacterVisual, resolveMoodBucket, getEffectiveMoodShape } from './palettes.js';
@@ -681,7 +682,9 @@ export function buildBubbleElement({
 
     // 注入独立心情胶囊 CSS 变量（与角色色组完全解耦）
     if (moodResult?.bucket) {
-        const mColors = moodResult.bucket[themeMode] || moodResult.bucket.dark;
+        // 情绪胶囊位于气泡外部，直接贴在聊天区背景上；浅色底图下强制高对比 light 胶囊防止白底淡字隐身
+        const outerMode = isPreview ? themeMode : (sampleHostChatSurface().mode === 'light' ? 'light' : themeMode);
+        const mColors = moodResult.bucket[outerMode] || moodResult.bucket.light || moodResult.bucket.dark;
         if (mColors) {
             root.style.setProperty('--stbs-mood-bg', mColors.bg);
             root.style.setProperty('--stbs-mood-border', mColors.border);

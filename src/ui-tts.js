@@ -77,7 +77,12 @@ export function renderTtsSettingsCard(container, { rerenderAll, notify }) {
         <div class="stbs-row" style="margin-top:6px;">
             <span class="stbs-lbl">基础语速</span>
             <input type="range" id="stbs-tts-spd" min="0.7" max="1.4" step="0.05" value="${Number(t.speed) || 1}" style="flex:1;" />
-            <span class="stbs-muted" id="stbs-tts-spdv" style="min-width:38px; text-align:right;">${(Number(t.speed) || 1).toFixed(2)}×</span>
+            <span class="stbs-muted" id="stbs-tts-spdv" style="min-width:44px; text-align:right;">${(Number(t.speed) || 1).toFixed(2)}×</span>
+        </div>
+        <div class="stbs-row" style="margin-top:6px;">
+            <span class="stbs-lbl">基础语调</span>
+            <input type="range" id="stbs-tts-pit" min="-10" max="10" step="1" value="${Number(t.pitch) || 0}" style="flex:1;" />
+            <span class="stbs-muted" id="stbs-tts-pitv" style="min-width:44px; text-align:right;">${(Number(t.pitch) || 0) >= 0 ? '+' : ''}${Number(t.pitch) || 0}Hz</span>
         </div>
     `;
 
@@ -140,6 +145,11 @@ export function renderTtsSettingsCard(container, { rerenderAll, notify }) {
     card.querySelector('#stbs-tts-spd').oninput = (e) => {
         t.speed = Number(e.target.value) || 1;
         card.querySelector('#stbs-tts-spdv').textContent = `${t.speed.toFixed(2)}×`;
+        saveSettings();
+    };
+    card.querySelector('#stbs-tts-pit').oninput = (e) => {
+        t.pitch = Math.round(Number(e.target.value) || 0);
+        card.querySelector('#stbs-tts-pitv').textContent = `${t.pitch >= 0 ? '+' : ''}${t.pitch}Hz`;
         saveSettings();
     };
 

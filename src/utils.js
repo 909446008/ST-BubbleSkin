@@ -210,6 +210,8 @@ export function sampleHostChatSurface({ force = false } = {}) {
         bgRgba: null,
         bgImage: '',
         wallImage: '',
+        wallBgCss: '',
+        wallBgImage: '',
         drawerBgRgba: null,
         backdropBlur: '',
         textColor: '',
@@ -298,14 +300,31 @@ export function sampleHostChatSurface({ force = false } = {}) {
         const bf = drawerStyle?.backdropFilter || drawerStyle?.webkitBackdropFilter || mesStyle?.backdropFilter || '';
         if (bf && bf !== 'none' && /blur\(/i.test(bf)) res.backdropBlur = bf;
 
-        // 3) 采样酒馆壁纸图（依次检查 #bg1 / #bg_custom / .bg_custom / body）
-        for (const bgEl of [document.getElementById('bg1'), document.getElementById('bg_custom'), document.querySelector('.bg_custom'), document.body]) {
+        // 3) 采样酒馆壁纸图与底层背景色/渐变（壁纸层优先，其次酒馆预设色，最后回退 body/:root）
+        const wallLayers = [document.getElementById('bg1'), document.getElementById('bg_custom'), document.querySelector('.bg_custom'), sheldEl, document.body, document.documentElement];
+        for (const bgEl of wallLayers) {
             if (!bgEl) continue;
             const st = window.getComputedStyle(bgEl);
-            if (st?.backgroundImage && st.backgroundImage !== 'none' && /url\(/i.test(st.backgroundImage)) {
+            if (!res.wallImage && st?.backgroundImage && st.backgroundImage !== 'none' && /url\(/i.test(st.backgroundImage)) {
                 res.wallImage = st.backgroundImage;
-                break;
             }
+            if (!res.wallBgImage && st?.backgroundImage && st.backgroundImage !== 'none' && /gradient\(/i.test(st.backgroundImage)) {
+                res.wallBgImage = st.backgroundImage;
+            }
+        }
+        const wallColorCand = [
+            document.getElementById('bg1') ? window.getComputedStyle(document.getElementById('bg1')).backgroundColor : '',
+            document.getElementById('bg_custom') ? window.getComputedStyle(document.getElementById('bg_custom')).backgroundColor : '',
+            sheldEl ? window.getComputedStyle(sheldEl).backgroundColor : '',
+            rootStyle.getPropertyValue('--SmartThemeChatTintColor').trim(),
+            rootStyle.getPropertyValue('--SmartThemeBlurTintColor').trim(),
+            drawerStyle?.backgroundColor || '',
+            bodyStyle?.backgroundColor || '',
+            rootStyle.backgroundColor || '',
+        ];
+        for (const rawWc of wallColorCand) {
+            const wp = parseColor(rawWc);
+            if (wp && wp.a >= 0.45) { res.wallBgCss = rawWc; break; }
         }
 
         const textEl = mesTextEl || chatEl || document.body;

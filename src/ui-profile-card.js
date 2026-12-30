@@ -16,6 +16,7 @@ import { splitAliasInput, renameIdentityProfile, deleteIdentityProfile } from '.
 import { getChatCharacterInfo, saveManualCharacterNote, syncExternalCharacterInfo, getActiveChatIdStrict } from './external-memory.js';
 import { renderCharacterAvatarSection, mountThumbImg } from './ui-char-avatars.js';
 import { rerollCharacterTrueRandom, openCharPalettePicker, openCharStylePicker, openCharMotionPicker } from './ui-char-pickers.js';
+import { ALL_TTS_VOICES, speakNow } from './tts.js';
 
 const ICO_DICE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/></svg>';
 const ICO_STAR_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
@@ -158,6 +159,7 @@ export function createProfileCard({
             </div>
             <div class="stbs-char-tabs">
                 <button type="button" class="stbs-char-tab ${curTab === 'avatar' ? 'active' : ''}" data-ct="avatar">头像${moodCount > 0 ? ` (${moodCount})` : ''}</button>
+                <button type="button" class="stbs-char-tab ${curTab === 'voice' ? 'active' : ''}" data-ct="voice">语音${ov.ttsVoice ? ' · 已配' : ''}</button>
                 <button type="button" class="stbs-char-tab ${curTab === 'alias' ? 'active' : ''}" data-ct="alias">${kind === 'user' ? '映射称呼' : '别称'}${myAliases.length > 0 ? ` (${myAliases.length})` : ''}</button>
                 ${!isDemo ? `<button type="button" class="stbs-char-tab ${curTab === 'info' ? 'active' : ''}" data-ct="info">角色信息</button>` : ''}
             </div>
@@ -187,6 +189,42 @@ export function createProfileCard({
                 onOpenQueueTab,
                 onChanged: () => { if (!isDemo) onRerenderAll(); renderModalContent(); },
             });
+        } else if (curTab === 'voice') {
+            const curV = ov.ttsVoice || '';
+            const curSpd = Number.isFinite(Number(ov.ttsSpeed)) && Number(ov.ttsSpeed) > 0 ? Number(ov.ttsSpeed) : 1.0;
+            const curPit = Number.isFinite(Number(ov.ttsPitch)) ? Number(ov.ttsPitch) : 0;
+            pane.innerHTML = `
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                    <div class="stbs-row" style="gap:6px;">
+                        <span class="stbs-muted">专属音色</span>
+                        <select class="stbs-select stbs-ch-voice" style="flex:1;">
+                            <option value="" ${!curV ? 'selected' : ''}>跟随全局默认</option>
+                            ${ALL_TTS_VOICES.map((v) => `<option value="${escapeHtml(v.id)}" ${v.id === curV ? 'selected' : ''}>${escapeHtml(v.label)}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div class="stbs-row" style="gap:8px;">
+                        <span class="stbs-muted" style="min-width:52px;">专属语速</span>
+                        <input type="range" class="stbs-ch-spd" min="0.7" max="1.4" step="0.05" value="${curSpd}" style="flex:1;" />
+                        <span class="stbs-muted stbs-ch-spdv" style="min-width:42px; text-align:right;">${ov.ttsSpeed ? `${curSpd.toFixed(2)}×` : '默认'}</span>
+                    </div>
+                    <div class="stbs-row" style="gap:8px;">
+                        <span class="stbs-muted" style="min-width:52px;">专属语调</span>
+                        <input type="range" class="stbs-ch-pit" min="-10" max="10" step="1" value="${curPit}" style="flex:1;" />
+                        <span class="stbs-muted stbs-ch-pitv" style="min-width:42px; text-align:right;">${ov.ttsPitch !== undefined && ov.ttsPitch !== null ? `${curPit >= 0 ? '+' : ''}${curPit}Hz` : '默认'}</span>
+                    </div>
+                    <div class="stbs-row" style="justify-content:flex-end; gap:6px;">
+                        <button type="button" class="stbs-btn stbs-btn-sm stbs-ch-vreset">恢复默认</button>
+                        <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary stbs-ch-vtest">试听</button>
+                    </div>
+                </div>
+            `;
+            pane.querySelector('.stbs-ch-voice').onchange = (e) => { ensureProfile().ttsVoice = e.target.value; saveSettings(); };
+            pane.querySelector('.stbs-ch-spd').oninput = (e) => { const v = Number(e.target.value) || 1; ensureProfile().ttsSpeed = v; pane.querySelector('.stbs-ch-spdv').textContent = `${v.toFixed(2)}×`; saveSettings(); };
+            pane.querySelector('.stbs-ch-pit').oninput = (e) => { const v = Math.round(Number(e.target.value) || 0); ensureProfile().ttsPitch = v; pane.querySelector('.stbs-ch-pitv').textContent = `${v >= 0 ? '+' : ''}${v}Hz`; saveSettings(); };
+            pane.querySelector('.stbs-ch-vreset').onclick = () => { const t = ensureProfile(); t.ttsVoice = ''; delete t.ttsSpeed; delete t.ttsPitch; saveSettings(); renderModalContent(); };
+            pane.querySelector('.stbs-ch-vtest').onclick = () => {
+                speakNow({ name: displayName, gender: ov.gender || gInfo.gender, text: `你好，我是${displayName}。`, onError: (err) => notify(`试听失败：${err.message}`, 'error') });
+            };
         } else if (curTab === 'info' && !isDemo) {
             const hasChat = Boolean(getActiveChatIdStrict());
             const info = getChatCharacterInfo(displayName);

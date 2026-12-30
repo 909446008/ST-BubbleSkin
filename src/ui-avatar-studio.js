@@ -3,7 +3,7 @@
  * - 点击「开始生成」后任务进入全局后台队列，浮层保留供即时观看，点外部遮罩或 × 随时转入后台
  */
 
-import { escapeHtml } from './utils.js';
+import { escapeHtml, shouldIgnoreEscClose } from './utils.js';
 import { getSettings } from './settings.js';
 import { getMoodBuckets } from './palettes.js';
 import { getImageProfiles } from './image-profiles.js';
@@ -15,9 +15,11 @@ import { openAvatarLightbox } from './ui-avatar-lightbox.js';
 
 let studioMask = null;
 let studioUnsub = null;
+let studioEscHandler = null;
 
 export function closeAvatarStudioModal() {
     if (studioUnsub) { studioUnsub(); studioUnsub = null; }
+    if (studioEscHandler) { document.removeEventListener('keydown', studioEscHandler); studioEscHandler = null; }
     if (studioMask) { studioMask.remove(); studioMask = null; }
 }
 
@@ -40,13 +42,13 @@ export function openAvatarStudioModal({
     mask.className = 'stbs-av-lightbox-mask';
     if (document.documentElement.classList.contains('stbs-ui-theme-light')) mask.classList.add('stbs-ui-light');
     mask.innerHTML = `
-        <div class="stbs-av-lightbox stbs-studio-dlg" role="dialog" aria-label="头像生图工坊">
+        <div class="stbs-av-lightbox-card stbs-studio-dlg" role="dialog" aria-label="头像生图工坊">
             <div class="stbs-av-lightbox-head">
-                <div style="display:flex; align-items:center; gap:8px; min-width:0;">
-                    <span class="stbs-av-lightbox-title">${escapeHtml(displayName || '角色')} · 生图工坊</span>
-                    <div class="stbs-pills stbs-studio-tabs">
-                        <button type="button" class="stbs-pill ${activeTab === 'single' ? 'active' : ''}" data-st="single">单张生图</button>
-                        <button type="button" class="stbs-pill ${activeTab === 'batch' ? 'active' : ''}" data-st="batch">批量情绪</button>
+                <div class="stbs-studio-head-l">
+                    <span class="stbs-av-lightbox-title">${escapeHtml(displayName || '角色')} · 生图</span>
+                    <div class="stbs-seg-groove stbs-studio-tabs">
+                        <button type="button" class="${activeTab === 'single' ? 'active' : ''}" data-st="single">单张生图</button>
+                        <button type="button" class="${activeTab === 'batch' ? 'active' : ''}" data-st="batch">批量情绪</button>
                     </div>
                 </div>
                 <button type="button" class="stbs-av-lightbox-close" aria-label="关闭">×</button>
@@ -57,6 +59,8 @@ export function openAvatarStudioModal({
     `;
     document.body.appendChild(mask);
     studioMask = mask;
+    studioEscHandler = (e) => { if (!shouldIgnoreEscClose(e)) closeAvatarStudioModal(); };
+    document.addEventListener('keydown', studioEscHandler);
     mask.onclick = (e) => { if (e.target === mask) closeAvatarStudioModal(); };
     mask.querySelector('.stbs-av-lightbox-close').onclick = closeAvatarStudioModal;
 
@@ -108,20 +112,36 @@ export function openAvatarStudioModal({
         const defId = getSettings().imageDefaultProfileId || imgProfiles[0]?.id || '';
         const autoRead = getSettings().imageAutoReadContext !== false;
         bodyEl.innerHTML = `
-            <div class="stbs-grid-2">
-                <select class="stbs-select stbs-ag-eng">
-                    ${imgProfiles.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === defId ? 'selected' : ''}>引擎：${escapeHtml(p.name)}</option>`).join('')}
-                </select>
-                <select class="stbs-select stbs-ag-target">
-                    <option value="__main__">存为：主头像</option>
-                    ${buckets.map((b) => `<option value="${escapeHtml(b.id)}">存为：${escapeHtml(b.name)}</option>`).join('')}
-                </select>
+            <div class="stbs-studio-sec">
+                <div class="stbs-grid-2">
+                    <label class="stbs-studio-field">
+                        <span>生图引擎</span>
+                        <select class="stbs-select stbs-ag-eng">
+                            ${imgProfiles.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === defId ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
+                        </select>
+                    </label>
+                    <label class="stbs-studio-field">
+                        <span>保存位置</span>
+                        <select class="stbs-select stbs-ag-target">
+                            <option value="__main__">主头像</option>
+                            ${buckets.map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join('')}
+                        </select>
+                    </label>
+                </div>
+                <label class="stbs-switch" style="font-size:12px;">
+                    <input type="checkbox" class="stbs-ag-auto" ${autoRead ? 'checked' : ''} /> 自动读取角色卡与近期描写
+                </label>
             </div>
-            <label class="stbs-switch" style="font-size:12px;">
-                <input type="checkbox" class="stbs-ag-auto" ${autoRead ? 'checked' : ''} /> 自动读取角色信息、角色卡与对话描写
-            </label>
-            <textarea class="stbs-textarea stbs-ag-info" style="min-height:48px;" placeholder="可粘贴补充外貌资料供 AI 参考（选填）"></textarea>
-            <textarea class="stbs-textarea stbs-ag-prompt" style="min-height:68px;" placeholder="生图提示词（留空则开始生成时自动由 AI 编写）"></textarea>
+            <div class="stbs-studio-sec">
+                <label class="stbs-studio-field">
+                    <span>补充外貌参考（选填）</span>
+                    <textarea class="stbs-textarea stbs-ag-info" style="min-height:48px;" placeholder="发色、瞳色、服饰等补充细节"></textarea>
+                </label>
+                <label class="stbs-studio-field">
+                    <span>生图提示词</span>
+                    <textarea class="stbs-textarea stbs-ag-prompt" style="min-height:74px;" placeholder="留空则生成时自动由 AI 编写"></textarea>
+                </label>
+            </div>
             <div class="stbs-row">
                 <span class="stbs-muted stbs-ag-status"></span>
                 <div style="display:flex; gap:6px;">
@@ -182,7 +202,7 @@ export function openAvatarStudioModal({
     };
 
     const renderBody = () => {
-        mask.querySelectorAll('.stbs-studio-tabs .stbs-pill').forEach((b) => b.classList.toggle('active', b.dataset.st === activeTab));
+        mask.querySelectorAll('.stbs-studio-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.st === activeTab));
         if (activeTab === 'single') renderSinglePane();
         else renderStudioBatchPane(bodyEl, {
             kind, profile, norm, displayName, genderText, ensureOv, notify,
@@ -191,7 +211,7 @@ export function openAvatarStudioModal({
         });
     };
 
-    mask.querySelectorAll('.stbs-studio-tabs .stbs-pill').forEach((b) => {
+    mask.querySelectorAll('.stbs-studio-tabs button').forEach((b) => {
         b.onclick = () => { activeTab = b.dataset.st; renderBody(); };
     });
     renderBody();

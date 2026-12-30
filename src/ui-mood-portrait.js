@@ -26,29 +26,37 @@ export function renderStudioBatchPane(body, { kind, profile, norm, displayName, 
     const enabledCount = mp.templates.filter((t) => t.enabled !== false).length;
 
     body.innerHTML = `
-        <div class="stbs-row" style="gap:6px;">
-            <span class="stbs-mp-label">角色外观</span>
-            <button type="button" class="stbs-btn stbs-btn-sm stbs-mp-aifill">AI 填写</button>
-        </div>
-        <div class="stbs-grid-2 stbs-mp-fields">
-            ${APPEARANCE_FIELDS.map((f) => `<input class="stbs-input" data-k="${f.key}" placeholder="${escapeHtml(f.label)} · ${escapeHtml(f.placeholder)}" value="${escapeHtml(appearance[f.key] || '')}" />`).join('')}
-        </div>
-        <div class="stbs-row" style="gap:6px;">
-            <span class="stbs-mp-label">情绪模板（已选 ${enabledCount}）</span>
-            <div style="display:flex; gap:4px;">
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-mp-all">${enabledCount === mp.templates.length ? '全关' : '全选'}</button>
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-mp-edit">${editTemplates ? '完成' : '编辑模板'}</button>
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-mp-reset">恢复默认</button>
+        <div class="stbs-studio-sec">
+            <div class="stbs-row" style="gap:6px;">
+                <span class="stbs-mp-label">角色外观</span>
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-mp-aifill">AI 填写</button>
+            </div>
+            <div class="stbs-grid-2 stbs-mp-fields">
+                ${APPEARANCE_FIELDS.map((f) => `<input class="stbs-input" data-k="${f.key}" placeholder="${escapeHtml(f.label)} · ${escapeHtml(f.placeholder)}" value="${escapeHtml(appearance[f.key] || '')}" />`).join('')}
             </div>
         </div>
-        <div class="stbs-mp-chips"></div>
-        <label class="stbs-mp-label" style="margin-top:2px;">画风</label>
-        <textarea class="stbs-textarea stbs-mp-style" style="min-height:44px;">${escapeHtml(mp.style)}</textarea>
-        <div class="stbs-row" style="gap:8px; flex-wrap:wrap;">
-            <select class="stbs-select stbs-mp-eng" style="width:auto; min-width:150px;">
-                ${profiles.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === defPid ? 'selected' : ''}>${escapeHtml(p.name)}${p.steps ? ` · ${Number(p.steps)} 步` : ''}</option>`).join('')}
-            </select>
-            <label class="stbs-toggle-row"><span class="stbs-toggle ${mp.autoPlace ? 'on' : ''}" data-act="autoplace"></span>自动放入对应情绪</label>
+        <div class="stbs-studio-sec">
+            <div class="stbs-row" style="gap:6px;">
+                <span class="stbs-mp-label">情绪模板（${enabledCount}/${mp.templates.length}）</span>
+                <div style="display:flex; gap:4px;">
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-mp-all">${enabledCount === mp.templates.length ? '全关' : '全选'}</button>
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-mp-edit">${editTemplates ? '完成' : '编辑'}</button>
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-mp-reset">重置</button>
+                </div>
+            </div>
+            <div class="stbs-mp-chips"></div>
+        </div>
+        <div class="stbs-studio-sec">
+            <label class="stbs-studio-field">
+                <span>画风词</span>
+                <textarea class="stbs-textarea stbs-mp-style" style="min-height:46px;">${escapeHtml(mp.style)}</textarea>
+            </label>
+            <div class="stbs-row" style="gap:8px; flex-wrap:wrap;">
+                <select class="stbs-select stbs-mp-eng" style="width:auto; min-width:160px;">
+                    ${profiles.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === defPid ? 'selected' : ''}>${escapeHtml(p.name)}${p.steps ? ` · ${Number(p.steps)} 步` : ''}</option>`).join('')}
+                </select>
+                <label class="stbs-toggle-row"><span class="stbs-toggle ${mp.autoPlace ? 'on' : ''}" data-act="autoplace"></span>自动放入对应情绪</label>
+            </div>
         </div>
         <div class="stbs-row" style="justify-content:space-between; gap:6px;">
             <span class="stbs-muted stbs-mp-status"></span>

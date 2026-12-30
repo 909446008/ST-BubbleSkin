@@ -63,8 +63,9 @@ import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 import { renderTtsSettingsCard } from './ui-tts.js';
+import { getTtsConfig } from './tts.js';
 
-const APP_VERSION = 'v2.29.3';
+const APP_VERSION = 'v2.29.6';
 
 const MAIN_TABS = [
     {
@@ -107,6 +108,7 @@ const MAIN_TABS = [
         subs: [
             { id: 'model', label: '模型' },
             { id: 'image', label: '生图' },
+            { id: 'tts', label: '语音' },
             { id: 'prompts', label: '提示词' },
             { id: 'style', label: '样式' },
             { id: 'palette', label: '配色' },
@@ -348,6 +350,48 @@ function getFabToggleSvg(visible) {
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7" stroke-dasharray="3 2.5"/><path d="M4.5 4.5l15 15"/></svg>';
 }
 
+function getPanelSkinSvg(isHost) {
+    if (isHost) {
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h4.5A4.5 4.5 0 0 0 12 3Z"/><circle cx="8.5" cy="9.5" r="1" fill="currentColor"/><circle cx="7.5" cy="13.5" r="1" fill="currentColor"/><circle cx="12.5" cy="7.5" r="1" fill="currentColor"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M4 9.5h16"/><path d="M9.5 9.5V20"/></svg>';
+}
+
+function getTtsAutoSvg(on) {
+    if (on) return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6"/></svg>';
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>';
+}
+
+function syncHeaderSkinAndFab() {
+    if (!modalOverlay) return;
+    const s = getSettings();
+    const tts = getTtsConfig();
+    const ttsBtn = modalOverlay.querySelector('#stbs-tts-auto-toggle');
+    if (ttsBtn) {
+        const autoOn = Boolean(tts.enabled && tts.autoPlayNewFloor);
+        ttsBtn.innerHTML = getTtsAutoSvg(autoOn);
+        ttsBtn.classList.toggle('is-active', autoOn);
+        ttsBtn.title = autoOn ? '新楼层自动朗读：已开启（点击关闭）' : '新楼层自动朗读：已关闭（点击开启）';
+    }
+    const fabBtn = modalOverlay.querySelector('#stbs-fab-toggle');
+    if (fabBtn) {
+        const fabOn = s.fabVisible !== false;
+        fabBtn.innerHTML = getFabToggleSvg(fabOn);
+        fabBtn.classList.toggle('is-active', fabOn);
+        fabBtn.classList.toggle('is-dim', !fabOn);
+        fabBtn.title = fabOn ? '悬浮入口：已显示（点击隐藏）' : '悬浮入口：已隐藏（点击显示）';
+    }
+    const optFab = modalOverlay.querySelector('#stbs-opt-fab');
+    if (optFab) optFab.checked = s.fabVisible !== false;
+    const pskinBtn = modalOverlay.querySelector('#stbs-pskin-toggle');
+    if (pskinBtn) {
+        const isHost = (s.panelSkinMode || 'host') !== 'builtin';
+        pskinBtn.innerHTML = getPanelSkinSvg(isHost);
+        pskinBtn.classList.toggle('is-active', isHost);
+        pskinBtn.title = isHost ? '面板皮肤：跟随酒馆（点击切至内置）' : '面板皮肤：内置皮肤（点击跟随酒馆）';
+    }
+}
+
 export function openSettingsModal() {
     closeQuickPopover();
     invalidateHostSurfaceCache();
@@ -369,7 +413,9 @@ export function openSettingsModal() {
                 </div>
                 <div style="display:flex; align-items:center; gap:6px;">
                     <button type="button" class="stbs-hdr-qpill" id="stbs-hdr-qpill" style="display:none;" title="查看头像生成队列"></button>
+                    <button type="button" class="stbs-icon-btn" id="stbs-tts-auto-toggle" title="开关新楼层自动朗读"></button>
                     <button type="button" class="stbs-icon-btn" id="stbs-fab-toggle" title="显示或隐藏悬浮入口"></button>
+                    <button type="button" class="stbs-icon-btn" id="stbs-pskin-toggle" title="切换面板皮肤"></button>
                     <div class="stbs-theme-group" role="group" aria-label="外观模式">
                         <button type="button" class="stbs-auto-btn" id="stbs-theme-auto" title="跟随系统外观">自动</button>
                         <button type="button" class="stbs-theme-cycle" id="stbs-theme-manual" title="切换浅色与深色"></button>
@@ -448,13 +494,35 @@ export function openSettingsModal() {
     modalOverlay.querySelector('#stbs-hdr-qpill').onclick = () => navigateTo('chars', 'queue');
     syncHeaderQueuePill(getAvatarQueueSnapshot());
 
+    modalOverlay.querySelector('#stbs-tts-auto-toggle').onclick = () => {
+        const t = getTtsConfig();
+        const next = !(t.enabled && t.autoPlayNewFloor);
+        if (next) t.enabled = true;
+        t.autoPlayNewFloor = next;
+        saveSettings();
+        syncHeaderSkinAndFab();
+        const chk = modalOverlay.querySelector('#stbs-tts-auto');
+        if (chk) chk.checked = next;
+        notify(next ? '已开启新楼层自动朗读' : '已关闭自动朗读');
+    };
+
     modalOverlay.querySelector('#stbs-fab-toggle').onclick = () => {
         const s = getSettings();
         s.fabVisible = !s.fabVisible;
         saveSettings();
         syncFabVisibility();
-        renderModalContent();
+        syncHeaderSkinAndFab();
         notify(s.fabVisible ? '已显示悬浮入口' : '已隐藏悬浮入口');
+    };
+
+    modalOverlay.querySelector('#stbs-pskin-toggle').onclick = () => {
+        const s = getSettings();
+        const isHost = (s.panelSkinMode || 'host') !== 'builtin';
+        s.panelSkinMode = isHost ? 'builtin' : 'host';
+        saveSettings();
+        syncUITheme({ forceHost: true });
+        syncHeaderSkinAndFab();
+        notify(s.panelSkinMode === 'host' ? '面板皮肤：跟随酒馆' : '面板皮肤：内置皮肤');
     };
 
     modalOverlay.querySelector('#stbs-theme-auto').onclick = () => {
@@ -636,7 +704,7 @@ export function closeSettingsModal() {
     }
 }
 
-function renderModalContent({ resetScroll = false } = {}) {
+function renderModalContent({ resetScroll = false, animatePreview = false, skipPreview = false } = {}) {
     if (!modalOverlay) return;
     syncUITheme();
     syncFabVisibility();
@@ -644,13 +712,7 @@ function renderModalContent({ resetScroll = false } = {}) {
     const s = getSettings();
     const isAuto = (s.themeMode || 'auto') === 'auto';
     const eff = getEffectiveThemeMode();
-
-    const fabBtn = modalOverlay.querySelector('#stbs-fab-toggle');
-    if (fabBtn) {
-        fabBtn.innerHTML = getFabToggleSvg(s.fabVisible !== false);
-        fabBtn.classList.toggle('is-dim', s.fabVisible === false);
-        fabBtn.title = s.fabVisible !== false ? '隐藏悬浮入口' : '显示悬浮入口';
-    }
+    syncHeaderSkinAndFab();
 
     const autoBtn = modalOverlay.querySelector('#stbs-theme-auto');
     if (autoBtn) {
@@ -784,6 +846,7 @@ function renderModalContent({ resetScroll = false } = {}) {
     } else if (activeMainTab === 'ai') {
         if (currentSub === 'model') renderAiModelPanel(body, { notify, renderModalContent });
         else if (currentSub === 'image') renderAiImageEngineSub(body, { notify, renderModalContent });
+        else if (currentSub === 'tts') renderTtsSettingsCard(body, { rerenderAll: onRerenderAll, notify });
         else if (currentSub === 'prompts') renderAiPromptsSub(body, { notify, renderModalContent });
         else if (currentSub === 'style') renderAiStyleSub(body);
         else if (currentSub === 'palette') renderAiPaletteSub(body);
@@ -791,7 +854,12 @@ function renderModalContent({ resetScroll = false } = {}) {
     }
 
     body.scrollTop = prevScroll;
-    renderLiveCanvas();
+    const isQuietAdminSub = (activeMainTab === 'ai' && ['model', 'image', 'tts', 'prompts', 'format'].includes(currentSub))
+        || (activeMainTab === 'chars' && currentSub === 'queue');
+    const canvasBody = modalOverlay.querySelector('#stbs-canvas-body');
+    if (!skipPreview && !(isQuietAdminSub && canvasBody && canvasBody.childElementCount > 0)) {
+        renderLiveCanvas({ animate: animatePreview });
+    }
 }
 
 /* ==========================================================================
@@ -818,13 +886,14 @@ function applyPreviewOverrides(el, { styleId = '', palette = null, motionId = ''
     }
 }
 
-function renderLiveCanvas() {
+function renderLiveCanvas({ animate = false } = {}) {
     if (!modalOverlay) return;
     const body = modalOverlay.querySelector('#stbs-canvas-body');
     const titleEl = modalOverlay.querySelector('#stbs-canvas-title');
     const swapBtn = modalOverlay.querySelector('#stbs-canvas-swap-pal');
     const resetBtn = modalOverlay.querySelector('#stbs-canvas-reset-focus');
     if (!body) return;
+    body.classList.toggle('stbs-canvas-static', !animate && !previewStreamDemo);
 
     modalOverlay.querySelectorAll('#stbs-canvas-filter .stbs-pill').forEach((b) => {
         b.classList.toggle('active', b.dataset.f === previewFilter);
@@ -976,14 +1045,7 @@ function renderVisualBaseSub(body) {
         <div class="stbs-base-switches">
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-enabled" ${s.enabled ? 'checked' : ''} /> 启用气泡渲染</label>
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-fab" ${s.fabVisible ? 'checked' : ''} /> 显示悬浮入口</label>
-            <label class="stbs-switch"><input type="checkbox" id="stbs-opt-user-right" ${s.alignUserRight ? 'checked' : ''} /> 自己靠右对齐</label>
-        </div>
-        <div class="stbs-row">
-            <span style="font-size:12px; color:var(--stbs-ui-muted);">面板皮肤</span>
-            <div class="stbs-pills">
-                <button type="button" class="stbs-pill stbs-pskin-pill ${(s.panelSkinMode || 'host') !== 'builtin' ? 'active' : ''}" data-sk="host">跟随酒馆</button>
-                <button type="button" class="stbs-pill stbs-pskin-pill ${s.panelSkinMode === 'builtin' ? 'active' : ''}" data-sk="builtin">内置皮肤</button>
-            </div>
+            <label class="stbs-switch"><input type="checkbox" id="stbs-opt-user-right" ${s.alignUserRight ? 'checked' : ''} /> 用户消息靠右</label>
         </div>
     `;
     renderThoughtAvatarPicker(baseCard, {
@@ -1003,18 +1065,12 @@ function renderVisualBaseSub(body) {
     };
     baseCard.querySelector('#stbs-opt-fab').onchange = (e) => {
         getSettings().fabVisible = e.target.checked;
-        saveSettings(); syncFabVisibility();
+        saveSettings(); syncFabVisibility(); syncHeaderSkinAndFab();
     };
     baseCard.querySelector('#stbs-opt-user-right').onchange = (e) => {
         getSettings().alignUserRight = e.target.checked;
         saveSettings(); onRerenderAll(); renderModalContent();
     };
-    baseCard.querySelectorAll('.stbs-pskin-pill').forEach((btn) => {
-        btn.onclick = () => {
-            getSettings().panelSkinMode = btn.dataset.sk;
-            saveSettings(); syncUITheme({ forceHost: true }); renderModalContent();
-        };
-    });
     baseCard.querySelector('#stbs-cfg-export').onclick = () => {
         downloadJson('BubbleSkin-config.json', exportSettingsBundle());
         notify('已导出配置');
@@ -1041,22 +1097,28 @@ function renderVisualBaseSub(body) {
     layoutCard.className = 'stbs-card';
     layoutCard.innerHTML = `
         <div class="stbs-card-title"><span>排版与显示</span></div>
-        <div class="stbs-row">
-            <span style="font-size:12px; color:var(--stbs-ui-muted);">气泡密度</span>
-            <div class="stbs-pills">
-                ${[['compact', '紧凑'], ['normal', '标准'], ['relaxed', '宽松']].map(([k, lb]) => `<button type="button" class="stbs-pill stbs-dens-pill ${(s.density || 'normal') === k ? 'active' : ''}" data-d="${k}">${lb}</button>`).join('')}
+        <div class="stbs-kv-list">
+            <div class="stbs-kv-row">
+                <span class="stbs-kv-lb">气泡密度</span>
+                <div class="stbs-kv-ctrl">
+                    <div class="stbs-seg-groove">
+                        ${[['compact', '紧凑'], ['normal', '标准'], ['relaxed', '宽松']].map(([k, lb]) => `<button type="button" class="stbs-dens-pill ${(s.density || 'normal') === k ? 'active' : ''}" data-d="${k}">${lb}</button>`).join('')}
+                    </div>
+                </div>
+            </div>
+            <div id="stbs-layout-typo-slot"></div>
+            <div class="stbs-kv-row">
+                <span class="stbs-kv-lb">头像来源</span>
+                <div class="stbs-kv-ctrl">
+                    <div class="stbs-seg-groove">
+                        <button type="button" class="stbs-avm-pill ${(s.avatarMode || 'auto_card') === 'auto_card' ? 'active' : ''}" data-v="auto_card">优先角色图</button>
+                        <button type="button" class="stbs-avm-pill ${s.avatarMode === 'glyph' ? 'active' : ''}" data-v="glyph">仅文字</button>
+                    </div>
+                </div>
             </div>
         </div>
-        <div id="stbs-layout-typo-slot"></div>
-        <div class="stbs-row">
-            <span style="font-size:12px; color:var(--stbs-ui-muted);">头像来源</span>
-            <div class="stbs-pills">
-                <button type="button" class="stbs-pill stbs-avm-pill ${(s.avatarMode || 'auto_card') === 'auto_card' ? 'active' : ''}" data-v="auto_card">优先角色图</button>
-                <button type="button" class="stbs-pill stbs-avm-pill ${s.avatarMode === 'glyph' ? 'active' : ''}" data-v="glyph">仅文字</button>
-            </div>
-        </div>
-        <div id="stbs-layout-vpick-slot" style="display:flex; flex-direction:column; gap:10px;"></div>
-        <div class="stbs-grid-2">
+        <div id="stbs-layout-vpick-slot" class="stbs-kv-sep" style="display:flex; flex-direction:column; gap:10px;"></div>
+        <div class="stbs-grid-2 stbs-kv-sep">
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-show-av" ${s.showAvatar !== false ? 'checked' : ''} /> 显示头像</label>
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-show-heart" ${s.showGenderBadge !== false ? 'checked' : ''} /> 显示性别角标</label>
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-show-mood" ${s.showMoodBadge !== false ? 'checked' : ''} /> 显示心情色标</label>
@@ -1152,7 +1214,6 @@ function renderVisualBaseSub(body) {
         </div>
     `;
     body.appendChild(perfCard);
-    renderTtsSettingsCard(body, { rerenderAll: onRerenderAll, notify });
 
     perfCard.querySelector('#stbs-open-avlib').onclick = () => {
         openAvatarLibraryDialog({ notify });
@@ -1292,7 +1353,7 @@ function renderVisualMotionSub(body) {
             if (previewFocusMotionId && item.dataset.grp === 'thought' && previewFilter === 'dialogue') {
                 previewFilter = 'all';
             }
-            renderModalContent();
+            renderModalContent({ animatePreview: Boolean(previewFocusMotionId) });
         };
     });
 }

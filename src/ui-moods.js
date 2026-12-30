@@ -188,7 +188,7 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
         mask.className = 'stbs-av-lightbox-mask';
         if (document.documentElement.classList.contains('stbs-ui-theme-light')) mask.classList.add('stbs-ui-light');
         mask.innerHTML = `
-            <div class="stbs-av-lightbox stbs-mmap-dlg" role="dialog" aria-label="自定义心情映射管理">
+            <div class="stbs-av-lightbox-card stbs-mmap-dlg" role="dialog" aria-label="自定义心情映射管理">
                 <div class="stbs-av-lightbox-head">
                     <span class="stbs-av-lightbox-title" id="stbs-mm-title">自定义映射</span>
                     <button type="button" class="stbs-av-lightbox-close" aria-label="关闭">×</button>
@@ -204,7 +204,9 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
             </div>
         `;
         document.body.appendChild(mask);
-        const close = () => mask.remove();
+        const close = () => { mask.remove(); document.removeEventListener('keydown', onEsc); };
+        const onEsc = (e) => { if (e.key === 'Escape') close(); };
+        document.addEventListener('keydown', onEsc);
         mask.onclick = (e) => { if (e.target === mask) close(); };
         mask.querySelector('.stbs-av-lightbox-close').onclick = close;
 

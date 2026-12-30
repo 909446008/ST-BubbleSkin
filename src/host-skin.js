@@ -213,34 +213,46 @@ export function syncPreviewCanvasHostTheme(canvasBody, { followHost = true, effM
     canvasBody.style.fontSize = '';
     canvasBody.style.removeProperty('--stbs-heart-ring');
     if (!followHost || typeof getComputedStyle !== 'function') {
+        const neutralBg = effMode === 'light' ? '#eef2f8' : '#0e1018';
+        canvasBody.style.backgroundColor = neutralBg;
+        canvasBody.style.setProperty('--stbs-heart-ring', neutralBg);
         return { applied: false, mode: effMode };
     }
 
     const surf = sampleHostChatSurface({ force });
     let applied = false;
-    if (surf.bgRgba && surf.bgRgba.a >= 0.85) {
-        canvasBody.style.backgroundColor = surf.bgCss;
-        if (surf.bgImage) canvasBody.style.backgroundImage = surf.bgImage;
-        canvasBody.style.setProperty('--stbs-heart-ring', surf.bgCss);
-        applied = true;
-    } else if (surf.wallImage) {
+    const mesOpaque = Boolean(surf.bgRgba && surf.bgRgba.a >= 0.88);
+    const mesTranslucent = Boolean(surf.bgRgba && surf.bgRgba.a >= 0.08 && surf.bgRgba.a < 0.88);
+    const baseWallCss = surf.wallBgCss
+        || ((surf.drawerBgRgba && surf.drawerBgRgba.a >= 0.42) ? toRgbCss(surf.drawerBgRgba) : '')
+        || (mesOpaque ? surf.bgCss : '');
+    const solidBgCss = mesOpaque ? surf.bgCss : (baseWallCss || surf.bgCss || '');
+
+    if (surf.wallImage || surf.wallBgImage) {
         const layers = [];
         if (surf.bgImage) layers.push(surf.bgImage);
         else if (surf.bgCss) layers.push(`linear-gradient(${surf.bgCss}, ${surf.bgCss})`);
-        else {
+        else if (baseWallCss && surf.wallImage) layers.push(`linear-gradient(${baseWallCss}, ${baseWallCss})`);
+        else if (surf.wallImage) {
             const tint = surf.mode === 'light' ? 'rgba(246, 247, 251, 0.68)' : 'rgba(14, 16, 24, 0.62)';
             layers.push(`linear-gradient(${tint}, ${tint})`);
         }
-        layers.push(surf.wallImage);
+        layers.push(surf.wallImage || surf.wallBgImage);
         canvasBody.style.backgroundImage = layers.join(', ');
+        if (baseWallCss) canvasBody.style.backgroundColor = baseWallCss;
         canvasBody.style.backgroundSize = 'cover';
         canvasBody.style.backgroundPosition = 'center';
-        if (surf.bgCss) canvasBody.style.setProperty('--stbs-heart-ring', surf.bgCss);
+        if (solidBgCss) canvasBody.style.setProperty('--stbs-heart-ring', solidBgCss);
         applied = true;
-    } else if (surf.bgCss) {
-        canvasBody.style.backgroundColor = surf.bgCss;
+    } else if (mesTranslucent && baseWallCss) {
+        canvasBody.style.backgroundColor = baseWallCss;
+        canvasBody.style.backgroundImage = surf.bgImage || `linear-gradient(${surf.bgCss}, ${surf.bgCss})`;
+        canvasBody.style.setProperty('--stbs-heart-ring', baseWallCss);
+        applied = true;
+    } else if (solidBgCss) {
+        canvasBody.style.backgroundColor = solidBgCss;
         if (surf.bgImage) canvasBody.style.backgroundImage = surf.bgImage;
-        canvasBody.style.setProperty('--stbs-heart-ring', surf.bgCss);
+        canvasBody.style.setProperty('--stbs-heart-ring', solidBgCss);
         applied = true;
     }
 
