@@ -9,6 +9,7 @@ const STORE_NAME = 'images';
 const DB_VERSION = 1;
 
 const urlCache = new Map();
+const inflightLoads = new Map(); // key -> Array<Function>
 let dbPromise = null;
 
 function openDb() {
@@ -139,17 +140,29 @@ export function resolveIdbAvatarUrl(ref, onReady) {
     if (!key) return '';
     if (urlCache.has(key)) return urlCache.get(key);
 
+    if (inflightLoads.has(key)) {
+        if (typeof onReady === 'function') inflightLoads.get(key).push(onReady);
+        return '';
+    }
+    const callbacks = typeof onReady === 'function' ? [onReady] : [];
+    inflightLoads.set(key, callbacks);
+
     openDb().then((db) => new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readonly');
         const req = tx.objectStore(STORE_NAME).get(key);
         req.onsuccess = () => resolve(req.result || null);
         req.onerror = () => reject(req.error);
     })).then((blob) => {
+        const waiting = inflightLoads.get(key) || [];
+        inflightLoads.delete(key);
         if (!blob || typeof URL === 'undefined' || !URL.createObjectURL) return;
-        const objUrl = URL.createObjectURL(blob);
-        urlCache.set(key, objUrl);
-        if (typeof onReady === 'function') onReady(objUrl);
-    }).catch(() => { /* ignore */ });
+        let objUrl = urlCache.get(key);
+        if (!objUrl) {
+            objUrl = URL.createObjectURL(blob);
+            urlCache.set(key, objUrl);
+        }
+        for (const cb of waiting) { try { cb(objUrl); } catch { /* ignore */ } }
+    }).catch(() => { inflightLoads.delete(key); });
 
     return '';
 }
@@ -166,6 +179,7 @@ export async function deleteAvatarBlob(ref) {
         try { URL.revokeObjectURL(prev); } catch { /* ignore */ }
     }
     urlCache.delete(key);
+    inflightLoads.delete(key);
     try {
         const db = await openDb();
         await new Promise((resolve) => {
@@ -276,6 +290,7 @@ export function collectUsedAvatarRefs(settings) {
         }
     };
     scanObj(settings?.demoProfile);
+    scanObj(settings?.demoProfile2);
     for (const ov of Object.values(settings?.characterOverrides || {})) scanObj(ov);
     for (const p of (settings?.characterProfiles || [])) scanObj(p);
     for (const p of (settings?.userProfiles || [])) scanObj(p);

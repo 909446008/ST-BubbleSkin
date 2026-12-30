@@ -21,9 +21,11 @@ import { syncMotionRootClasses, resolveBubbleMotion } from './src/motion.js';
 import { createAlignTracker, resetSessionSpeakerSides } from './src/layout.js';
 import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
+import { installBubbleSkinBridge } from './src/bridge.js';
+import { getTtsConfig, speakNow, enqueueSpeak, stopSpeak } from './src/tts.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.25.1';
+const ASSET_VERSION = '2.29.3';
 
 function syncDisplayRootClasses() {
     const s = getSettings();
@@ -53,6 +55,43 @@ function syncDisplayRootClasses() {
     const mw = Math.max(40, Math.min(100, Math.round(Number(s.bubbleMaxWidth) || 100)));
     if (mw < 100) html.style.setProperty('--stbs-max-width', `${mw}%`);
     else html.style.removeProperty('--stbs-max-width');
+}
+
+function syncSingleFloorAlignments(mesEl) {
+    if (!mesEl) return;
+    const bubbles = mesEl.querySelectorAll('.stbs-bubble');
+    if (bubbles.length === 0) return;
+    let initialSpeaker = '';
+    let initialSide = 'left';
+    let prevMes = mesEl.previousElementSibling;
+    while (prevMes) {
+        const prevBbls = prevMes.querySelectorAll?.('.stbs-bubble');
+        if (prevBbls && prevBbls.length > 0) {
+            const tail = prevBbls[prevBbls.length - 1];
+            initialSpeaker = tail.dataset.stbsNorm || normalizeName(tail.dataset.stbsName || '');
+            initialSide = tail.classList.contains('stbs-align-right') ? 'right' : 'left';
+            break;
+        }
+        prevMes = prevMes.previousElementSibling;
+    }
+    const tracker = createAlignTracker({ isPreview: false, initialSpeaker, initialSide });
+    let unknownCounter = 0;
+    bubbles.forEach((bbl) => {
+        const displayName = bbl.dataset.stbsName || '';
+        const unknown = isUnknownName(displayName);
+        const uIdx = unknown ? unknownCounter++ : 0;
+        const canonical = bbl.dataset.stbsNorm || (unknown ? '' : (resolveCanonicalName(displayName) || normalizeName(displayName)));
+        const profRes = resolveProfileForBubble({ rawName: displayName, canonicalNorm: canonical, pinnedProfileId: bbl.dataset.stbsProfileId || '' });
+        const right = tracker.next({
+            canonicalNorm: canonical,
+            rawName: displayName,
+            unknown,
+            unknownIndex: uIdx,
+            profileOverride: profRes.profile,
+            isUser: profRes.isUser,
+        });
+        bbl.classList.toggle('stbs-align-right', right);
+    });
 }
 
 /**
@@ -110,6 +149,23 @@ function ensureFreshStylesheet() {
 let streamTimer = null;
 let isInitialized = false;
 let viewportObserver = null;
+const pendingMesRenderTimers = new Map();
+const mesRenderRateState = new Map(); // mesKey -> { winStart, count, cooldownUntil }
+
+function canRenderMessageNow(mesKey) {
+    const now = Date.now();
+    let st = mesRenderRateState.get(mesKey);
+    if (!st) { st = { winStart: now, count: 0, cooldownUntil: 0 }; mesRenderRateState.set(mesKey, st); }
+    if (now < st.cooldownUntil) return false;
+    if (now - st.winStart > 1000) { st.winStart = now; st.count = 0; }
+    st.count += 1;
+    // 防第三方扩展/MVU 事件风暴死循环熔断：1 秒内超过 8 次强制进入 900ms 冷却
+    if (st.count > 8) {
+        st.cooldownUntil = now + 900;
+        return false;
+    }
+    return true;
+}
 
 /**
  * 离屏楼层动效自动挂起观察器（离开可视区暂停 GPU 动画，滚回立即恢复）
@@ -206,14 +262,14 @@ function renderMessageById(mesId, { streaming = false } = {}) {
     const tier = streaming ? 'full' : getFloorRenderTier(indexFromEnd, settings);
     applyFloorTierClasses(mesText, tier);
     if (tier === 'skip') return;
-    renderMessageElement(mesText, {
+    const count = renderMessageElement(mesText, {
         streaming,
         themeMode: getEffectiveThemeMode(),
         messageSeed: `mes-${mesId}`,
         fallbackSpeaker: getMessageSpeakerName(mesEl),
         onGenderUpdated: applyGenderUpdateToDom,
     });
-    syncChatBubbleAlignments();
+    if (count > 0) syncChatBubbleAlignments();
     // 新楼层落盘后顺带将超出最近 N 层的旧楼降级为轻渲染/跳过
     if (!streaming && Number(settings.renderLimit) > 0 && messages.length > Number(settings.renderLimit)) {
         syncAllFloorTiers(messages, settings);
@@ -242,14 +298,14 @@ function renderLastMessageStreaming() {
     const mesId = last.getAttribute('mesid') || String(messages.length - 1);
     const mesText = last.querySelector('.mes_text');
     if (!mesText) return;
-    renderMessageElement(mesText, {
+    const count = renderMessageElement(mesText, {
         streaming: true,
         themeMode: getEffectiveThemeMode(),
         messageSeed: `mes-${mesId}`,
         fallbackSpeaker: getMessageSpeakerName(last),
         onGenderUpdated: applyGenderUpdateToDom,
     });
-    syncChatBubbleAlignments();
+    if (count > 0) syncSingleFloorAlignments(last);
 }
 
 /**
@@ -467,14 +523,14 @@ function triggerFullRefresh() {
 }
 
 /**
- * 流式节流调度（约 90ms，防止每次 token 触发重排掉帧）
+ * 流式节流调度（约 140ms，防止高频 token 与 MVU 刷新引起闪烁掉帧）
  */
 function scheduleStreamRender() {
     if (streamTimer) return;
     streamTimer = setTimeout(() => {
         streamTimer = null;
         requestAnimationFrame(() => renderLastMessageStreaming());
-    }, 90);
+    }, 140);
 }
 
 /**
@@ -490,19 +546,27 @@ function bindHostEvents() {
         return;
     }
 
-    const onRendered = (mesId) => {
-        // 稍微延后一个微任务，确保酒馆原生格式化与正则插件已落地
-        requestAnimationFrame(() => renderMessageById(mesId, { streaming: false }));
+    // 按楼层防抖合批 + 防风暴熔断：兼容 MVU 与第三方前端脚本高频更新 DOM，杜绝死循环与闪烁
+    const onRendered = (mesId, delayMs = 90) => {
+        const key = String(mesId ?? '');
+        if (!key) return;
+        const old = pendingMesRenderTimers.get(key);
+        if (old) clearTimeout(old);
+        pendingMesRenderTimers.set(key, setTimeout(() => {
+            pendingMesRenderTimers.delete(key);
+            if (!canRenderMessageNow(key)) return;
+            requestAnimationFrame(() => renderMessageById(mesId, { streaming: false }));
+        }, delayMs));
     };
 
     if (eventTypes.CHARACTER_MESSAGE_RENDERED) {
-        eventSource.on(eventTypes.CHARACTER_MESSAGE_RENDERED, onRendered);
+        eventSource.on(eventTypes.CHARACTER_MESSAGE_RENDERED, (id) => onRendered(id, 80));
     }
     if (eventTypes.USER_MESSAGE_RENDERED) {
-        eventSource.on(eventTypes.USER_MESSAGE_RENDERED, onRendered);
+        eventSource.on(eventTypes.USER_MESSAGE_RENDERED, (id) => onRendered(id, 60));
     }
     if (eventTypes.MESSAGE_UPDATED) {
-        eventSource.on(eventTypes.MESSAGE_UPDATED, onRendered);
+        eventSource.on(eventTypes.MESSAGE_UPDATED, (id) => onRendered(id, 180));
     }
     if (eventTypes.MESSAGE_SWIPED) {
         eventSource.on(eventTypes.MESSAGE_SWIPED, (mesId) => {
@@ -519,7 +583,10 @@ function bindHostEvents() {
                 clearTimeout(streamTimer);
                 streamTimer = null;
             }
-            setTimeout(() => renderAllVisibleMessages(), 120);
+            setTimeout(() => {
+                renderAllVisibleMessages();
+                autoPlayLatestFloorTts();
+            }, 120);
             scheduleAutoMemorySync({ onSynced: (r) => { if (r.genderChanged) renderAllVisibleMessages(); } });
         });
     }
@@ -562,6 +629,65 @@ function bindHostEvents() {
     themeObs.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
 }
 
+let activeTtsBtn = null;
+
+function extractBubblePayloadForTts(bubbleEl) {
+    if (!bubbleEl) return null;
+    const text = String(bubbleEl.querySelector('.stbs-body')?.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!text) return null;
+    const name = bubbleEl.dataset.stbsName || '';
+    const gender = bubbleEl.dataset.stbsGender || 'unknown';
+    const isThought = bubbleEl.dataset.stbsType === 'thought';
+    const moodBucket = bubbleEl.dataset.stbsMoodBucket || '';
+    return { name, gender, isThought, moodBucket, text };
+}
+
+function bindBubbleTtsClicks() {
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest?.('.stbs-tts-btn');
+        if (!btn) return;
+        e.stopPropagation();
+        if (btn.classList.contains('is-playing')) {
+            stopSpeak();
+            btn.classList.remove('is-playing');
+            if (activeTtsBtn === btn) activeTtsBtn = null;
+            return;
+        }
+        const bubble = btn.closest('.stbs-bubble');
+        const payload = extractBubblePayloadForTts(bubble);
+        if (!payload) return;
+        if (activeTtsBtn && activeTtsBtn !== btn) activeTtsBtn.classList.remove('is-playing');
+        activeTtsBtn = btn;
+        speakNow({
+            ...payload,
+            onStart: () => btn.classList.add('is-playing'),
+            onEnd: () => { btn.classList.remove('is-playing'); if (activeTtsBtn === btn) activeTtsBtn = null; },
+        });
+    });
+}
+
+function autoPlayLatestFloorTts() {
+    const t = getTtsConfig();
+    if (!t.enabled || !t.autoPlayNewFloor) return;
+    const messages = document.querySelectorAll('#chat .mes');
+    if (messages.length === 0) return;
+    const last = messages[messages.length - 1];
+    if (last.getAttribute('is_user') === 'true') return;
+    const bubbles = Array.from(last.querySelectorAll('.stbs-bubble'));
+    stopSpeak();
+    for (const bbl of bubbles) {
+        const payload = extractBubblePayloadForTts(bbl);
+        if (!payload) continue;
+        if (payload.isThought && !t.readThoughts) continue;
+        const btn = bbl.querySelector('.stbs-tts-btn');
+        enqueueSpeak({
+            ...payload,
+            onStart: () => btn?.classList.add('is-playing'),
+            onEnd: () => btn?.classList.remove('is-playing'),
+        }, { maxQueue: 12 });
+    }
+}
+
 async function bootstrap() {
     if (isInitialized) return;
     isInitialized = true;
@@ -574,9 +700,11 @@ async function bootstrap() {
         syncMotionRootClasses();
         syncDisplayRootClasses();
         initUI({ rerenderAll: triggerFullRefresh });
+        installBubbleSkinBridge();
+        bindBubbleTtsClicks();
         bindHostEvents();
         setTimeout(() => renderAllVisibleMessages(), 350);
-        console.log(MODULE_TAG, '已就绪 (v2.6.0)');
+        console.log(MODULE_TAG, `已就绪 (v${ASSET_VERSION})`);
     } catch (err) {
         console.error(MODULE_TAG, '初始化失败:', err);
     }

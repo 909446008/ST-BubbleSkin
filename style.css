@@ -1411,7 +1411,7 @@ html.stbs-panel-host-skin #stbs-quick-pop.stbs-ui-light,
 html.stbs-panel-host-skin #stbs-modal-overlay.stbs-ui-light,
 html.stbs-panel-host-skin .stbs-av-lightbox-mask,
 html.stbs-panel-host-skin .stbs-av-lightbox-mask.stbs-ui-light {
-    --stbs-ui-bg: var(--stbs-host-bg);
+    --stbs-ui-bg: var(--stbs-host-panel-bg, var(--stbs-host-bg));
     --stbs-ui-head: var(--stbs-host-card);
     --stbs-ui-card: var(--stbs-host-card);
     --stbs-ui-sub: var(--stbs-host-sub);
@@ -1424,15 +1424,50 @@ html.stbs-panel-host-skin .stbs-av-lightbox-mask.stbs-ui-light {
     --stbs-ui-muted: var(--stbs-host-muted);
     --stbs-ui-border: var(--stbs-host-border);
     --stbs-ui-border-soft: var(--stbs-host-border-soft);
+    --stbs-ui-tab-active: var(--stbs-host-accent-text, var(--stbs-host-accent, #c4b5fd));
+}
+html.stbs-panel-host-skin #stbs-modal,
+html.stbs-panel-host-skin #stbs-quick-pop,
+html.stbs-panel-host-skin .stbs-av-lightbox {
+    backdrop-filter: var(--stbs-host-backdrop, none);
+    -webkit-backdrop-filter: var(--stbs-host-backdrop, none);
+}
+html.stbs-panel-host-skin .stbs-btn-primary,
+html.stbs-panel-host-skin .stbs-pill.active,
+html.stbs-panel-host-skin .stbs-toggle.on {
+    background: linear-gradient(135deg, var(--stbs-host-accent, #7c3aed), var(--stbs-host-accent-2, #6366f1));
+    border-color: var(--stbs-host-accent-border, transparent);
+}
+html.stbs-panel-host-skin .stbs-m-tab.active,
+html.stbs-panel-host-skin .stbs-m-dock button.active {
+    color: var(--stbs-host-accent-text, var(--stbs-host-accent, #c4b5fd));
+    border-color: var(--stbs-host-accent, #8b5cf6);
+}
+html.stbs-panel-host-skin .stbs-flag-chip.is-on,
+html.stbs-panel-host-skin .stbs-attr-chip.is-locked,
+html.stbs-panel-host-skin .stbs-tstyle-card.active,
+html.stbs-panel-host-skin .stbs-scene-bubble-card.active,
+html.stbs-panel-host-skin .stbs-char-row.is-previewing,
+html.stbs-panel-host-skin .stbs-hdr-qpill {
+    border-color: var(--stbs-host-accent-border, #8b5cf6);
+    background: var(--stbs-host-accent-soft, rgba(139, 92, 246, 0.16));
+}
+html.stbs-panel-host-skin .stbs-flag-chip.is-on i,
+html.stbs-panel-host-skin .stbs-tstyle-card.active::after,
+html.stbs-panel-host-skin .stbs-scene-bubble-card.active::after {
+    background: var(--stbs-host-accent, #8b5cf6);
+    box-shadow: 0 0 6px var(--stbs-host-accent, #8b5cf6);
 }
 html.stbs-panel-host-skin #stbs-modal-overlay {
     font-family: var(--stbs-host-font, -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
 }
 html.stbs-panel-host-skin #stbs-fab,
 html.stbs-panel-host-skin #stbs-fab.stbs-ui-light {
-    background: var(--stbs-host-card);
-    color: var(--stbs-host-text);
-    border-color: var(--stbs-host-border);
+    background: var(--stbs-host-panel-bg, var(--stbs-host-card));
+    color: var(--stbs-host-accent-text, var(--stbs-host-text));
+    border-color: var(--stbs-host-accent-border, var(--stbs-host-border));
+    backdrop-filter: var(--stbs-host-backdrop, none);
+    -webkit-backdrop-filter: var(--stbs-host-backdrop, none);
 }
 
 #stbs-quick-pop {
@@ -3076,7 +3111,7 @@ html.stbs-paused .stbs-body::after {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 16px;
+    padding: 16px 16px max(16px, env(safe-area-inset-bottom, 0px));
 }
 .stbs-av-lightbox-card {
     background: var(--stbs-ui-bg, #161822);
@@ -3085,6 +3120,8 @@ html.stbs-paused .stbs-body::after {
     border-radius: 16px;
     padding: 14px;
     width: min(304px, calc(100vw - 32px));
+    max-height: min(88dvh, 680px);
+    overflow-y: auto;
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.48);
     display: flex;
     flex-direction: column;
@@ -3109,7 +3146,7 @@ html.stbs-paused .stbs-body::after {
     border-radius: 16px;
     padding: 14px;
     width: min(560px, calc(100vw - 24px));
-    max-height: min(78vh, 640px);
+    max-height: min(78dvh, 640px);
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -4271,7 +4308,7 @@ html.stbs-ui-theme-light .stbs-dup-badge {
 }
 .stbs-studio-dlg {
     width: min(540px, calc(100vw - 24px));
-    max-height: min(84vh, 720px);
+    max-height: min(86dvh, 720px);
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -4410,7 +4447,7 @@ html.stbs-ui-theme-light .stbs-aq-pill.is-err { color: #dc2626; }
 /* ---------- 紧凑自定义心情映射弹窗与微胶囊 ---------- */
 .stbs-mmap-dlg {
     width: min(560px, calc(100vw - 24px));
-    max-height: min(80vh, 660px);
+    max-height: min(82dvh, 660px);
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -4421,7 +4458,7 @@ html.stbs-ui-theme-light .stbs-aq-pill.is-err { color: #dc2626; }
     gap: 6px;
     overflow-y: auto;
     padding: 2px 1px;
-    max-height: 56vh;
+    max-height: 56dvh;
 }
 .stbs-mmap-chip {
     display: inline-flex;
@@ -4505,4 +4542,43 @@ html.stbs-ui-theme-light .stbs-aq-pill.is-err { color: #dc2626; }
     gap: 6px;
     padding-top: 4px;
     border-top: 1px solid var(--stbs-ui-border-soft);
+}
+
+/* ---------- 气泡语音朗读按钮与播报状态 ---------- */
+.stbs-tts-btn {
+    appearance: none;
+    -webkit-appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--stbs-accent, #94a3b8);
+    opacity: 0.58;
+    width: 20px;
+    height: 20px;
+    padding: 2px;
+    margin-left: 2px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: opacity 0.16s ease, background 0.16s ease, transform 0.14s ease;
+    vertical-align: middle;
+}
+.stbs-tts-btn svg {
+    width: 13px;
+    height: 13px;
+    display: block;
+}
+.stbs-tts-btn:hover {
+    opacity: 1;
+    background: color-mix(in srgb, var(--stbs-accent, #94a3b8) 16%, transparent);
+}
+.stbs-tts-btn.is-playing {
+    opacity: 1;
+    background: color-mix(in srgb, var(--stbs-accent, #94a3b8) 24%, transparent);
+    animation: stbs-tts-pulse 1.1s ease-in-out infinite;
+}
+@keyframes stbs-tts-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.14); }
 }

@@ -26,8 +26,15 @@ import { resolveProfileForBubble } from './profiles.js';
 import { isIdbRef, resolveIdbAvatarUrl } from './avatar-store.js';
 import { resolveMoodIcon, createMoodIconElement } from './mood-icons.js';
 
-/** 绝不穿透解析的标签（保护代码块、思维链、脚本与已渲染气泡） */
-const SKIP_TAGS = new Set(['PRE', 'CODE', 'SCRIPT', 'STYLE', 'TEXTAREA', 'DETAILS', 'SUMMARY', 'SVG']);
+/** 绝不穿透解析的标签（保护代码块、思维链、脚本、iframe、MVU 状态栏、前端卡片与已渲染气泡） */
+const SKIP_TAGS = new Set([
+    'PRE', 'CODE', 'SCRIPT', 'STYLE', 'TEXTAREA', 'DETAILS', 'SUMMARY', 'SVG',
+    'IFRAME', 'OBJECT', 'EMBED', 'CANVAS', 'VIDEO', 'AUDIO', 'FORM', 'TABLE',
+    'BUTTON', 'INPUT', 'SELECT', 'HR', 'SECTION', 'ARTICLE', 'ASIDE', 'HEADER', 'FOOTER', 'NAV',
+]);
+
+const PROTECTED_DESC_SEL = 'iframe, script, style, canvas, svg, table, form, details, pre, code, img[data-ld-hash], video, audio, object, embed';
+const MVU_OR_HTML_LINE_RE = /^\s*(?:<!--|<UpdateVariable\b|<\/?VariableEdit\b|<\/?div\b|<\/?style\b|<\/?script\b|<\/?iframe\b|<!DOCTYPE\b|<html\b)/i;
 
 function parseTypeWordSet(raw) {
     return new Set(
@@ -516,11 +523,16 @@ function itemToDomNode(item, asParagraph = true) {
  * 判断某节点是否已经是气泡、生图浮层或需跳过保护的节点
  */
 function isProtectedNode(node) {
-    if (node.nodeType !== Node.ELEMENT_NODE) return false;
-    if (SKIP_TAGS.has(node.tagName)) return true;
-    if (node.classList?.contains('stbs-bubble')) return true;
-    if (node.classList?.contains('stbs-pending')) return true;
-    if (node.id && node.id.startsWith('ld-')) return true;
+    if (!node || node.nodeType !== Node.ELEMENT_NODE) return false;
+    const tag = node.tagName || '';
+    if (SKIP_TAGS.has(tag) || tag.includes('-')) return true;
+    if (node.classList?.contains('stbs-bubble') || node.classList?.contains('stbs-pending')) return true;
+    if (node.id && (node.id.startsWith('ld-') || /mvu|status|th-render/i.test(node.id))) return true;
+    const cls = typeof node.className === 'string' ? node.className : '';
+    if (cls && /\b(?:TH-|mvu|mes_reasoning|custom-|status[-_]?bar)/i.test(cls)) return true;
+    // 带样式/类名/属性的非标准正文 DIV（第三方前端卡 / MVU 状态面板）一律原地保护，绝不拆解
+    if (tag === 'DIV' && (cls || node.id || node.getAttribute?.('style'))) return true;
+    if (typeof node.querySelector === 'function' && node.querySelector(PROTECTED_DESC_SEL)) return true;
     return false;
 }
 
@@ -753,6 +765,16 @@ export function buildBubbleElement({
         meta.appendChild(icoEl);
     }
 
+    if (!streaming && !isPreview && settings.tts?.enabled !== false) {
+        const ttsBtn = document.createElement('button');
+        ttsBtn.type = 'button';
+        ttsBtn.className = 'stbs-tts-btn';
+        ttsBtn.title = '朗读此条';
+        ttsBtn.setAttribute('aria-label', '朗读');
+        ttsBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6"/></svg>';
+        meta.appendChild(ttsBtn);
+    }
+
     if (streaming && settings.streamingStatusEnabled !== false) {
         const stLabel = type === 'thought'
             ? String(settings.streamingThoughtLabel ?? '思索中……').trim()
@@ -798,11 +820,44 @@ export function buildBubbleElement({
     return root;
 }
 
+function collectRawSegments(mesTextEl, streaming) {
+    if (!streaming) {
+        mesTextEl.querySelectorAll(':scope > .stbs-pending').forEach((n) => n.remove());
+    }
+    const segments = [];
+    let curRaw = [];
+    for (const node of Array.from(mesTextEl.childNodes)) {
+        if (isProtectedNode(node)) {
+            if (curRaw.length > 0) {
+                segments.push({ nodes: curRaw, anchor: node });
+                curRaw = [];
+            }
+        } else {
+            curRaw.push(node);
+        }
+    }
+    if (curRaw.length > 0) segments.push({ nodes: curRaw, anchor: null });
+    return segments;
+}
+
+function commitSegmentInPlace(mesTextEl, seg, outNodes) {
+    const outSet = new Set(outNodes);
+    for (const oldNode of seg.nodes) {
+        if (!outSet.has(oldNode) && oldNode.parentNode === mesTextEl) oldNode.remove();
+    }
+    const anchor = (seg.anchor && seg.anchor.parentNode === mesTextEl) ? seg.anchor : null;
+    for (const newNode of outNodes) {
+        if (!newNode) continue;
+        if (newNode.parentNode !== mesTextEl || newNode.nextSibling !== anchor) {
+            mesTextEl.insertBefore(newNode, anchor);
+        }
+    }
+}
+
 /**
  * 原位扫描并渲染单条消息的 `.mes_text` 容器
- * @param {HTMLElement} mesTextEl
- * @param {object} options
- * @returns {number} 渲染生成的气泡数量
+ * - 按受保护界桩（MVU 状态栏 / iframe / 前端卡片 / 代码块 / 已有气泡）切分段
+ * - 界桩全程零摘除、零重插，彻底消灭 iframe 重载闪烁与死循环
  */
 export function renderMessageElement(mesTextEl, options = {}) {
     if (!mesTextEl) return 0;
@@ -820,286 +875,175 @@ export function renderMessageElement(mesTextEl, options = {}) {
     const compiled = compileActiveRules(settings.ruleGroups);
     if (compiled.blocks.length === 0 && compiled.singles.length === 0) return 0;
 
-    // 快速短路：整楼没有任何标记文本或独立 <q> 引号时完全不触碰 DOM
-    const fullText = mesTextEl.textContent || '';
-    if (!mightContainMarker(fullText, compiled, mesTextEl)) {
-        return 0;
-    }
+    const segments = collectRawSegments(mesTextEl, streaming);
+    if (segments.length === 0) return 0;
 
     const ctx = getSTContext();
     const userName = ctx?.name1 || '';
     const doubleQuoteEnabled = compiled.singles.some((s) => s.id === 'builtin-dlg-quote-double');
     const asteriskThoughtEnabled = compiled.singles.some((s) => s.id === 'builtin-tht-asterisk');
-
-    // 第 1 步：把顶层子节点整理成逻辑项流（未命中标记的节点完整保留原对象！）
-    const items = [];
-    const topNodes = Array.from(mesTextEl.childNodes);
-
-    for (const node of topNodes) {
-        if (isProtectedNode(node)) {
-            items.push({ kind: 'node', node, protected: true });
-            continue;
-        }
-        if (node.nodeType === Node.TEXT_NODE) {
-            if (!node.nodeValue.trim()) {
-                items.push({ kind: 'node', node, protected: false });
-                continue;
-            }
-            const parts = node.nodeValue.split(/\r?\n/);
-            for (const part of parts) {
-                if (part.trim().length > 0) {
-                    items.push({ kind: 'inline-line', nodes: [document.createTextNode(part)] });
-                }
-            }
-            continue;
-        }
-        if (node.nodeType === Node.ELEMENT_NODE && node.tagName === 'P') {
-            // 如果该段落不含任何特殊嵌套块元素（div/table/pre/img[data-ld-hash]）且内部可能含多行标记，拆成逻辑行
-            const hasSpecialChild = node.querySelector('img[data-ld-hash], pre, code, div, table, details, blockquote');
-            if (!hasSpecialChild && mightContainMarker(node.textContent || '', compiled, node)) {
-                const subLines = splitElementToLogicalLines(node);
-                items.push(...subLines);
-                continue;
-            }
-            items.push({ kind: 'node', node, protected: false });
-            continue;
-        }
-        items.push({ kind: 'node', node, protected: false });
-    }
-
-    // 第 2 步：状态机扫描并组装输出节点（原位移动已有节点，绝不销毁旁白和图片）
-    const outNodes = [];
-    let currentBlock = null;
     let unknownCounter = 0;
-    let bubbleCount = 0;
+    let totalBubbles = 0;
 
-    const finalizeBlock = (isStreamingBlock) => {
-        if (!currentBlock) return;
-        const bodyNodes = currentBlock.items.map((it) => itemToDomNode(it, true));
-        if (currentBlock.type === 'narration') {
-            bodyNodes.forEach((n) => {
-                if (n && n.nodeType === Node.ELEMENT_NODE) n.classList.add('stbs-narration');
-                outNodes.push(n);
-            });
-            currentBlock = null;
-            return;
-        }
-        const unknown = isUnknownName(currentBlock.name);
-        const uIdx = unknown ? unknownCounter++ : 0;
-        const bbl = buildBubbleElement({
-            type: currentBlock.type,
-            rawName: currentBlock.name,
-            rawMood: currentBlock.mood,
-            bodyNodes,
-            streaming: isStreamingBlock,
-            themeMode,
-            unknownIndex: uIdx,
-            messageSeed,
-            alignUserRight: settings.alignUserRight,
-            userName,
-            contextText: fullText,
-            onGenderUpdated,
-        });
-        outNodes.push(bbl);
-        bubbleCount++;
-        currentBlock = null;
-    };
+    for (let sIdx = 0; sIdx < segments.length; sIdx++) {
+        const seg = segments[sIdx];
+        const isLastSeg = sIdx === segments.length - 1;
+        const segText = seg.nodes.map((n) => n.textContent || '').join('\n');
+        const hasQ = doubleQuoteEnabled && seg.nodes.some((n) => n.nodeType === Node.ELEMENT_NODE && (n.tagName === 'Q' || n.querySelector?.('q')));
+        const hasEm = asteriskThoughtEnabled && seg.nodes.some((n) => n.nodeType === Node.ELEMENT_NODE && (n.tagName === 'EM' || n.tagName === 'I' || n.querySelector?.('em, i')));
+        if (!hasQ && !hasEm && !mightContainMarker(segText, compiled, null)) continue;
 
-    for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        const text = getItemText(item);
-        const trimmed = text.trim();
-
-        // 已受保护的节点（如生图插件节点 / 代码块）：若在块内直接收入，否则原样放回
-        if (item.protected) {
-            if (currentBlock) {
-                currentBlock.items.push(item);
-            } else {
-                outNodes.push(item.node);
-            }
-            continue;
-        }
-
-        // 流式半截标记行（只在流式且位于最后几行时静默过渡占位，避免闪源码）
-        if (streaming && i >= items.length - 2 && isPartialOpenLine(trimmed)) {
-            if (!currentBlock) {
-                const ph = document.createElement('div');
-                ph.className = `stbs-pending stbs-theme-${themeMode}`;
-                ph.innerHTML = '<span class="stbs-pending-dot"></span><span>气泡生成中…</span>';
-                outNodes.push(ph);
-            }
-            continue;
-        }
-
-        // 检查是否命中块开始行
-        const openHit = matchBlockOpen(trimmed, compiled);
-        if (openHit) {
-            // 若上一个块未闭合，遇到新开始行立刻收尾定稿，不丢内容
-            if (currentBlock) finalizeBlock(false);
-            currentBlock = {
-                blockRule: openHit.blockRule,
-                type: openHit.type,
-                name: openHit.name,
-                mood: openHit.mood,
-                items: [],
-            };
-            continue;
-        }
-
-        // 若正在块内，检查是否命中结束行
-        if (currentBlock) {
-            if (matchBlockClose(trimmed, currentBlock.blockRule, compiled)) {
-                finalizeBlock(false);
-                continue;
-            }
-            if (trimmed.length > 0 || (item.kind === 'node' && item.node.nodeType === Node.ELEMENT_NODE)) {
-                currentBlock.items.push(item);
-            }
-            continue;
-        }
-
-        // 不在块内：检查单行/行内兼容规则（对白组 & 心声组）
-        let singleHit = matchSingleRule(trimmed, compiled);
-        // 兼容酒馆原生将 "..." 转为 <q> 以及将 *心声* 转为 <em>/<i>
-        if (!singleHit && doubleQuoteEnabled) {
-            const qText = extractStandaloneTagText(item, Q_TAGS);
-            if (qText) {
-                singleHit = {
-                    ruleId: 'builtin-dlg-quote-double',
-                    ruleName: '双引号 <q>',
-                    type: 'dialogue',
-                    name: '',
-                    mood: '',
-                    body: qText,
-                };
-            }
-        }
-        if (!singleHit && asteriskThoughtEnabled) {
-            const emText = extractStandaloneTagText(item, EM_TAGS);
-            if (emText) {
-                singleHit = {
-                    ruleId: 'builtin-tht-asterisk',
-                    ruleName: '星号斜体 <em>',
-                    type: 'thought',
-                    name: '',
-                    mood: '',
-                    body: emText,
-                };
-            }
-        }
-        // 流式未闭合单行标记（如 【对话|林晚|正说到一半...）提前成泡追字，不闪源码
-        if (!singleHit && streaming && i >= items.length - 2) {
-            const partial = matchStreamingPartialSingle(trimmed);
-            if (partial) {
-                const effName = partial.name || fallbackSpeaker;
-                const unk = isUnknownName(effName);
-                const uIdx = unk ? unknownCounter++ : 0;
-                outNodes.push(buildBubbleElement({
-                    type: partial.type,
-                    rawName: effName,
-                    rawMood: partial.mood,
-                    bodyText: partial.body,
-                    streaming: true,
-                    themeMode,
-                    unknownIndex: uIdx,
-                    messageSeed,
-                    alignUserRight: settings.alignUserRight,
-                    userName,
-                    contextText: fullText,
-                    onGenderUpdated,
-                }));
-                bubbleCount++;
-                continue;
-            }
-        }
-        if (singleHit) {
-            if (singleHit.type === 'narration') {
-                const p = document.createElement('p');
-                p.className = 'stbs-narration';
-                appendInlineRichText(p, singleHit.body);
-                outNodes.push(p);
-                continue;
-            }
-            const effectiveName = (singleHit.name && singleHit.name.trim()) ? singleHit.name : fallbackSpeaker;
-            const unknown = isUnknownName(effectiveName);
-            const uIdx = unknown ? unknownCounter++ : 0;
-            const bbl = buildBubbleElement({
-                type: singleHit.type,
-                rawName: effectiveName,
-                rawMood: singleHit.mood,
-                bodyText: singleHit.body,
-                streaming: false,
-                themeMode,
-                unknownIndex: uIdx,
-                messageSeed,
-                alignUserRight: settings.alignUserRight,
-                userName,
-                contextText: fullText,
-                onGenderUpdated,
-            });
-            outNodes.push(bbl);
-            bubbleCount++;
-            continue;
-        }
-
-        // 行内混排提取（如：她推开门笑道：“你回来啦。”）
-        if (settings.inlineExtract !== false && trimmed) {
-            const segs = extractInlineSegments(trimmed, compiled, fallbackSpeaker);
-            if (segs && segs.length > 0) {
-                for (const seg of segs) {
-                    if (seg.kind === 'narration') {
-                        const p = document.createElement('p');
-                        p.className = 'stbs-narration';
-                        appendInlineRichText(p, seg.text);
-                        outNodes.push(p);
-                    } else {
-                        const unk = isUnknownName(seg.name);
-                        const uIdx = unk ? unknownCounter++ : 0;
-                        outNodes.push(buildBubbleElement({
-                            type: seg.type,
-                            rawName: seg.name,
-                            rawMood: seg.mood,
-                            bodyText: seg.body,
-                            streaming: false,
-                            themeMode,
-                            unknownIndex: uIdx,
-                            messageSeed,
-                            alignUserRight: settings.alignUserRight,
-                            userName,
-                            contextText: fullText,
-                            onGenderUpdated,
-                        }));
-                        bubbleCount++;
-                    }
+        const items = [];
+        for (const node of seg.nodes) {
+            if (node.nodeType === Node.TEXT_NODE) {
+                if (!node.nodeValue.trim()) { items.push({ kind: 'node', node }); continue; }
+                for (const part of node.nodeValue.split(/\r?\n/)) {
+                    if (part.trim().length > 0) items.push({ kind: 'inline-line', nodes: [document.createTextNode(part)] });
                 }
                 continue;
             }
+            if (node.nodeType === Node.ELEMENT_NODE && node.tagName === 'P') {
+                const hasSpecial = node.querySelector(PROTECTED_DESC_SEL + ', div, blockquote');
+                if (!hasSpecial && mightContainMarker(node.textContent || '', compiled, node)) {
+                    items.push(...splitElementToLogicalLines(node));
+                    continue;
+                }
+            }
+            items.push({ kind: 'node', node });
         }
 
-        // 旁白普通文本：原样保留并标记 .stbs-narration 供可选轻样式渲染
-        const narrNode = itemToDomNode(item, true);
-        if (narrNode && narrNode.nodeType === Node.ELEMENT_NODE && !isProtectedNode(narrNode) && trimmed) {
-            narrNode.classList.add('stbs-narration');
+        const outNodes = [];
+        let currentBlock = null;
+        let segBubbles = 0;
+
+        const finalizeBlock = (isStreamingBlock) => {
+            if (!currentBlock) return;
+            const bodyNodes = currentBlock.items.map((it) => itemToDomNode(it, true));
+            if (currentBlock.type === 'narration') {
+                bodyNodes.forEach((n) => {
+                    if (n && n.nodeType === Node.ELEMENT_NODE) n.classList.add('stbs-narration');
+                    outNodes.push(n);
+                });
+                currentBlock = null;
+                return;
+            }
+            const unknown = isUnknownName(currentBlock.name);
+            outNodes.push(buildBubbleElement({
+                type: currentBlock.type, rawName: currentBlock.name, rawMood: currentBlock.mood,
+                bodyNodes, streaming: isStreamingBlock, themeMode,
+                unknownIndex: unknown ? unknownCounter++ : 0, messageSeed,
+                alignUserRight: settings.alignUserRight, userName, contextText: segText, onGenderUpdated,
+            }));
+            segBubbles++;
+            currentBlock = null;
+        };
+
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            const trimmed = getItemText(item).trim();
+
+            if (streaming && isLastSeg && i >= items.length - 2 && isPartialOpenLine(trimmed)) {
+                if (!currentBlock) {
+                    const ph = document.createElement('div');
+                    ph.className = `stbs-pending stbs-theme-${themeMode}`;
+                    ph.innerHTML = '<span class="stbs-pending-dot"></span><span>气泡生成中…</span>';
+                    outNodes.push(ph);
+                }
+                continue;
+            }
+
+            const openHit = matchBlockOpen(trimmed, compiled);
+            if (openHit) {
+                if (currentBlock) finalizeBlock(false);
+                currentBlock = { blockRule: openHit.blockRule, type: openHit.type, name: openHit.name, mood: openHit.mood, items: [] };
+                continue;
+            }
+
+            if (currentBlock) {
+                if (matchBlockClose(trimmed, currentBlock.blockRule, compiled)) { finalizeBlock(false); continue; }
+                if (MVU_OR_HTML_LINE_RE.test(trimmed)) { finalizeBlock(false); outNodes.push(itemToDomNode(item, true)); continue; }
+                if (trimmed.length > 0 || (item.kind === 'node' && item.node.nodeType === Node.ELEMENT_NODE)) currentBlock.items.push(item);
+                continue;
+            }
+
+            if (MVU_OR_HTML_LINE_RE.test(trimmed)) { outNodes.push(itemToDomNode(item, true)); continue; }
+
+            let singleHit = matchSingleRule(trimmed, compiled);
+            if (!singleHit && doubleQuoteEnabled) {
+                const qText = extractStandaloneTagText(item, Q_TAGS);
+                if (qText) singleHit = { type: 'dialogue', name: '', mood: '', body: qText };
+            }
+            if (!singleHit && asteriskThoughtEnabled) {
+                const emText = extractStandaloneTagText(item, EM_TAGS);
+                if (emText) singleHit = { type: 'thought', name: '', mood: '', body: emText };
+            }
+            if (!singleHit && streaming && isLastSeg && i >= items.length - 2) {
+                const partial = matchStreamingPartialSingle(trimmed);
+                if (partial) {
+                    const effName = partial.name || fallbackSpeaker;
+                    outNodes.push(buildBubbleElement({
+                        type: partial.type, rawName: effName, rawMood: partial.mood, bodyText: partial.body,
+                        streaming: true, themeMode, unknownIndex: isUnknownName(effName) ? unknownCounter++ : 0,
+                        messageSeed, alignUserRight: settings.alignUserRight, userName, contextText: segText, onGenderUpdated,
+                    }));
+                    segBubbles++;
+                    continue;
+                }
+            }
+            if (singleHit) {
+                if (singleHit.type === 'narration') {
+                    const p = document.createElement('p');
+                    p.className = 'stbs-narration';
+                    appendInlineRichText(p, singleHit.body);
+                    outNodes.push(p);
+                    continue;
+                }
+                const effectiveName = (singleHit.name && singleHit.name.trim()) ? singleHit.name : fallbackSpeaker;
+                outNodes.push(buildBubbleElement({
+                    type: singleHit.type, rawName: effectiveName, rawMood: singleHit.mood, bodyText: singleHit.body,
+                    streaming: false, themeMode, unknownIndex: isUnknownName(effectiveName) ? unknownCounter++ : 0,
+                    messageSeed, alignUserRight: settings.alignUserRight, userName, contextText: segText, onGenderUpdated,
+                }));
+                segBubbles++;
+                continue;
+            }
+
+            if (settings.inlineExtract !== false && trimmed) {
+                const segs = extractInlineSegments(trimmed, compiled, fallbackSpeaker);
+                if (segs && segs.length > 0) {
+                    for (const sItem of segs) {
+                        if (sItem.kind === 'narration') {
+                            const p = document.createElement('p');
+                            p.className = 'stbs-narration';
+                            appendInlineRichText(p, sItem.text);
+                            outNodes.push(p);
+                        } else {
+                            outNodes.push(buildBubbleElement({
+                                type: sItem.type, rawName: sItem.name, rawMood: sItem.mood, bodyText: sItem.body,
+                                streaming: false, themeMode, unknownIndex: isUnknownName(sItem.name) ? unknownCounter++ : 0,
+                                messageSeed, alignUserRight: settings.alignUserRight, userName, contextText: segText, onGenderUpdated,
+                            }));
+                            segBubbles++;
+                        }
+                    }
+                    continue;
+                }
+            }
+
+            const narrNode = itemToDomNode(item, true);
+            if (narrNode && narrNode.nodeType === Node.ELEMENT_NODE && !isProtectedNode(narrNode) && trimmed) {
+                narrNode.classList.add('stbs-narration');
+            }
+            outNodes.push(narrNode);
         }
-        outNodes.push(narrNode);
+
+        if (currentBlock) finalizeBlock(streaming && isLastSeg);
+        if (segBubbles === 0 && !outNodes.some((n) => n.classList?.contains('stbs-pending'))) continue;
+        commitSegmentInPlace(mesTextEl, seg, outNodes);
+        totalBubbles += segBubbles;
     }
 
-    // 文末未闭合块处理：流式中标记为进行中气泡，流结束自动定稿，绝不丢内容
-    if (currentBlock) {
-        finalizeBlock(streaming);
-    }
-
-    // 若整楼最终没产生任何气泡或占位，不做多余改写
-    if (bubbleCount === 0 && !outNodes.some((n) => n.classList?.contains('stbs-pending'))) {
-        return 0;
-    }
-
-    const frag = document.createDocumentFragment();
-    for (const n of outNodes) {
-        frag.appendChild(n);
-    }
-    mesTextEl.replaceChildren(frag);
-    return bubbleCount;
+    return totalBubbles;
 }
 
 /**

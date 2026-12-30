@@ -2,11 +2,12 @@
  * ST-BubbleSkin · 正文气泡角色快捷浮层（从 ui.js 独立拆出）
  */
 
-import { escapeHtml } from './utils.js';
+import { escapeHtml, normalizeName } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
 import { getAllPalettes, getAllStyles } from './palettes.js';
 import { getAllMotions } from './motion.js';
-import { resolveGender } from './gender.js';
+import { resolveGender, getCurrentChatKey } from './gender.js';
+import { getProfilesList, getProfileById, createIdentityProfile } from './profiles.js';
 import { injectCustomStylesCss } from './styles.js';
 import { renderVisualStyleEditor } from './style-editor.js';
 import { isIdbRef, resolveIdbAvatarUrl } from './avatar-store.js';
@@ -59,14 +60,26 @@ export function bindQuickPopoverTrigger(deps) {
 
 function openQuickPopover(bubble, rect, displayName, norm, { getEffectiveThemeMode, notify, onRerenderAll, openCharsTab }) {
     closeQuickPopover();
-    const s = getSettings();
-    const ov = s.characterOverrides[norm] || {};
+    const kind = bubble.dataset.stbsIsUser === '1' ? 'user' : 'character';
+    const pinnedId = bubble.dataset.stbsProfileId || '';
+    const findTargetProfile = () => {
+        if (pinnedId) {
+            const byId = getProfileById(kind, pinnedId);
+            if (byId) return byId;
+        }
+        const list = getProfilesList(kind);
+        return list.find((p) => p && p.enabled !== false && normalizeName(p.name) === norm)
+            || list.find((p) => p && normalizeName(p.name) === norm)
+            || null;
+    };
+    let targetProfile = findTargetProfile();
+    const ov = targetProfile || {};
     const palettes = getAllPalettes();
     const styles = getAllStyles();
     const motions = getAllMotions();
     const bblType = bubble.dataset.stbsType || 'dialogue';
     const curMotion = bblType === 'thought' ? ov.thoughtMotion : ov.dialogueMotion;
-    const curGender = ov.gender || resolveGender(displayName, false).gender;
+    const curGender = ov.gender || resolveGender(displayName, false, targetProfile).gender;
     const rawNorm = bubble.dataset.stbsRawNorm || norm;
     const isAliased = rawNorm && rawNorm !== norm;
     const moodBkt = bubble.dataset.stbsMoodBucket || '';
@@ -109,7 +122,17 @@ function openQuickPopover(bubble, rect, displayName, norm, { getEffectiveThemeMo
         pop.style.top = `${Math.round(top)}px`;
     }
 
-    const ensureOv = () => { const c = getSettings(); if (!c.characterOverrides[norm]) c.characterOverrides[norm] = {}; return c.characterOverrides[norm]; };
+    const ensureOv = () => {
+        if (!targetProfile) {
+            targetProfile = findTargetProfile() || createIdentityProfile(kind, {
+                name: displayName || norm,
+                isGlobal: kind === 'user',
+                chatKey: getCurrentChatKey(),
+            });
+            bubble.dataset.stbsProfileId = targetProfile.id;
+        }
+        return targetProfile;
+    };
     pop.querySelector('.stbs-qp-close').onclick = closeQuickPopover;
     const avZoom = pop.querySelector('#stbs-qp-av-zoom');
     if (avZoom && activeAvRef) {
@@ -129,8 +152,8 @@ function openQuickPopover(bubble, rect, displayName, norm, { getEffectiveThemeMo
     pop.querySelector('#stbs-qp-gen-av').onclick = () => {
         const stEl = pop.querySelector('#stbs-qp-gen-status');
         enqueueAvatarTasks([{
-            targetKind: bubble.dataset.stbsIsUser === '1' ? 'user' : 'character',
-            targetProfileId: bubble.dataset.stbsProfileId || '',
+            targetKind: kind,
+            targetProfileId: targetProfile?.id || bubble.dataset.stbsProfileId || '',
             targetNorm: norm,
             targetName: displayName,
             slotId: moodBkt || '__main__',

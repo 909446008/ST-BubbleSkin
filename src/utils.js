@@ -186,17 +186,37 @@ export function contrastRatio(colorA, colorB) {
  * 2. 若 .mes 背景透明，依次回退 #chat / #sheld / --SmartThemeChatTintColor / --SmartThemeBlurTintColor / body / :root
  * 3. 与预览画布「酒馆底色」和自动日夜模式共用同一份采样结果，彻底杜绝米色等自定义 CSS 主题被误判成黑底
  */
-export function sampleHostChatSurface() {
+function isChromatic(rgb) {
+    if (!rgb) return false;
+    return (Math.max(rgb.r, rgb.g, rgb.b) - Math.min(rgb.r, rgb.g, rgb.b)) >= 24;
+}
+
+let hostSurfaceCache = null;
+let hostSurfaceCacheAt = 0;
+let hostSurfaceCacheDoc = null;
+
+export function invalidateHostSurfaceCache() {
+    hostSurfaceCache = null;
+    hostSurfaceCacheAt = 0;
+}
+
+export function sampleHostChatSurface({ force = false } = {}) {
+    if (!force && hostSurfaceCache && hostSurfaceCacheDoc === globalThis.document && (Date.now() - hostSurfaceCacheAt) < 250) {
+        return hostSurfaceCache;
+    }
     const res = {
         hasBg: false,
         bgCss: '',
         bgRgba: null,
         bgImage: '',
         wallImage: '',
+        drawerBgRgba: null,
+        backdropBlur: '',
         textColor: '',
         textRgba: null,
         borderColor: '',
         accentColor: '',
+        accentRgba: null,
         fontFamily: '',
         fontSize: '',
         mode: 'dark',
@@ -231,13 +251,20 @@ export function sampleHostChatSurface() {
         const chatStyle = chatEl ? window.getComputedStyle(chatEl) : null;
         const sheldStyle = sheldEl ? window.getComputedStyle(sheldEl) : null;
         const bodyStyle = document.body ? window.getComputedStyle(document.body) : null;
+        const drawerEl = document.querySelector('.drawer-content') || document.getElementById('top-settings-holder');
+        const drawerStyle = drawerEl ? window.getComputedStyle(drawerEl) : null;
+        const sendFormEl = document.getElementById('send_form');
+        const sendFormStyle = sendFormEl ? window.getComputedStyle(sendFormEl) : null;
+        const topBarEl = document.getElementById('top-bar') || document.getElementById('top-settings-holder');
+        const topBarStyle = topBarEl ? window.getComputedStyle(topBarEl) : null;
 
+        // 1) 真实聊天卡片层：.mes 一旦有自定义底色（哪怕是 0.46 半透黑纱玻璃）立即锁定，不被假白色 chat_tint 覆盖
         const candidates = [
             { raw: mesStyle?.backgroundColor || '', img: mesStyle?.backgroundImage || '', fromMes: true },
             { raw: chatStyle?.backgroundColor || '', img: chatStyle?.backgroundImage || '', fromMes: false },
             { raw: sheldStyle?.backgroundColor || '', img: '', fromMes: false },
-            { raw: rootStyle.getPropertyValue('--SmartThemeChatTintColor').trim(), img: '', fromMes: false },
             { raw: rootStyle.getPropertyValue('--SmartThemeBlurTintColor').trim(), img: '', fromMes: false },
+            { raw: rootStyle.getPropertyValue('--SmartThemeChatTintColor').trim(), img: '', fromMes: false },
             { raw: bodyStyle?.backgroundColor || '', img: '', fromMes: false },
             { raw: rootStyle.backgroundColor || '', img: '', fromMes: false },
         ];
@@ -251,19 +278,34 @@ export function sampleHostChatSurface() {
                 if (m) parsed = parseColor(m[0]);
             }
             if (!parsed || parsed.a < 0.08) continue;
-            if (!res.bgRgba || parsed.a >= 0.72) {
-                res.hasBg = true;
-                res.bgCss = (raw && parseColor(raw)?.a >= 0.08) ? raw : `rgba(${parsed.r}, ${parsed.g}, ${parsed.b}, ${parsed.a})`;
-                res.bgRgba = parsed;
-                res.bgImage = hasGrad ? item.img : '';
-                if (parsed.a >= 0.72) break;
-            }
+            res.hasBg = true;
+            res.bgCss = (raw && parseColor(raw)?.a >= 0.08) ? raw : `rgba(${parsed.r}, ${parsed.g}, ${parsed.b}, ${parsed.a})`;
+            res.bgRgba = parsed;
+            res.bgImage = hasGrad ? item.img : '';
+            if (item.fromMes || parsed.a >= 0.45) break;
         }
 
-        const bgHost = document.getElementById('bg1') || document.body;
-        const bgHostStyle = bgHost ? window.getComputedStyle(bgHost) : null;
-        if (bgHostStyle?.backgroundImage && bgHostStyle.backgroundImage !== 'none') {
-            res.wallImage = bgHostStyle.backgroundImage;
+        // 2) 采样酒馆抽屉/弹窗层底色与磨砂模糊（如薄暮的 rgba(20,20,25,0.88) + blur(10px)）
+        const drawerBgCand = [
+            drawerStyle?.backgroundColor || '',
+            rootStyle.getPropertyValue('--SmartThemeBlurTintColor').trim(),
+            topBarStyle?.backgroundColor || '',
+        ];
+        for (const rawDb of drawerBgCand) {
+            const p = parseColor(rawDb);
+            if (p && p.a >= 0.42) { res.drawerBgRgba = p; break; }
+        }
+        const bf = drawerStyle?.backdropFilter || drawerStyle?.webkitBackdropFilter || mesStyle?.backdropFilter || '';
+        if (bf && bf !== 'none' && /blur\(/i.test(bf)) res.backdropBlur = bf;
+
+        // 3) 采样酒馆壁纸图（依次检查 #bg1 / #bg_custom / .bg_custom / body）
+        for (const bgEl of [document.getElementById('bg1'), document.getElementById('bg_custom'), document.querySelector('.bg_custom'), document.body]) {
+            if (!bgEl) continue;
+            const st = window.getComputedStyle(bgEl);
+            if (st?.backgroundImage && st.backgroundImage !== 'none' && /url\(/i.test(st.backgroundImage)) {
+                res.wallImage = st.backgroundImage;
+                break;
+            }
         }
 
         const textEl = mesTextEl || chatEl || document.body;
@@ -284,8 +326,10 @@ export function sampleHostChatSurface() {
         if (textStyle?.fontFamily) res.fontFamily = textStyle.fontFamily;
         if (textStyle?.fontSize) res.fontSize = textStyle.fontSize;
 
-        // 采样卡片边框色与强调色，供「面板皮肤跟随酒馆主题」自动生成高对比安全色板
+        // 4) 采样主题边框色与彩色强调色（精准提取如薄暮樱花粉 #eb6a9f）
         const bdCand = [
+            drawerStyle?.borderColor || '',
+            chatStyle?.borderColor || '',
             mesStyle?.borderColor || '',
             rootStyle.getPropertyValue('--SmartThemeBorderColor').trim(),
         ];
@@ -293,21 +337,36 @@ export function sampleHostChatSurface() {
             const p = parseColor(rawBd);
             if (p && p.a >= 0.15) { res.borderColor = rawBd; break; }
         }
+        const nameEl = mesEl?.querySelector('.name_text');
+        const nameStyle = nameEl ? window.getComputedStyle(nameEl) : null;
         const acCand = [
-            mesStyle?.borderTopColor || '',
-            rootStyle.getPropertyValue('--SmartThemeUnderlineColor').trim(),
+            chatStyle?.borderColor || '',
+            drawerStyle?.borderColor || '',
+            sendFormStyle?.borderColor || '',
+            topBarStyle?.borderBottomColor || '',
+            mesStyle?.borderColor || '',
+            rootStyle.getPropertyValue('--SmartThemeBorderColor').trim(),
+            nameStyle?.color || '',
             rootStyle.getPropertyValue('--SmartThemeQuoteColor').trim(),
+            rootStyle.getPropertyValue('--SmartThemeUnderlineColor').trim(),
         ];
         for (const rawAc of acCand) {
             const p = parseColor(rawAc);
-            if (p && p.a >= 0.45) {
+            if (p && p.a >= 0.25 && isChromatic(p)) {
                 const lum = relativeLuminance(p);
-                if (lum > 0.04 && lum < 0.88) { res.accentColor = rawAc; break; }
+                if (lum > 0.03 && lum < 0.92) {
+                    res.accentColor = rawAc;
+                    res.accentRgba = p;
+                    break;
+                }
             }
         }
 
-        if (res.bgRgba && res.bgRgba.a >= 0.45) {
-            res.mode = relativeLuminance(res.bgRgba) < 0.36 ? 'dark' : 'light';
+        const primaryBg = res.drawerBgRgba || res.bgRgba;
+        if (res.textRgba && res.textRgba.a >= 0.5 && primaryBg && primaryBg.a < 0.72) {
+            res.mode = relativeLuminance(res.textRgba) > 0.42 ? 'dark' : 'light';
+        } else if (primaryBg && primaryBg.a >= 0.35) {
+            res.mode = relativeLuminance(primaryBg) < 0.36 ? 'dark' : 'light';
         } else if (res.textRgba && res.textRgba.a >= 0.4) {
             res.mode = relativeLuminance(res.textRgba) > 0.42 ? 'dark' : 'light';
         } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
@@ -318,6 +377,9 @@ export function sampleHostChatSurface() {
     } catch { /* ignore */ } finally {
         if (probeEl && probeEl.parentNode) probeEl.remove();
     }
+    hostSurfaceCache = res;
+    hostSurfaceCacheAt = Date.now();
+    hostSurfaceCacheDoc = globalThis.document;
     return res;
 }
 

@@ -39,14 +39,14 @@ export function isUserSpeaker(canonicalNorm, rawName = '', overrideKey = '') {
 /**
  * 创建一个顺序追踪器，用于遍历整段聊天楼层或预览画布时统一计算每条气泡的左右归属
  */
-export function createAlignTracker({ isPreview = false, chatKey = '' } = {}) {
+export function createAlignTracker({ isPreview = false, chatKey = '', initialSpeaker = '', initialSide = 'left' } = {}) {
     const s = getSettings();
     const mode = s.bubbleAlignMode || 'left';
     const userRight = Boolean(s.alignUserRight);
     const fixedMap = isPreview ? new Map() : getSessionSideMap(chatKey || getCurrentChatKey());
 
-    let lastSpeaker = '';
-    let lastSide = 'left'; // 'left' | 'right'
+    let lastSpeaker = initialSpeaker || '';
+    let lastSide = initialSide === 'right' ? 'right' : 'left'; // 'left' | 'right'
 
     return {
         /**
