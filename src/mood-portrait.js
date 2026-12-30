@@ -90,10 +90,9 @@ export async function fillAppearanceWithAI(norm, displayName, genderText = '') {
     const ctxText = extractCharacterContext(norm, displayName);
     const raw = await requestAiCompletion({
         task: 'avatarPrompt',
-        messages: renderTaskMessages('appearance', { name: displayName, gender: genderText || '未知', context: ctxText.slice(0, 2000) }),
+        messages: renderTaskMessages('appearance', { name: displayName, gender: genderText || '未知', context: ctxText.slice(0, 35000) }),
         temperature: 0.3,
-        maxTokens: 360,
-        timeoutMs: 30000,
+        timeoutMs: 45000,
     });
     const m = String(raw || '').match(/\{[\s\S]*\}/);
     if (!m) throw new Error('模型未返回有效外观 JSON');

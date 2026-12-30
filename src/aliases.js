@@ -144,11 +144,10 @@ export function scheduleAliasInference(rawName, knownNames, contextText, onMappe
         messages: renderTaskMessages('alias', {
             name: rawName,
             known: known.join('、'),
-            context: String(contextText || '').slice(-1200),
+            context: String(contextText || '').slice(-12000),
         }),
         temperature: 0,
-        maxTokens: 24,
-        timeoutMs: 15000,
+        timeoutMs: 30000,
     }).then((out) => {
         const ans = normalizeName(String(out || '').trim());
         const cur = getSettings();
@@ -178,8 +177,7 @@ export async function suggestAliasesWithAI(displayName, gender = 'unknown') {
         task: 'alias',
         messages: renderTaskMessages('aliasSuggest', { name: clean, gender: gText }),
         temperature: 0.4,
-        maxTokens: 64,
-        timeoutMs: 20000,
+        timeoutMs: 30000,
     });
     const list = Array.from(new Set(
         String(raw || '')

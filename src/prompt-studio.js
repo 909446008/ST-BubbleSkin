@@ -264,8 +264,7 @@ export async function stitchPromptsWithAI({
             userNote: note || '（无特殊补充）',
         }),
         temperature: 0.35,
-        maxTokens: 2400,
-        timeoutMs: 60000,
+        timeoutMs: 65000,
     });
     const parsed = extractJsonObject(rawText);
     const stitchedPrompt = String(parsed.stitchedPrompt || '').trim();
@@ -301,7 +300,6 @@ export async function generateFormatAndRulesWithAI({ requirement = '' } = {}) {
         task: 'format',
         messages: renderTaskMessages('format', { requirement: req }),
         temperature: 0.4,
-        maxTokens: 1400,
     });
 
     const parsed = extractJsonObject(rawText);

@@ -54,16 +54,16 @@ export function extractCharacterContext(canonicalNorm, displayName) {
 
     // 1. 当前会话角色信息（手填补充 > 数据库/记忆表格同步的外貌衣着与身份）最高优先
     const chatInfo = getChatCharacterInfo(norm || displayName);
-    if (chatInfo?.manualNote) parts.push(`手填角色信息：\n${chatInfo.manualNote.slice(0, 900)}`);
-    if (chatInfo?.syncedText) parts.push(`表格同步资料（${chatInfo.sourceLabel || '记忆表格'}）：\n${chatInfo.syncedText.slice(0, 1000)}`);
+    if (chatInfo?.manualNote) parts.push(`手填角色信息：\n${chatInfo.manualNote.slice(0, 12000)}`);
+    if (chatInfo?.syncedText) parts.push(`表格同步资料（${chatInfo.sourceLabel || '记忆表格'}）：\n${chatInfo.syncedText.slice(0, 12000)}`);
 
     if (ctx && Array.isArray(ctx.characters)) {
         const ch = ctx.characters[ctx.characterId];
         if (ch && normalizeName(ch.name || ctx.name2 || '') === norm) {
             const desc = String(ch.description || ch.data?.description || '').trim();
             const pers = String(ch.personality || ch.data?.personality || '').trim();
-            if (desc) parts.push(`角色设定：${desc.slice(0, 1200)}`);
-            if (pers) parts.push(`性格外貌补充：${pers.slice(0, 400)}`);
+            if (desc) parts.push(`角色设定：${desc.slice(0, 12000)}`);
+            if (pers) parts.push(`性格外貌补充：${pers.slice(0, 4000)}`);
         }
     }
 
@@ -71,15 +71,15 @@ export function extractCharacterContext(canonicalNorm, displayName) {
     const chatArr = Array.isArray(ctx?.chat) ? ctx.chat : [];
     const targetWords = Array.from(new Set([displayName, norm].filter((w) => w && w.length >= 1)));
     const matched = [];
-    for (let i = chatArr.length - 1; i >= 0 && matched.length < 6; i--) {
+    for (let i = chatArr.length - 1; i >= 0 && matched.length < 8; i--) {
         const txt = String(chatArr[i]?.mes || '');
         if (!txt) continue;
         if (targetWords.some((w) => txt.includes(w))) {
-            matched.unshift(txt.slice(0, 420));
+            matched.unshift(txt.slice(0, 2000));
         }
     }
     if (matched.length > 0) parts.push(`对话描写片段：\n${matched.join('\n---\n')}`);
-    return parts.join('\n\n').slice(0, 2000) || `角色名：${displayName}（暂无更多外貌描写，请合理发挥）`;
+    return parts.join('\n\n').slice(0, 35000) || `角色名：${displayName}（暂无更多外貌描写，请合理发挥）`;
 }
 
 /**
@@ -110,15 +110,14 @@ export async function buildAvatarPromptWithAI({
         name: displayName || norm || '角色',
         gender: gText,
         mood: moodName || '平静自然',
-        context: context.slice(0, 2200),
+        context: context.slice(0, 35000),
     });
 
     const out = await requestAiCompletion({
         task: 'avatarPrompt',
         messages,
         temperature: 0.7,
-        maxTokens: 320,
-        timeoutMs: 30000,
+        timeoutMs: 45000,
     });
     return String(out || '').replace(/^["'「『`]+|["'」』`]+$/g, '').trim();
 }

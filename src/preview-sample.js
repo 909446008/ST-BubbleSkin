@@ -192,8 +192,7 @@ export async function generateAiPreviewSample(ruleGroups) {
             characters: picked.join('、'),
         }),
         temperature: 0.85,
-        maxTokens: 900,
-        timeoutMs: 35000,
+        timeoutMs: 45000,
     });
     const text = String(out || '').replace(/^```[\w-]*\r?\n?|\r?\n?```$/g, '').trim();
     if (!text) throw new Error('模型未返回有效样例内容');

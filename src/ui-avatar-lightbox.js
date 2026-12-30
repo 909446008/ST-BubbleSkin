@@ -106,7 +106,9 @@ export async function openAvatarLibraryDialog({ onPick, notify } = {}) {
     mask.appendChild(card);
     document.body.appendChild(mask);
 
-    const close = () => mask.remove();
+    const onEsc = (e) => { if (!shouldIgnoreEscClose(e)) close(); };
+    const close = () => { document.removeEventListener('keydown', onEsc); mask.remove(); };
+    document.addEventListener('keydown', onEsc);
     mask.onclick = (e) => { if (e.target === mask) close(); };
     let activeOwner = '__all__';
 

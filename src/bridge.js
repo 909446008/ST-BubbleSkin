@@ -140,7 +140,7 @@ function upsertChatCharacterInfo(name, patch = {}, { source = 'ST-LifeLink' } = 
     if (patch.extra) lines.push(`备注：${patch.extra}`);
     const incomingText = String(patch.summaryText || lines.join('\n')).trim();
     if (incomingText) {
-        cur.syncedText = incomingText.slice(0, 1400);
+        cur.syncedText = incomingText.slice(0, 35000);
         cur.sourceLabel = String(source || 'ST-LifeLink');
     }
     if (patch.gender === 'male' || patch.gender === 'female') {

@@ -216,8 +216,7 @@ export async function designMoodBucketsWithAI(requirement = '', iconSource = '')
         task: 'moodDesign',
         messages: renderTaskMessages('moodDesign', { buckets: listStr, requirement: reqText }),
         temperature: 0.85,
-        maxTokens: 2400,
-        timeoutMs: 55000,
+        timeoutMs: 60000,
     });
     const m = raw.match(/\{[\s\S]*\}/);
     if (!m) throw new Error('模型未返回有效设计 JSON');
@@ -294,8 +293,7 @@ export async function classifyMoodsWithAI(rawInput, iconSource = '') {
         task: 'mood',
         messages: renderTaskMessages('mood', { buckets: bucketDesc, words: words.join('、') }),
         temperature: 0.15,
-        maxTokens: Math.min(1000, 100 + words.length * 60),
-        timeoutMs: 25000,
+        timeoutMs: 45000,
     });
     const m = raw.match(/\[[\s\S]*\]/);
     if (!m) throw new Error('模型未返回有效分类 JSON');
@@ -594,7 +592,6 @@ export async function generatePalettesWithAI({ requirement = '', count = 3, prov
         task: 'palette',
         messages: renderTaskMessages('palette', { requirement: themeHint, count: num }),
         temperature: 0.85,
-        maxTokens: 4096,
         timeoutMs: 65000,
     });
 

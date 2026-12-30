@@ -4,6 +4,29 @@
 
 import { getSettings, saveSettings, getSTContext } from './settings.js';
 
+export const DEFAULT_MAX_TOKENS = 35000;
+const MODEL_MAX_TOKENS_CAP = new Map();
+const MAX_TOKENS_LADDER = [32768, 16384, 8192, 4096];
+
+export function parseMaxTokensCapFromError(errText, currentBudget) {
+    const t = String(errText || '');
+    if (!/(max_tokens|max_completion_tokens|output[\s_-]*tokens?|token[\s_-]*limit|maximum.*token|valid range|range\s*\[)/i.test(t)) {
+        return 0;
+    }
+    const patterns = [
+        /\[\s*\d+\s*,\s*(\d{3,6})\s*\]/i,
+        /(?:<=|=<|at most|maximum(?:\s+(?:allowed|value|output|completion|tokens?|limit))*(?:\s+(?:is|of))?|max(?:imum)?\s*(?:output|completion)?\s*tokens?(?:\s*(?:is|allowed))?|cannot exceed|exceeds?(?:\s+the)?(?:\s+maximum)?|limit(?:\s+of|\s+is)?)\s*[:=]?\s*(\d{3,6})/i,
+    ];
+    for (const re of patterns) {
+        const m = t.match(re);
+        if (m) {
+            const n = Number(m[1]);
+            if (Number.isFinite(n) && n >= 256 && n < currentBudget) return n;
+        }
+    }
+    return MAX_TOKENS_LADDER.find((n) => n < currentBudget) || 0;
+}
+
 export const AI_TASK_META = [
     { id: 'style', label: '生成样式' },
     { id: 'palette', label: '生成配色' },
@@ -180,11 +203,12 @@ export async function requestAiCompletion({
     userPrompt = '',
     messages: customMessages = null,
     temperature = 0.7,
-    maxTokens = 800,
-    timeoutMs = 35000,
+    maxTokens = DEFAULT_MAX_TOKENS,
+    timeoutMs = 60000,
     task = '',
     profileId = null,
 }) {
+    const reqMaxTokens = Number(maxTokens) > 0 ? Number(maxTokens) : DEFAULT_MAX_TOKENS;
     const p = profileId ? getProfileById(profileId) : getActiveProfileForTask(task);
     if (p.provider === 'custom_openai') {
         const { chatUrl } = resolveEndpoints(p.apiUrl || '');
@@ -201,6 +225,7 @@ export async function requestAiCompletion({
                 { role: 'user', content: userPrompt },
             ];
 
+        const cacheKey = `${chatUrl}::${model}`;
         const doFetch = async (budget) => {
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -213,7 +238,10 @@ export async function requestAiCompletion({
                 });
                 if (!res.ok) {
                     const errText = await res.text().catch(() => '');
-                    throw new Error(`HTTP ${res.status}${errText ? ` (${errText.slice(0, 100)})` : ''}`);
+                    const err = new Error(`HTTP ${res.status}${errText ? ` (${errText.slice(0, 120)})` : ''}`);
+                    err.httpStatus = res.status;
+                    err.errText = errText;
+                    throw err;
                 }
                 const data = await res.json();
                 const ch = data?.choices?.[0];
@@ -225,10 +253,31 @@ export async function requestAiCompletion({
             }
         };
 
-        const first = await doFetch(maxTokens);
-        if (!first.text.trim() && first.finish === 'length' && maxTokens < 6144) {
-            const retry = await doFetch(Math.min(8192, Math.max(3200, maxTokens * 2)));
-            return retry.text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+        const cachedCap = MODEL_MAX_TOKENS_CAP.get(cacheKey) || 0;
+        let budget = cachedCap > 0 ? Math.min(reqMaxTokens, cachedCap) : reqMaxTokens;
+        let first = null;
+        for (let attempt = 0; attempt < 4; attempt++) {
+            try {
+                first = await doFetch(budget);
+                break;
+            } catch (err) {
+                if (err?.httpStatus === 400) {
+                    const nextCap = parseMaxTokensCapFromError(err.errText || err.message, budget);
+                    if (nextCap > 0 && nextCap < budget) {
+                        MODEL_MAX_TOKENS_CAP.set(cacheKey, nextCap);
+                        budget = nextCap;
+                        continue;
+                    }
+                }
+                throw err;
+            }
+        }
+        if (!first.text.trim() && first.finish === 'length' && budget < DEFAULT_MAX_TOKENS) {
+            const nextBudget = cachedCap > 0 ? Math.min(cachedCap, DEFAULT_MAX_TOKENS) : DEFAULT_MAX_TOKENS;
+            if (nextBudget > budget) {
+                const retry = await doFetch(nextBudget);
+                return retry.text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+            }
         }
         return first.text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
     }
@@ -244,7 +293,7 @@ export async function requestAiCompletion({
         quietPrompt: combined,
         quietToLoud: false,
         skipWIAN: true,
-        responseLength: maxTokens,
+        responseLength: reqMaxTokens,
     });
     return String(out || '');
 }
@@ -256,8 +305,8 @@ export async function testAiConnection(profileId = null) {
         systemPrompt: 'Reply with OK only.',
         userPrompt: 'Ping',
         temperature: 0,
-        maxTokens: 64,
-        timeoutMs: 15000,
+        maxTokens: 1024,
+        timeoutMs: 20000,
         profileId: p.id,
     });
     return {

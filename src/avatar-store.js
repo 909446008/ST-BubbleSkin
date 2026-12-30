@@ -346,9 +346,9 @@ export function inferAvatarOwner(item, settings) {
     if (settings?.demoProfile2 && (settings.demoProfile2.avatarUrl === ref || Object.values(settings.demoProfile2.moodAvatars || {}).includes(ref))) {
         return settings.demoProfile2.displayName || '演示角色2';
     }
-    // 解析队列生成 key：main_<norm>_<ts36> 或 mood_<slotId>_<norm>_<ts36>
+    // 解析队列生成 key：main_<norm>_<ts36> 或 mood_<slotId>_<norm>_<ts36>（兼容 slotId 自带 mood_ 前缀）
     const mMain = key.match(/^main_(.+)_[a-z0-9]{6,10}$/i);
-    const mMood = key.match(/^mood_[^_]+_(.+)_[a-z0-9]{6,10}$/i);
+    const mMood = key.match(/^mood_(?:mood_)?[^_]+_(.+)_[a-z0-9]{6,10}$/i);
     const mCustom = key.match(/^(?:char|user)_(.+?)_(?:[a-z0-9]{6,10}|main|mood)$/i);
     const rawNorm = (mMain?.[1] || mMood?.[1] || mCustom?.[1] || '').trim();
     if (rawNorm) {

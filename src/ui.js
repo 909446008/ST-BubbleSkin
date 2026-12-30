@@ -66,7 +66,7 @@ import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTes
 import { renderTtsSettingsCard } from './ui-tts.js';
 import { getTtsConfig } from './tts.js';
 
-const APP_VERSION = 'v2.30.0';
+const APP_VERSION = 'v2.30.1';
 
 const MAIN_TABS = [
     {

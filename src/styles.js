@@ -225,7 +225,6 @@ export async function generateStyleWithAI({ requirement = '', provider } = {}) {
         task: 'style',
         messages: renderTaskMessages('style', { requirement: themeHint }),
         temperature: 0.9,
-        maxTokens: 700,
     });
 
     const parsed = extractJsonObject(rawText);

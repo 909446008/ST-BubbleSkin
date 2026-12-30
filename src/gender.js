@@ -149,10 +149,9 @@ async function callModelForGender(displayName, contextText) {
     try {
         const content = await requestAiCompletion({
             task: 'gender',
-            messages: renderTaskMessages('gender', { name: displayName, context: String(contextText || '').slice(-1500) }),
+            messages: renderTaskMessages('gender', { name: displayName, context: String(contextText || '').slice(-12000) }),
             temperature: 0,
-            maxTokens: 16,
-            timeoutMs: 15000,
+            timeoutMs: 30000,
         });
         return parseInferredGender(content);
     } catch {
