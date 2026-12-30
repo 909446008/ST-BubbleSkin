@@ -1,5 +1,5 @@
 /**
- * ST-BubbleSkin v2.27.0 · 界面交互层
+ * ST-BubbleSkin v2.28.0 · 界面交互层
  */
 
 import { escapeHtml, normalizeName, toHalfWidth, detectHostThemeMode, sampleHostChatSurface, invalidateHostSurfaceCache, bindSoftConfirm } from './utils.js';
@@ -63,7 +63,7 @@ import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 
-const APP_VERSION = 'v2.27.0';
+const APP_VERSION = 'v2.28.0';
 
 const MAIN_TABS = [
     {

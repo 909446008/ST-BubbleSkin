@@ -21,9 +21,10 @@ import { syncMotionRootClasses, resolveBubbleMotion } from './src/motion.js';
 import { createAlignTracker, resetSessionSpeakerSides } from './src/layout.js';
 import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
+import { installBubbleSkinBridge } from './src/bridge.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.27.0';
+const ASSET_VERSION = '2.28.0';
 
 function syncDisplayRootClasses() {
     const s = getSettings();
@@ -636,6 +637,7 @@ async function bootstrap() {
         syncMotionRootClasses();
         syncDisplayRootClasses();
         initUI({ rerenderAll: triggerFullRefresh });
+        installBubbleSkinBridge();
         bindHostEvents();
         setTimeout(() => renderAllVisibleMessages(), 350);
         console.log(MODULE_TAG, `已就绪 (v${ASSET_VERSION})`);
