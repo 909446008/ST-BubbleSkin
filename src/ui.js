@@ -1,8 +1,8 @@
 /**
- * ST-BubbleSkin v2.0.1 · 界面交互层
+ * ST-BubbleSkin v2.27.0 · 界面交互层
  */
 
-import { escapeHtml, normalizeName, toHalfWidth, detectHostThemeMode, sampleHostChatSurface, bindSoftConfirm } from './utils.js';
+import { escapeHtml, normalizeName, toHalfWidth, detectHostThemeMode, sampleHostChatSurface, invalidateHostSurfaceCache, bindSoftConfirm } from './utils.js';
 import {
     getSettings,
     saveSettings,
@@ -57,13 +57,13 @@ import { renderAiPromptsSub, selectPromptTask } from './ui-prompts.js';
 import { openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
 import { renderThoughtAvatarPicker, renderMoodDisplayPicker, renderNarrationStylePicker, renderScenePresetPicker, renderAlignModePicker, renderTypographyPickers, renderStreamingStatusControl } from './ui-visual-pickers.js';
 import { createAlignTracker } from './layout.js';
-import { syncPanelSkin } from './host-skin.js';
+import { syncPanelSkin, syncPreviewCanvasHostTheme } from './host-skin.js';
 import { buildDynamicDefaultSample, replaceActorInSampleText, generateAiPreviewSample } from './preview-sample.js';
 import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 
-const APP_VERSION = 'v2.26.1';
+const APP_VERSION = 'v2.27.0';
 
 const MAIN_TABS = [
     {
@@ -261,7 +261,8 @@ export function syncFabVisibility() {
     fab.title = s.enabled ? 'BubbleSkin 设置' : 'BubbleSkin 已停用';
 }
 
-export function syncUITheme() {
+export function syncUITheme({ forceHost = false } = {}) {
+    if (forceHost) invalidateHostSurfaceCache();
     const effMode = getEffectiveThemeMode();
     const isLight = effMode === 'light';
     document.documentElement.classList.toggle('stbs-ui-theme-light', isLight);
@@ -270,7 +271,7 @@ export function syncUITheme() {
     if (qp) qp.classList.toggle('stbs-ui-light', isLight);
     const fab = document.getElementById('stbs-fab');
     if (fab) fab.classList.toggle('stbs-ui-light', isLight);
-    syncPanelSkin({ panelSkinMode: getSettings().panelSkinMode || 'host', effMode });
+    syncPanelSkin({ panelSkinMode: getSettings().panelSkinMode || 'host', effMode, force: forceHost });
 }
 
 /* ==========================================================================
@@ -348,7 +349,9 @@ function getFabToggleSvg(visible) {
 
 export function openSettingsModal() {
     closeQuickPopover();
+    invalidateHostSurfaceCache();
     if (modalOverlay) {
+        syncUITheme({ forceHost: true });
         renderModalContent();
         return;
     }
@@ -568,6 +571,7 @@ export function openSettingsModal() {
         const cur = getSettings();
         cur.previewFollowHostTheme = cur.previewFollowHostTheme === false;
         saveSettings();
+        invalidateHostSurfaceCache();
         expandMobileCanvasIfNeeded();
         renderLiveCanvas();
     };
@@ -813,62 +817,6 @@ function applyPreviewOverrides(el, { styleId = '', palette = null, motionId = ''
     }
 }
 
-function syncPreviewCanvasHostTheme(canvasBody, effMode) {
-    const s = getSettings();
-    const follow = s.previewFollowHostTheme !== false;
-    const hostBtn = modalOverlay?.querySelector('#stbs-canvas-host-bg');
-    if (hostBtn) hostBtn.classList.toggle('stbs-btn-primary', follow);
-
-    canvasBody.style.background = '';
-    canvasBody.style.backgroundColor = '';
-    canvasBody.style.backgroundImage = '';
-    canvasBody.style.backgroundSize = '';
-    canvasBody.style.color = '';
-    canvasBody.style.fontFamily = '';
-    canvasBody.style.fontSize = '';
-    canvasBody.style.removeProperty('--stbs-heart-ring');
-    if (!follow || typeof getComputedStyle !== 'function') {
-        return { applied: false, mode: effMode };
-    }
-
-    const surf = sampleHostChatSurface();
-    let applied = false;
-    if (surf.bgRgba && surf.bgRgba.a >= 0.85) {
-        canvasBody.style.backgroundColor = surf.bgCss;
-        if (surf.bgImage) canvasBody.style.backgroundImage = surf.bgImage;
-        canvasBody.style.setProperty('--stbs-heart-ring', surf.bgCss);
-        applied = true;
-    } else if (surf.wallImage) {
-        const layers = [];
-        if (surf.bgImage) layers.push(surf.bgImage);
-        else if (surf.bgCss) layers.push(`linear-gradient(${surf.bgCss}, ${surf.bgCss})`);
-        else {
-            const tint = surf.mode === 'light' ? 'rgba(246, 247, 251, 0.68)' : 'rgba(14, 16, 24, 0.62)';
-            layers.push(`linear-gradient(${tint}, ${tint})`);
-        }
-        layers.push(surf.wallImage);
-        canvasBody.style.backgroundImage = layers.join(', ');
-        canvasBody.style.backgroundSize = 'cover';
-        canvasBody.style.backgroundPosition = 'center';
-        if (surf.bgCss) canvasBody.style.setProperty('--stbs-heart-ring', surf.bgCss);
-        applied = true;
-    } else if (surf.bgCss) {
-        canvasBody.style.backgroundColor = surf.bgCss;
-        if (surf.bgImage) canvasBody.style.backgroundImage = surf.bgImage;
-        canvasBody.style.setProperty('--stbs-heart-ring', surf.bgCss);
-        applied = true;
-    }
-
-    if (surf.textColor) {
-        canvasBody.style.color = surf.textColor;
-    } else if (applied) {
-        canvasBody.style.color = surf.mode === 'light' ? '#1e293b' : '#e6ebf5';
-    }
-    if (surf.fontFamily) canvasBody.style.fontFamily = surf.fontFamily;
-    if (surf.fontSize) canvasBody.style.fontSize = surf.fontSize;
-    return { applied, mode: applied ? surf.mode : effMode };
-}
-
 function renderLiveCanvas() {
     if (!modalOverlay) return;
     const body = modalOverlay.querySelector('#stbs-canvas-body');
@@ -888,7 +836,11 @@ function renderLiveCanvas() {
     const allMotions = getAllMotions();
     const demoDisplay = s.demoProfile?.displayName || DEMO_CHAR_NAME;
 
-    const hostInfo = syncPreviewCanvasHostTheme(body, effMode);
+    const hostInfo = syncPreviewCanvasHostTheme(body, {
+        followHost: s.previewFollowHostTheme !== false,
+        effMode,
+        hostBtn: modalOverlay.querySelector('#stbs-canvas-host-bg'),
+    });
     // 跟随酒馆底色时，预览气泡明暗严格对齐画布实际底色亮度，杜绝深底配浅泡或浅底配暗泡
     const canvasMode = hostInfo.applied ? hostInfo.mode : effMode;
 
@@ -1059,7 +1011,7 @@ function renderVisualBaseSub(body) {
     baseCard.querySelectorAll('.stbs-pskin-pill').forEach((btn) => {
         btn.onclick = () => {
             getSettings().panelSkinMode = btn.dataset.sk;
-            saveSettings(); syncUITheme(); renderModalContent();
+            saveSettings(); syncUITheme({ forceHost: true }); renderModalContent();
         };
     });
     baseCard.querySelector('#stbs-cfg-export').onclick = () => {

@@ -2,13 +2,11 @@
  * ST-BubbleSkin · 情绪差分头像模板与批量生图（外观 + 画风 + 情绪模板组合，可一键批量并自动归位）
  */
 
-import { deepClone } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
 import { getMoodBuckets } from './palettes.js';
-import { generateAvatarImage, extractCharacterContext } from './image-gen.js';
+import { extractCharacterContext } from './image-gen.js';
 import { requestAiCompletion } from './ai-client.js';
 import { renderTaskMessages } from './ai-prompts.js';
-import { saveAvatarBlob } from './avatar-store.js';
 
 export const DEFAULT_PORTRAIT_STYLE = '1:1正方形单人近景头肩头像，精致日系二次元插画风格，干净清晰线条，面部居中特写，高质感赛璐璐上色，无文字无水印';
 export const DEFAULT_PORTRAIT_NEGATIVE = '文字，水印，签名，边框，模糊，低质量，多人，截断头部，畸形手指，畸形五官';
@@ -103,46 +101,4 @@ export async function fillAppearanceWithAI(norm, displayName, genderText = '') {
     const out = {};
     APPEARANCE_FIELDS.forEach((f) => { if (obj[f.key]) out[f.key] = String(obj[f.key]).trim(); });
     return out;
-}
-
-/**
- * 批量顺序生成情绪差分头像，autoPlace 时自动写入角色对应情绪格（温柔暖意同时作为主头像）
- */
-export async function batchGenerateMoodPortraits({ norm, profileId, appearance, moodIds, autoPlace, onItem, shouldStop }) {
-    const mp = getPortraitConfig();
-    const list = mp.templates.filter((t) => moodIds.includes(t.id));
-    const results = [];
-    for (let i = 0; i < list.length; i++) {
-        if (typeof shouldStop === 'function' && shouldStop()) break;
-        const tpl = list[i];
-        const report = (state, extra = {}) => onItem?.({ index: i, total: list.length, tpl, state, ...extra });
-        report('running');
-        try {
-            const prompt = buildMoodPortraitPrompt({ appearance, moodText: tpl.text });
-            const blob = await generateAvatarImage({
-                profileId,
-                prompt,
-                negativePrompt: mp.negative,
-                skipHead: true,
-                onProgress: (msg) => report('running', { msg }),
-            });
-            const ref = await saveAvatarBlob(`mood_${norm}_${tpl.id}_${Date.now().toString(36)}`, blob);
-            if (autoPlace) {
-                const s = getSettings();
-                const ov = norm === '__stbs_demo__'
-                    ? (s.demoProfile || (s.demoProfile = {}))
-                    : (s.characterOverrides[norm] || (s.characterOverrides[norm] = {}));
-                if (!ov.moodAvatars) ov.moodAvatars = {};
-                ov.moodAvatars[tpl.id] = ref;
-                if (tpl.id === 'warm-affection' || !ov.avatarUrl) ov.avatarUrl = ref;
-                ov.appearance = deepClone(appearance);
-                saveSettings();
-            }
-            results.push({ id: tpl.id, ref });
-            report('done', { ref });
-        } catch (err) {
-            report('error', { msg: err.message });
-        }
-    }
-    return results;
 }

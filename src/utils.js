@@ -191,7 +191,19 @@ function isChromatic(rgb) {
     return (Math.max(rgb.r, rgb.g, rgb.b) - Math.min(rgb.r, rgb.g, rgb.b)) >= 24;
 }
 
-export function sampleHostChatSurface() {
+let hostSurfaceCache = null;
+let hostSurfaceCacheAt = 0;
+let hostSurfaceCacheDoc = null;
+
+export function invalidateHostSurfaceCache() {
+    hostSurfaceCache = null;
+    hostSurfaceCacheAt = 0;
+}
+
+export function sampleHostChatSurface({ force = false } = {}) {
+    if (!force && hostSurfaceCache && hostSurfaceCacheDoc === globalThis.document && (Date.now() - hostSurfaceCacheAt) < 250) {
+        return hostSurfaceCache;
+    }
     const res = {
         hasBg: false,
         bgCss: '',
@@ -365,6 +377,9 @@ export function sampleHostChatSurface() {
     } catch { /* ignore */ } finally {
         if (probeEl && probeEl.parentNode) probeEl.remove();
     }
+    hostSurfaceCache = res;
+    hostSurfaceCacheAt = Date.now();
+    hostSurfaceCacheDoc = globalThis.document;
     return res;
 }
 

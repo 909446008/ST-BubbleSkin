@@ -23,7 +23,7 @@ import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.26.1';
+const ASSET_VERSION = '2.27.0';
 
 function syncDisplayRootClasses() {
     const s = getSettings();
@@ -53,6 +53,43 @@ function syncDisplayRootClasses() {
     const mw = Math.max(40, Math.min(100, Math.round(Number(s.bubbleMaxWidth) || 100)));
     if (mw < 100) html.style.setProperty('--stbs-max-width', `${mw}%`);
     else html.style.removeProperty('--stbs-max-width');
+}
+
+function syncSingleFloorAlignments(mesEl) {
+    if (!mesEl) return;
+    const bubbles = mesEl.querySelectorAll('.stbs-bubble');
+    if (bubbles.length === 0) return;
+    let initialSpeaker = '';
+    let initialSide = 'left';
+    let prevMes = mesEl.previousElementSibling;
+    while (prevMes) {
+        const prevBbls = prevMes.querySelectorAll?.('.stbs-bubble');
+        if (prevBbls && prevBbls.length > 0) {
+            const tail = prevBbls[prevBbls.length - 1];
+            initialSpeaker = tail.dataset.stbsNorm || normalizeName(tail.dataset.stbsName || '');
+            initialSide = tail.classList.contains('stbs-align-right') ? 'right' : 'left';
+            break;
+        }
+        prevMes = prevMes.previousElementSibling;
+    }
+    const tracker = createAlignTracker({ isPreview: false, initialSpeaker, initialSide });
+    let unknownCounter = 0;
+    bubbles.forEach((bbl) => {
+        const displayName = bbl.dataset.stbsName || '';
+        const unknown = isUnknownName(displayName);
+        const uIdx = unknown ? unknownCounter++ : 0;
+        const canonical = bbl.dataset.stbsNorm || (unknown ? '' : (resolveCanonicalName(displayName) || normalizeName(displayName)));
+        const profRes = resolveProfileForBubble({ rawName: displayName, canonicalNorm: canonical, pinnedProfileId: bbl.dataset.stbsProfileId || '' });
+        const right = tracker.next({
+            canonicalNorm: canonical,
+            rawName: displayName,
+            unknown,
+            unknownIndex: uIdx,
+            profileOverride: profRes.profile,
+            isUser: profRes.isUser,
+        });
+        bbl.classList.toggle('stbs-align-right', right);
+    });
 }
 
 /**
@@ -266,7 +303,7 @@ function renderLastMessageStreaming() {
         fallbackSpeaker: getMessageSpeakerName(last),
         onGenderUpdated: applyGenderUpdateToDom,
     });
-    if (count > 0) syncChatBubbleAlignments();
+    if (count > 0) syncSingleFloorAlignments(last);
 }
 
 /**
@@ -601,7 +638,7 @@ async function bootstrap() {
         initUI({ rerenderAll: triggerFullRefresh });
         bindHostEvents();
         setTimeout(() => renderAllVisibleMessages(), 350);
-        console.log(MODULE_TAG, '已就绪 (v2.6.0)');
+        console.log(MODULE_TAG, `已就绪 (v${ASSET_VERSION})`);
     } catch (err) {
         console.error(MODULE_TAG, '初始化失败:', err);
     }

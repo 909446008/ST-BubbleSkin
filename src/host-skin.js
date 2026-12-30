@@ -91,14 +91,14 @@ export function clearHostPanelSkin() {
 /**
  * 同步面板整体皮肤（同时作用于设置面板、悬浮球、快捷浮层和全部子浮层）
  */
-export function syncPanelSkin({ panelSkinMode = 'host', effMode = 'dark' } = {}) {
+export function syncPanelSkin({ panelSkinMode = 'host', effMode = 'dark', force = false } = {}) {
     if (typeof document === 'undefined') return { active: false, mode: effMode };
     if (panelSkinMode === 'builtin') {
         clearHostPanelSkin();
         return { active: false, mode: effMode };
     }
 
-    const surf = sampleHostChatSurface();
+    const surf = sampleHostChatSurface({ force });
     const rawBg = (surf.drawerBgRgba && surf.drawerBgRgba.a >= 0.42)
         ? surf.drawerBgRgba
         : ((surf.hasBg && surf.bgRgba && surf.bgRgba.a >= 0.15) ? surf.bgRgba : null);
@@ -194,4 +194,62 @@ export function syncPanelSkin({ panelSkinMode = 'host', effMode = 'dark' } = {})
     else html.style.removeProperty('--stbs-host-font');
     html.classList.add('stbs-panel-host-skin');
     return { active: true, mode: effMode, derived: !samePolarity, hasAccent: Boolean(acMain), glass: isGlassHost };
+}
+
+/**
+ * 同步预览画布的宿主酒馆背景/壁纸/文字与字体（保持与实时正文视觉一致）
+ */
+export function syncPreviewCanvasHostTheme(canvasBody, { followHost = true, effMode = 'dark', hostBtn = null, force = false } = {}) {
+    if (hostBtn) hostBtn.classList.toggle('stbs-btn-primary', followHost);
+    if (!canvasBody) return { applied: false, mode: effMode };
+
+    canvasBody.style.background = '';
+    canvasBody.style.backgroundColor = '';
+    canvasBody.style.backgroundImage = '';
+    canvasBody.style.backgroundSize = '';
+    canvasBody.style.backgroundPosition = '';
+    canvasBody.style.color = '';
+    canvasBody.style.fontFamily = '';
+    canvasBody.style.fontSize = '';
+    canvasBody.style.removeProperty('--stbs-heart-ring');
+    if (!followHost || typeof getComputedStyle !== 'function') {
+        return { applied: false, mode: effMode };
+    }
+
+    const surf = sampleHostChatSurface({ force });
+    let applied = false;
+    if (surf.bgRgba && surf.bgRgba.a >= 0.85) {
+        canvasBody.style.backgroundColor = surf.bgCss;
+        if (surf.bgImage) canvasBody.style.backgroundImage = surf.bgImage;
+        canvasBody.style.setProperty('--stbs-heart-ring', surf.bgCss);
+        applied = true;
+    } else if (surf.wallImage) {
+        const layers = [];
+        if (surf.bgImage) layers.push(surf.bgImage);
+        else if (surf.bgCss) layers.push(`linear-gradient(${surf.bgCss}, ${surf.bgCss})`);
+        else {
+            const tint = surf.mode === 'light' ? 'rgba(246, 247, 251, 0.68)' : 'rgba(14, 16, 24, 0.62)';
+            layers.push(`linear-gradient(${tint}, ${tint})`);
+        }
+        layers.push(surf.wallImage);
+        canvasBody.style.backgroundImage = layers.join(', ');
+        canvasBody.style.backgroundSize = 'cover';
+        canvasBody.style.backgroundPosition = 'center';
+        if (surf.bgCss) canvasBody.style.setProperty('--stbs-heart-ring', surf.bgCss);
+        applied = true;
+    } else if (surf.bgCss) {
+        canvasBody.style.backgroundColor = surf.bgCss;
+        if (surf.bgImage) canvasBody.style.backgroundImage = surf.bgImage;
+        canvasBody.style.setProperty('--stbs-heart-ring', surf.bgCss);
+        applied = true;
+    }
+
+    if (surf.textColor) {
+        canvasBody.style.color = surf.textColor;
+    } else if (applied) {
+        canvasBody.style.color = surf.mode === 'light' ? '#1e293b' : '#e6ebf5';
+    }
+    if (surf.fontFamily) canvasBody.style.fontFamily = surf.fontFamily;
+    if (surf.fontSize) canvasBody.style.fontSize = surf.fontSize;
+    return { applied, mode: applied ? surf.mode : effMode };
 }
