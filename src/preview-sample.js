@@ -64,7 +64,7 @@ function extractLineSpeakerSpan(line, compiled) {
     const trimmed = line.trim();
     if (!trimmed) return null;
     for (const b of compiled.blocks) {
-        if (b.openRe.test(trimmed)) {
+        if (b.openRe.test(trimmed) || /^\[\[BUBBLE\|/i.test(trimmed) || /^<<BUBBLE\|/i.test(trimmed)) {
             const m = line.match(/((?:^|[|｜])\s*(?:name|speaker|char|n)\s*[=＝]\s*)([^|｜\]>＞\r\n]+)/i);
             if (m) {
                 const start = m.index + m[1].length;
@@ -133,10 +133,18 @@ export function replaceActorInSampleText(sampleText, newName, ruleGroups, slotSt
 function summarizeActiveRulesForPrompt(ruleGroups) {
     const g = ruleGroups || {};
     const lines = [];
-    (g.blockRules || []).filter((r) => r && r.enabled).forEach((r) => lines.push(`- 块规则：${r.desc || r.name}`));
+    (g.blockRules || []).filter((r) => r && r.enabled).forEach((r) => {
+        if (r.id === 'builtin-block-brackets') {
+            lines.push('- 多行块规则（开始行、正文、[[END]] 必须各自独占一行，旁白禁止套标签）：\n[[BUBBLE|type=对白|name=人物完整姓名|mood=心情]]\n台词正文\n[[END]]\n（心声把 type=对白 改为 type=心声）');
+        } else if (r.id === 'builtin-block-angle') {
+            lines.push('- 多行块规则（开始行、正文、<<END>> 必须各自独占一行，旁白禁止套标签）：\n<<BUBBLE|type=对白|name=人物完整姓名|mood=心情>>\n台词正文\n<<END>>');
+        } else {
+            lines.push(`- 块规则：${r.desc || r.name}`);
+        }
+    });
     (g.dialogueRules || []).filter((r) => r && r.enabled).forEach((r) => lines.push(`- 对白规则：${r.desc || r.humanTemplate || r.name}`));
     (g.thoughtRules || []).filter((r) => r && r.enabled).forEach((r) => lines.push(`- 心声规则：${r.desc || r.humanTemplate || r.name}`));
-    return lines.join('\n') || '- [[BUBBLE|type=对白|name=角色名|mood=心情]]\\n正文\\n[[END]]';
+    return lines.join('\n') || '- [[BUBBLE|type=对白|name=人物完整姓名|mood=心情]]\n正文\n[[END]]';
 }
 
 export async function generateAiPreviewSample(ruleGroups) {

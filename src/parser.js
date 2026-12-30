@@ -49,6 +49,8 @@ export function parseHeaderAttrs(attrStr) {
     let type = 'dialogue';
     if (/^(心声|内心|独白|心理|想法|thought|inner|mind)$/.test(rawType)) {
         type = 'thought';
+    } else if (/^(旁白|叙述|叙事|narration|narrator)$/.test(rawType)) {
+        type = 'narration';
     } else if (/^(对白|对话|说话|台词|speech|dialogue|say)$/.test(rawType)) {
         type = 'dialogue';
     }
@@ -237,13 +239,13 @@ function mightContainMarker(text, compiled, containerEl = null) {
     if (getSettings().inlineExtract !== false && /[“"「『]|(?:对话|对白|心声|内心)[|｜丨]/.test(text)) {
         return true;
     }
-    // 块开始/结束预检
+    // 块开始/结束及单行压缩块预检
     for (const b of compiled.blocks) {
         const lines = text.split(/\r?\n/);
         for (const ln of lines) {
             const t = ln.trim();
             if (!t) continue;
-            if (b.openRe.test(t) || b.closeRe.test(t) || isPartialOpenLine(t)) return true;
+            if (b.openRe.test(t) || b.closeRe.test(t) || isPartialOpenLine(t) || matchInlineBlockLine(t, compiled)) return true;
         }
     }
     // 单行规则预检
@@ -355,9 +357,31 @@ const PLACEHOLDER_NAMES = new Set(['角色姓名', '角色名', '姓名', 'chara
 const PLACEHOLDER_BODIES = new Set(['内容', '台词内容', '台词', '心声内容', '心理活动', '正文', 'line', 'thought', 'text']);
 
 /**
+ * 容错：模型偷懒把标准多行块压成同一行输出，如 [[BUBBLE|type=对白|name=林晚|mood=警觉]]正文[[END]]
+ */
+function matchInlineBlockLine(trimmedText, compiled) {
+    if (!trimmedText || !compiled.blocks.length) return null;
+    for (const b of compiled.blocks) {
+        let m = null;
+        if (b.id === 'builtin-block-brackets') {
+            m = trimmedText.match(/^\[\[BUBBLE\|([^\]\r\n]+)\]\]([\s\S]*?)\[\[END\]\]$/i);
+        } else if (b.id === 'builtin-block-angle') {
+            m = trimmedText.match(/^<<BUBBLE\|([^>\r\n]+)>>([\s\S]*?)<<END>>$/i);
+        }
+        if (m) {
+            const attrs = parseHeaderAttrs(m[1] || '');
+            return { blockRule: b, ruleId: b.id, ruleName: b.name, ...attrs, body: (m[2] || '').trim() };
+        }
+    }
+    return null;
+}
+
+/**
  * 尝试匹配一条单行规则（对白组或心声组）
  */
 function matchSingleRule(trimmedText, compiled) {
+    const inlineBlk = matchInlineBlockLine(trimmedText, compiled);
+    if (inlineBlk) return inlineBlk;
     for (const rule of compiled.singles) {
         const m = trimmedText.match(rule.re);
         if (!m) continue;
@@ -823,9 +847,17 @@ export function renderMessageElement(mesTextEl, options = {}) {
 
     const finalizeBlock = (isStreamingBlock) => {
         if (!currentBlock) return;
+        const bodyNodes = currentBlock.items.map((it) => itemToDomNode(it, true));
+        if (currentBlock.type === 'narration') {
+            bodyNodes.forEach((n) => {
+                if (n && n.nodeType === Node.ELEMENT_NODE) n.classList.add('stbs-narration');
+                outNodes.push(n);
+            });
+            currentBlock = null;
+            return;
+        }
         const unknown = isUnknownName(currentBlock.name);
         const uIdx = unknown ? unknownCounter++ : 0;
-        const bodyNodes = currentBlock.items.map((it) => itemToDomNode(it, true));
         const bbl = buildBubbleElement({
             type: currentBlock.type,
             rawName: currentBlock.name,
@@ -953,6 +985,13 @@ export function renderMessageElement(mesTextEl, options = {}) {
             }
         }
         if (singleHit) {
+            if (singleHit.type === 'narration') {
+                const p = document.createElement('p');
+                p.className = 'stbs-narration';
+                appendInlineRichText(p, singleHit.body);
+                outNodes.push(p);
+                continue;
+            }
             const effectiveName = (singleHit.name && singleHit.name.trim()) ? singleHit.name : fallbackSpeaker;
             const unknown = isUnknownName(effectiveName);
             const uIdx = unknown ? unknownCounter++ : 0;
@@ -1046,12 +1085,18 @@ export function testParseText(rawText, ruleGroups) {
 
     const flush = (unclosed) => {
         if (!current) return;
+        const bodyStr = current.lines.join('\n').trim();
+        if (current.type === 'narration') {
+            results.push({ kind: 'narration', body: bodyStr });
+            current = null;
+            return;
+        }
         results.push({
             kind: 'bubble',
             type: current.type,
             name: cleanDisplayName(current.name),
             mood: current.mood,
-            body: current.lines.join('\n').trim(),
+            body: bodyStr,
             ruleName: current.ruleName,
             unclosed,
         });
@@ -1084,6 +1129,10 @@ export function testParseText(rawText, ruleGroups) {
         if (!trimmed) continue;
         const singleHit = matchSingleRule(trimmed, compiled);
         if (singleHit) {
+            if (singleHit.type === 'narration') {
+                results.push({ kind: 'narration', body: singleHit.body });
+                continue;
+            }
             results.push({
                 kind: 'bubble',
                 type: singleHit.type,
