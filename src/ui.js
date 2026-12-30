@@ -63,7 +63,7 @@ import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 
-const APP_VERSION = 'v2.25.1';
+const APP_VERSION = 'v2.26.0';
 
 const MAIN_TABS = [
     {
@@ -833,18 +833,28 @@ function syncPreviewCanvasHostTheme(canvasBody, effMode) {
 
     const surf = sampleHostChatSurface();
     let applied = false;
-    if (surf.bgRgba && surf.bgRgba.a >= 0.72) {
+    if (surf.bgRgba && surf.bgRgba.a >= 0.85) {
         canvasBody.style.backgroundColor = surf.bgCss;
         if (surf.bgImage) canvasBody.style.backgroundImage = surf.bgImage;
         canvasBody.style.setProperty('--stbs-heart-ring', surf.bgCss);
         applied = true;
     } else if (surf.wallImage) {
-        const tint = surf.bgCss || (surf.mode === 'light' ? 'rgba(246, 247, 251, 0.72)' : 'rgba(14, 16, 24, 0.72)');
-        canvasBody.style.backgroundImage = `linear-gradient(${tint}, ${tint}), ${surf.wallImage}`;
+        const layers = [];
+        if (surf.bgImage) layers.push(surf.bgImage);
+        else if (surf.bgCss) layers.push(`linear-gradient(${surf.bgCss}, ${surf.bgCss})`);
+        else {
+            const tint = surf.mode === 'light' ? 'rgba(246, 247, 251, 0.68)' : 'rgba(14, 16, 24, 0.62)';
+            layers.push(`linear-gradient(${tint}, ${tint})`);
+        }
+        layers.push(surf.wallImage);
+        canvasBody.style.backgroundImage = layers.join(', ');
         canvasBody.style.backgroundSize = 'cover';
+        canvasBody.style.backgroundPosition = 'center';
+        if (surf.bgCss) canvasBody.style.setProperty('--stbs-heart-ring', surf.bgCss);
         applied = true;
     } else if (surf.bgCss) {
         canvasBody.style.backgroundColor = surf.bgCss;
+        if (surf.bgImage) canvasBody.style.backgroundImage = surf.bgImage;
         canvasBody.style.setProperty('--stbs-heart-ring', surf.bgCss);
         applied = true;
     }

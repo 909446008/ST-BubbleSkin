@@ -10,6 +10,7 @@ import { sampleHostChatSurface, parseColor, contrastRatio } from './utils.js';
 
 const HOST_VARS = [
     '--stbs-host-bg',
+    '--stbs-host-panel-bg',
     '--stbs-host-sub',
     '--stbs-host-card',
     '--stbs-host-input',
@@ -20,6 +21,12 @@ const HOST_VARS = [
     '--stbs-host-muted',
     '--stbs-host-btn',
     '--stbs-host-btn-hover',
+    '--stbs-host-accent',
+    '--stbs-host-accent-2',
+    '--stbs-host-accent-soft',
+    '--stbs-host-accent-border',
+    '--stbs-host-accent-text',
+    '--stbs-host-backdrop',
     '--stbs-host-font',
 ];
 
@@ -92,9 +99,10 @@ export function syncPanelSkin({ panelSkinMode = 'host', effMode = 'dark' } = {})
     }
 
     const surf = sampleHostChatSurface();
-    const seedRgb = (surf.hasBg && surf.bgRgba && surf.bgRgba.a >= 0.35)
-        ? surf.bgRgba
-        : (surf.accentColor ? parseColor(surf.accentColor) : (surf.textRgba || null));
+    const rawBg = (surf.drawerBgRgba && surf.drawerBgRgba.a >= 0.42)
+        ? surf.drawerBgRgba
+        : ((surf.hasBg && surf.bgRgba && surf.bgRgba.a >= 0.15) ? surf.bgRgba : null);
+    const seedRgb = rawBg || surf.accentRgba || (surf.accentColor ? parseColor(surf.accentColor) : (surf.textRgba || null));
     if (!seedRgb) {
         clearHostPanelSkin();
         return { active: false, mode: effMode };
@@ -107,36 +115,37 @@ export function syncPanelSkin({ panelSkinMode = 'host', effMode = 'dark' } = {})
     const pureLight = { r: 244, g: 244, b: 248 };
 
     const seedHsl = rgbToHsl(seedRgb);
-    const samePolarity = surf.hasBg && surf.bgRgba && surf.bgRgba.a >= 0.45 && surf.mode === effMode;
+    const accentRgb = surf.accentRgba || (surf.accentColor ? parseColor(surf.accentColor) : null);
+    const hueSeed = (seedHsl.s < 0.08 && accentRgb) ? rgbToHsl(accentRgb).h : seedHsl.h;
+    const samePolarity = Boolean(rawBg && surf.mode === effMode);
 
     let base;
     if (samePolarity) {
-        base = surf.bgRgba.a >= 0.92
-            ? { r: surf.bgRgba.r, g: surf.bgRgba.g, b: surf.bgRgba.b }
-            : mixRgb(targetLight ? pureLight : pureDark, surf.bgRgba, surf.bgRgba.a);
+        base = rawBg.a >= 0.90
+            ? { r: rawBg.r, g: rawBg.g, b: rawBg.b }
+            : mixRgb(targetLight ? pureLight : pureDark, rawBg, Math.max(0.55, rawBg.a));
     } else if (targetLight) {
-        // 深色酒馆主题切日间：保留原主题色相基因，衍生雅致同色系浅纸底
-        base = hslToRgb(seedHsl.h, Math.min(0.28, Math.max(0.08, seedHsl.s * 0.55)), 0.945);
+        base = hslToRgb(hueSeed, Math.min(0.26, Math.max(0.08, (accentRgb ? 0.22 : seedHsl.s * 0.55))), 0.955);
     } else {
-        // 浅色酒馆主题（如暖米纸）切夜间：保留原主题暖/冷色相基因，衍生高质感暗夜底
-        const darkSat = Math.min(0.26, Math.max(0.08, seedHsl.s * 0.48));
-        base = hslToRgb(seedHsl.h, darkSat, 0.125);
+        const darkSat = Math.min(0.24, Math.max(0.08, (accentRgb ? 0.20 : seedHsl.s * 0.48)));
+        base = hslToRgb(hueSeed, darkSat, 0.125);
     }
 
+    const isGlassHost = Boolean(samePolarity && surf.backdropBlur && rawBg && rawBg.a < 0.94);
+    const panelBgCss = isGlassHost ? toRgbCss(base, Math.max(0.80, Math.min(0.90, rawBg.a))) : toRgbCss(base);
     const card = targetLight
         ? mixRgb(base, white, 0.46)
-        : hslToRgb(seedHsl.h, Math.min(0.24, Math.max(0.07, seedHsl.s * 0.45)), samePolarity ? Math.min(0.22, rgbToHsl(base).l + 0.045) : 0.165);
+        : hslToRgb(hueSeed, Math.min(0.22, Math.max(0.06, seedHsl.s * 0.45)), samePolarity ? Math.min(0.22, rgbToHsl(base).l + 0.045) : 0.165);
     const sub = targetLight ? mixRgb(base, darkInk, 0.045) : mixRgb(base, pureDark, 0.34);
     const input = targetLight ? mixRgb(base, white, 0.66) : mixRgb(base, pureDark, 0.44);
     const btn = targetLight ? mixRgb(base, white, 0.54) : mixRgb(card, white, 0.06);
     const btnHover = targetLight ? mixRgb(base, darkInk, 0.06) : mixRgb(card, white, 0.12);
 
-    // 文字色：同向优先用宿主字色，反向按同色系合成高对比暖/冷字色，并强制 WCAG >= 5.5
     let fg = (samePolarity && surf.textRgba)
         ? { r: surf.textRgba.r, g: surf.textRgba.g, b: surf.textRgba.b }
         : (targetLight
-            ? hslToRgb(seedHsl.h, Math.min(0.25, seedHsl.s * 0.45), 0.18)
-            : hslToRgb(seedHsl.h, Math.min(0.32, Math.max(0.10, seedHsl.s * 0.5)), 0.90));
+            ? hslToRgb(hueSeed, Math.min(0.25, seedHsl.s * 0.45), 0.18)
+            : hslToRgb(hueSeed, Math.min(0.28, Math.max(0.08, seedHsl.s * 0.5)), 0.90));
     if ((contrastRatio(base, fg) || 0) < 5.5) {
         fg = targetLight ? { r: 30, g: 28, b: 34 } : { r: 238, g: 236, b: 232 };
     }
@@ -144,24 +153,45 @@ export function syncPanelSkin({ panelSkinMode = 'host', effMode = 'dark' } = {})
     const muted = mixRgb(fg, base, 0.34);
 
     const rawBd = surf.borderColor ? parseColor(surf.borderColor) : null;
-    const bdBase = rawBd
-        ? (samePolarity ? rawBd : hslToRgb(rgbToHsl(rawBd).h, Math.min(0.35, rgbToHsl(rawBd).s), targetLight ? 0.38 : 0.72))
-        : fg;
+    const bdBase = accentRgb
+        ? (samePolarity ? accentRgb : hslToRgb(rgbToHsl(accentRgb).h, Math.min(0.55, rgbToHsl(accentRgb).s), targetLight ? 0.45 : 0.70))
+        : (rawBd
+            ? (samePolarity ? rawBd : hslToRgb(rgbToHsl(rawBd).h, Math.min(0.35, rgbToHsl(rawBd).s), targetLight ? 0.38 : 0.72))
+            : fg);
+
+    // 宿主主题强调色（如薄暮的樱花粉 #eb6a9f）：用于高亮主按钮、选中页签、开启开关与胶囊
+    const acHsl = accentRgb ? rgbToHsl(accentRgb) : { h: hueSeed, s: 0.52, l: 0.58 };
+    const acMain = accentRgb
+        ? hslToRgb(acHsl.h, Math.max(0.45, Math.min(0.82, acHsl.s)), targetLight ? Math.min(0.50, Math.max(0.38, acHsl.l)) : Math.max(0.58, Math.min(0.72, acHsl.l)))
+        : null;
+    const acPair = acMain ? hslToRgb((acHsl.h + 12) % 360, Math.min(0.85, acHsl.s + 0.06), targetLight ? 0.44 : 0.54) : null;
 
     const html = document.documentElement;
     html.style.setProperty('--stbs-host-bg', toRgbCss(base));
+    html.style.setProperty('--stbs-host-panel-bg', panelBgCss);
     html.style.setProperty('--stbs-host-sub', toRgbCss(sub));
-    html.style.setProperty('--stbs-host-card', toRgbCss(card));
-    html.style.setProperty('--stbs-host-input', toRgbCss(input));
-    html.style.setProperty('--stbs-host-border', toRgbCss(bdBase, targetLight ? 0.32 : 0.28));
-    html.style.setProperty('--stbs-host-border-soft', toRgbCss(bdBase, targetLight ? 0.18 : 0.16));
+    html.style.setProperty('--stbs-host-card', isGlassHost ? toRgbCss(card, 0.72) : toRgbCss(card));
+    html.style.setProperty('--stbs-host-input', isGlassHost ? toRgbCss(input, 0.78) : toRgbCss(input));
+    html.style.setProperty('--stbs-host-border', toRgbCss(bdBase, targetLight ? 0.38 : 0.42));
+    html.style.setProperty('--stbs-host-border-soft', toRgbCss(bdBase, targetLight ? 0.22 : 0.22));
     html.style.setProperty('--stbs-host-text', toRgbCss(fg));
     html.style.setProperty('--stbs-host-title', toRgbCss(title));
     html.style.setProperty('--stbs-host-muted', toRgbCss(muted));
     html.style.setProperty('--stbs-host-btn', toRgbCss(btn));
     html.style.setProperty('--stbs-host-btn-hover', toRgbCss(btnHover));
+    if (acMain) {
+        html.style.setProperty('--stbs-host-accent', toRgbCss(acMain));
+        html.style.setProperty('--stbs-host-accent-2', toRgbCss(acPair));
+        html.style.setProperty('--stbs-host-accent-soft', toRgbCss(acMain, targetLight ? 0.14 : 0.20));
+        html.style.setProperty('--stbs-host-accent-border', toRgbCss(acMain, targetLight ? 0.46 : 0.56));
+        html.style.setProperty('--stbs-host-accent-text', targetLight ? toRgbCss(hslToRgb(acHsl.h, Math.min(0.75, acHsl.s), 0.34)) : toRgbCss(hslToRgb(acHsl.h, Math.min(0.85, acHsl.s), 0.84)));
+    } else {
+        for (const k of ['--stbs-host-accent', '--stbs-host-accent-2', '--stbs-host-accent-soft', '--stbs-host-accent-border', '--stbs-host-accent-text']) html.style.removeProperty(k);
+    }
+    if (isGlassHost) html.style.setProperty('--stbs-host-backdrop', surf.backdropBlur || 'blur(12px)');
+    else html.style.removeProperty('--stbs-host-backdrop');
     if (surf.fontFamily) html.style.setProperty('--stbs-host-font', surf.fontFamily);
     else html.style.removeProperty('--stbs-host-font');
     html.classList.add('stbs-panel-host-skin');
-    return { active: true, mode: effMode, derived: !samePolarity };
+    return { active: true, mode: effMode, derived: !samePolarity, hasAccent: Boolean(acMain), glass: isGlassHost };
 }

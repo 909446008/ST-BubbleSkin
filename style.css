@@ -1411,7 +1411,7 @@ html.stbs-panel-host-skin #stbs-quick-pop.stbs-ui-light,
 html.stbs-panel-host-skin #stbs-modal-overlay.stbs-ui-light,
 html.stbs-panel-host-skin .stbs-av-lightbox-mask,
 html.stbs-panel-host-skin .stbs-av-lightbox-mask.stbs-ui-light {
-    --stbs-ui-bg: var(--stbs-host-bg);
+    --stbs-ui-bg: var(--stbs-host-panel-bg, var(--stbs-host-bg));
     --stbs-ui-head: var(--stbs-host-card);
     --stbs-ui-card: var(--stbs-host-card);
     --stbs-ui-sub: var(--stbs-host-sub);
@@ -1424,15 +1424,50 @@ html.stbs-panel-host-skin .stbs-av-lightbox-mask.stbs-ui-light {
     --stbs-ui-muted: var(--stbs-host-muted);
     --stbs-ui-border: var(--stbs-host-border);
     --stbs-ui-border-soft: var(--stbs-host-border-soft);
+    --stbs-ui-tab-active: var(--stbs-host-accent-text, var(--stbs-host-accent, #c4b5fd));
+}
+html.stbs-panel-host-skin #stbs-modal,
+html.stbs-panel-host-skin #stbs-quick-pop,
+html.stbs-panel-host-skin .stbs-av-lightbox {
+    backdrop-filter: var(--stbs-host-backdrop, none);
+    -webkit-backdrop-filter: var(--stbs-host-backdrop, none);
+}
+html.stbs-panel-host-skin .stbs-btn-primary,
+html.stbs-panel-host-skin .stbs-pill.active,
+html.stbs-panel-host-skin .stbs-toggle.on {
+    background: linear-gradient(135deg, var(--stbs-host-accent, #7c3aed), var(--stbs-host-accent-2, #6366f1));
+    border-color: var(--stbs-host-accent-border, transparent);
+}
+html.stbs-panel-host-skin .stbs-m-tab.active,
+html.stbs-panel-host-skin .stbs-m-dock button.active {
+    color: var(--stbs-host-accent-text, var(--stbs-host-accent, #c4b5fd));
+    border-color: var(--stbs-host-accent, #8b5cf6);
+}
+html.stbs-panel-host-skin .stbs-flag-chip.is-on,
+html.stbs-panel-host-skin .stbs-attr-chip.is-locked,
+html.stbs-panel-host-skin .stbs-tstyle-card.active,
+html.stbs-panel-host-skin .stbs-scene-bubble-card.active,
+html.stbs-panel-host-skin .stbs-char-row.is-previewing,
+html.stbs-panel-host-skin .stbs-hdr-qpill {
+    border-color: var(--stbs-host-accent-border, #8b5cf6);
+    background: var(--stbs-host-accent-soft, rgba(139, 92, 246, 0.16));
+}
+html.stbs-panel-host-skin .stbs-flag-chip.is-on i,
+html.stbs-panel-host-skin .stbs-tstyle-card.active::after,
+html.stbs-panel-host-skin .stbs-scene-bubble-card.active::after {
+    background: var(--stbs-host-accent, #8b5cf6);
+    box-shadow: 0 0 6px var(--stbs-host-accent, #8b5cf6);
 }
 html.stbs-panel-host-skin #stbs-modal-overlay {
     font-family: var(--stbs-host-font, -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
 }
 html.stbs-panel-host-skin #stbs-fab,
 html.stbs-panel-host-skin #stbs-fab.stbs-ui-light {
-    background: var(--stbs-host-card);
-    color: var(--stbs-host-text);
-    border-color: var(--stbs-host-border);
+    background: var(--stbs-host-panel-bg, var(--stbs-host-card));
+    color: var(--stbs-host-accent-text, var(--stbs-host-text));
+    border-color: var(--stbs-host-accent-border, var(--stbs-host-border));
+    backdrop-filter: var(--stbs-host-backdrop, none);
+    -webkit-backdrop-filter: var(--stbs-host-backdrop, none);
 }
 
 #stbs-quick-pop {
