@@ -85,11 +85,12 @@ export function resolveGender(rawName, isUnknown = false, profileOverride = null
     if (!norm) return { gender: 'unknown', source: 'unknown' };
 
     if (norm === '__stbs_demo__') {
-        const dg = settings.demoProfile?.gender;
-        return { gender: (dg === 'female' || dg === 'male' || dg === 'unknown') ? dg : 'female', source: 'manual' };
+        const dg = settings.demoProfile?.enabled === false ? '' : settings.demoProfile?.gender;
+        return { gender: (dg === 'female' || dg === 'male' || dg === 'unknown') ? dg : 'unknown', source: dg ? 'manual' : 'unknown' };
     }
     if (norm === '__stbs_demo_2__') {
-        return { gender: 'male', source: 'manual' };
+        const dg = settings.demoProfile2?.enabled === false ? '' : settings.demoProfile2?.gender;
+        return { gender: (dg === 'female' || dg === 'male' || dg === 'unknown') ? dg : 'unknown', source: dg ? 'manual' : 'unknown' };
     }
 
     // 1. 手动全局映射

@@ -57,33 +57,13 @@ import { renderAiPromptsSub, selectPromptTask } from './ui-prompts.js';
 import { openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
 import { renderThoughtAvatarPicker, renderMoodDisplayPicker, renderNarrationStylePicker, renderScenePresetPicker, renderAlignModePicker, renderTypographyPickers } from './ui-visual-pickers.js';
 import { createAlignTracker } from './layout.js';
-import { getProfileById } from './profiles.js';
 import { syncPanelSkin } from './host-skin.js';
+import { buildDynamicDefaultSample, replaceActorInSampleText, generateAiPreviewSample } from './preview-sample.js';
 import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 
-const APP_VERSION = 'v2.23.2';
-const DEFAULT_PREVIEW_SAMPLE = `窗外细雨轻叩玻璃，壁炉里的木柴发出细微的噼啪声。
-[[BUBBLE|type=对白|name=林晚（示例）|mood=温柔]]
-雨这么大，快进来烤烤火。正文里点我的头像或名字，就能直接换配色和样式。
-[[END]]
-[[BUBBLE|type=心声|name=沈砚（示例）|mood=警觉]]
-心声默认带虚线和思考点，换到「柔焦胶片」连真图头像也能一眼分清现实与独白。
-[[END]]
-[[BUBBLE|type=对白|name=沈砚（示例）|mood=平静]]
-长对话怕卡顿的话，在「通用」里限定只精渲最近几层，更早的楼层会自动轻渲染。
-[[END]]
-[[BUBBLE|type=心声|name=林晚（示例）|mood=委屈]]
-要是把规则删乱了别慌，点「恢复标准规则」就行，不会冲掉自己新建的规则。
-[[END]]
-[[BUBBLE|type=对白|name=林晚（示例）|mood=欣喜]]
-多行对白里写 **加粗**、*斜体* 都能原生兼容，换酒馆皮肤时右上角开「自动」就会跟着切。
-[[END]]
-[[BUBBLE|type=心声|name=沈砚（示例）|mood=笃定]]
-切换「交替左右」或「按人定边」，再把气泡最大宽度拉到 80% 左右，聊天感会立刻出来。
-[[END]]
-「如果开启了直角引号规则，连不写标签的普通对话也会自动成泡。」`;
+const APP_VERSION = 'v2.24.0';
 
 const MAIN_TABS = [
     {
@@ -161,7 +141,7 @@ let previewFocusStyleId = '';
 let previewFocusPaletteId = '';
 let previewFocusMotionId = '';
 let previewFocusChar = '';
-let previewActors = [{ key: DEMO_CHAR_KEY, name: '', profileId: '', kind: 'demo' }, { key: DEMO_CHAR_2_KEY, name: '', profileId: '', kind: 'demo2' }];
+const previewSlotState = { nextIdx: 0 };
 let paletteSearch = '';
 let paletteFilter = 'all'; // all | enabled | custom
 
@@ -421,6 +401,7 @@ export function openSettingsModal() {
                         </div>
                         <div style="display:flex; gap:5px; align-items:center;">
                             <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-canvas-host-bg" title="切换是否继承当前酒馆聊天区背景与字体">酒馆底色</button>
+                            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-canvas-ai-sample" title="随机从人物库选 2–5 人按当前规则由 AI 生成样例">AI 样例</button>
                             <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-canvas-edit-btn">编辑样例</button>
                         </div>
                     </div>
@@ -544,12 +525,28 @@ export function openSettingsModal() {
         aiStylePreviewPaletteIdx++;
         renderLiveCanvas();
     };
+    const getDynamicDefault = () => {
+        const cur = getSettings();
+        return buildDynamicDefaultSample(
+            cur.ruleGroups,
+            cur.demoProfile?.displayName || DEMO_CHAR_NAME,
+            cur.demoProfile2?.displayName || DEMO_CHAR_2_NAME,
+        );
+    };
+    const getEffectiveSample = () => {
+        const cur = getSettings();
+        return (cur.previewSampleText && cur.previewSampleText.trim()) ? cur.previewSampleText : getDynamicDefault();
+    };
+
     modalOverlay.querySelector('#stbs-canvas-reset-focus').onclick = () => {
         previewFocusStyleId = '';
         previewFocusPaletteId = '';
         previewFocusMotionId = '';
         previewFocusChar = '';
-        previewActors = [{ key: DEMO_CHAR_KEY, name: '', profileId: '', kind: 'demo' }, { key: DEMO_CHAR_2_KEY, name: '', profileId: '', kind: 'demo2' }];
+        previewSlotState.nextIdx = 0;
+        const cur = getSettings();
+        if (cur.previewSampleText) { cur.previewSampleText = ''; saveSettings(); }
+        if (editorTa && previewEditorOpen) editorTa.value = getDynamicDefault();
         renderModalContent();
     };
     modalOverlay.querySelectorAll('#stbs-canvas-filter .stbs-pill').forEach((btn) => {
@@ -566,11 +563,28 @@ export function openSettingsModal() {
     };
     const editorBox = modalOverlay.querySelector('#stbs-canvas-editor');
     const editorTa = modalOverlay.querySelector('#stbs-canvas-ta');
+    modalOverlay.querySelector('#stbs-canvas-ai-sample').onclick = async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = '生成中…';
+        try {
+            const { text } = await generateAiPreviewSample(getSettings().ruleGroups);
+            getSettings().previewSampleText = text;
+            saveSettings();
+            if (previewEditorOpen) editorTa.value = text;
+            renderLiveCanvas();
+        } catch (err) {
+            notify(`生成样例失败：${err.message}`, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'AI 样例';
+        }
+    };
     modalOverlay.querySelector('#stbs-canvas-edit-btn').onclick = () => {
         previewEditorOpen = !previewEditorOpen;
         editorBox.style.display = previewEditorOpen ? 'flex' : 'none';
         if (previewEditorOpen) {
-            editorTa.value = getSettings().previewSampleText || DEFAULT_PREVIEW_SAMPLE;
+            editorTa.value = getEffectiveSample();
         }
     };
     editorTa.oninput = () => {
@@ -580,8 +594,9 @@ export function openSettingsModal() {
     };
     modalOverlay.querySelector('#stbs-canvas-sample-reset').onclick = () => {
         getSettings().previewSampleText = '';
+        previewSlotState.nextIdx = 0;
         saveSettings();
-        editorTa.value = DEFAULT_PREVIEW_SAMPLE;
+        editorTa.value = getDynamicDefault();
         renderLiveCanvas();
     };
     modalOverlay.querySelector('#stbs-canvas-sample-done').onclick = () => {
@@ -697,8 +712,11 @@ function renderModalContent({ resetScroll = false } = {}) {
                 const box = modalOverlay?.querySelector('#stbs-canvas-editor');
                 const ta = modalOverlay?.querySelector('#stbs-canvas-ta');
                 if (box && ta) {
+                    const cur = getSettings();
                     box.style.display = 'flex';
-                    ta.value = getSettings().previewSampleText || DEFAULT_PREVIEW_SAMPLE;
+                    ta.value = (cur.previewSampleText && cur.previewSampleText.trim())
+                        ? cur.previewSampleText
+                        : buildDynamicDefaultSample(cur.ruleGroups, cur.demoProfile?.displayName || DEMO_CHAR_NAME, cur.demoProfile2?.displayName || DEMO_CHAR_2_NAME);
                     ta.focus();
                 }
                 renderLiveCanvas();
@@ -718,17 +736,22 @@ function renderModalContent({ resetScroll = false } = {}) {
                 mode: eff,
                 previewFocusChar,
                 setPreviewChar: (target) => {
-                    const actor = (typeof target === 'object' && target)
-                        ? { key: target.key || '', name: target.name || '', profileId: target.profileId || '', kind: target.kind || 'character' }
-                        : { key: target === DEMO_CHAR_KEY ? DEMO_CHAR_KEY : '', name: target || '', profileId: '', kind: target === DEMO_CHAR_KEY ? 'demo' : 'character' };
-                    const actorUid = (a) => (a.key || a.profileId || a.name || '');
-                    previewFocusChar = actor.key || actor.name || '';
-                    if (!actorUid(actor)) {
-                        previewActors = [{ key: DEMO_CHAR_KEY, name: '', profileId: '', kind: 'demo' }, { key: DEMO_CHAR_2_KEY, name: '', profileId: '', kind: 'demo2' }];
-                    } else if (actorUid(previewActors[0]) === actorUid(actor)) {
-                        previewActors[0] = actor;
-                    } else {
-                        previewActors = [actor, previewActors[0]];
+                    const cur = getSettings();
+                    const pickedName = (typeof target === 'object' && target)
+                        ? String(target.name || '').trim()
+                        : (target === DEMO_CHAR_KEY ? (cur.demoProfile?.displayName || DEMO_CHAR_NAME) : (target === DEMO_CHAR_2_KEY ? (cur.demoProfile2?.displayName || DEMO_CHAR_2_NAME) : String(target || '').trim()));
+                    previewFocusChar = (typeof target === 'object' && target?.key) ? target.key : pickedName;
+                    if (pickedName) {
+                        const baseSample = (cur.previewSampleText && cur.previewSampleText.trim())
+                            ? cur.previewSampleText
+                            : buildDynamicDefaultSample(cur.ruleGroups, cur.demoProfile?.displayName || DEMO_CHAR_NAME, cur.demoProfile2?.displayName || DEMO_CHAR_2_NAME);
+                        const rep = replaceActorInSampleText(baseSample, pickedName, cur.ruleGroups, previewSlotState);
+                        if (rep.changed) {
+                            cur.previewSampleText = rep.text;
+                            saveSettings();
+                            const ta = modalOverlay?.querySelector('#stbs-canvas-ta');
+                            if (ta && previewEditorOpen) ta.value = rep.text;
+                        }
                     }
                     previewFocusStyleId = '';
                     previewFocusPaletteId = '';
@@ -884,36 +907,14 @@ function renderLiveCanvas() {
     injectCustomStylesCss();
     swapBtn.style.display = 'none';
 
-    const resolveActorSlot = (slotVal) => {
-        const key = typeof slotVal === 'string' ? slotVal : (slotVal?.key || '');
-        if (!slotVal || key === DEMO_CHAR_KEY) {
-            return { name: demoDisplay, key: DEMO_CHAR_KEY, profileOverride: null, pinnedProfileId: '', forceIsUser: false };
-        }
-        if (key === DEMO_CHAR_2_KEY) {
-            return { name: DEMO_CHAR_2_NAME, key: DEMO_CHAR_2_KEY, profileOverride: null, pinnedProfileId: '', forceIsUser: false };
-        }
-        const kind = slotVal.kind === 'user' ? 'user' : 'character';
-        const prof = slotVal.profileId ? getProfileById(kind, slotVal.profileId) : null;
-        return {
-            name: prof?.name || slotVal.name || demoDisplay,
-            key: '',
-            profileOverride: prof || null,
-            pinnedProfileId: prof?.id || slotVal.profileId || '',
-            forceIsUser: kind === 'user' ? true : null,
-        };
-    };
-    const slot0 = resolveActorSlot(previewActors[0]);
-    const slot1 = resolveActorSlot(previewActors[1]);
-    const hasCustomActor = previewActors[0]?.key !== DEMO_CHAR_KEY || previewActors[1]?.key !== DEMO_CHAR_2_KEY;
+    const hasCustomSample = Boolean(s.previewSampleText && s.previewSampleText.trim());
     const focusPal = previewFocusPaletteId ? allPalettes.find((p) => p.id === previewFocusPaletteId) : null;
     const focusStyle = previewFocusStyleId ? allStyles.find((st) => st.id === previewFocusStyleId) : null;
     const focusMotion = previewFocusMotionId ? allMotions.find((mt) => mt.id === previewFocusMotionId) : null;
-    const hasFocus = Boolean(focusPal || focusStyle || focusMotion || hasCustomActor);
+    const hasFocus = Boolean(focusPal || focusStyle || focusMotion || hasCustomSample);
     resetBtn.style.display = hasFocus ? 'inline-flex' : 'none';
 
-    const actorTag = hasCustomActor ? `${slot0.name} / ${slot1.name}` : '';
     const tags = [
-        actorTag,
         focusStyle ? focusStyle.name : '',
         focusPal ? focusPal.name : '',
         focusMotion ? focusMotion.name : '',
@@ -922,12 +923,11 @@ function renderLiveCanvas() {
         ? `预览 · ${tags.join(' / ')}`
         : (s.enabled ? `预览 · ${canvasMode === 'dark' ? '深色' : '浅色'}` : '预览（已停用）');
 
-    const normDemoTag = (str) => normalizeName(toHalfWidth(String(str || '')));
-    const demo1Tags = new Set([normDemoTag(DEMO_CHAR_NAME), normDemoTag(demoDisplay), normDemoTag('林晚')]);
-    const demo2Tags = new Set([normDemoTag(DEMO_CHAR_2_NAME), normDemoTag('沈砚')]);
-
-    // 统一走真实规则解析器 + 真实对齐追踪器：双示例角色轮替替换、完整呈现姓名/头像/样式/站位
-    const rawSample = (s.previewSampleText && s.previewSampleText.trim()) ? s.previewSampleText : DEFAULT_PREVIEW_SAMPLE;
+    // 单源真相：直接拿当前样例文本喂给真实规则解析器与真实角色/用户配置，零暗箱替换
+    const demo2Display = s.demoProfile2?.displayName || DEMO_CHAR_2_NAME;
+    const rawSample = hasCustomSample
+        ? s.previewSampleText
+        : buildDynamicDefaultSample(s.ruleGroups, demoDisplay, demo2Display);
     const parsed = testParseText(rawSample, s.ruleGroups);
     const previewAlignTracker = createAlignTracker({ isPreview: true });
     parsed.forEach((item) => {
@@ -940,18 +940,9 @@ function renderLiveCanvas() {
             return;
         }
         if (previewFilter !== 'all' && item.type !== previewFilter) return;
-        const rawNm = (item.name && item.name !== '未知') ? item.name.trim() : '';
-        const rawTag = normDemoTag(rawNm);
-        let chosen = null;
-        if (!rawNm || demo1Tags.has(rawTag)) chosen = slot0;
-        else if (demo2Tags.has(rawTag)) chosen = slot1;
         const el = buildBubbleElement({
             type: item.type,
-            rawName: chosen ? chosen.name : rawNm,
-            overrideKey: chosen ? chosen.key : '',
-            profileOverride: chosen ? chosen.profileOverride : null,
-            pinnedProfileId: chosen ? chosen.pinnedProfileId : '',
-            forceIsUser: chosen ? chosen.forceIsUser : null,
+            rawName: item.name || '',
             rawMood: item.mood,
             bodyText: item.body,
             themeMode: canvasMode,

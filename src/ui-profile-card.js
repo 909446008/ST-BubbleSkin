@@ -7,7 +7,7 @@
  */
 
 import { escapeHtml, normalizeName, getAvatarGlyph, bindSoftConfirm } from './utils.js';
-import { getSettings, saveSettings, DEMO_CHAR_KEY, DEMO_CHAR_NAME, createDemoCharacterOverride } from './settings.js';
+import { getSettings, saveSettings, DEMO_CHAR_KEY, DEMO_CHAR_NAME, DEMO_CHAR_2_KEY, DEMO_CHAR_2_NAME, createDemoCharacterOverride, createDemoCharacter2Override } from './settings.js';
 import { resolveCharacterVisual } from './palettes.js';
 import { getAllMotions, resolveBubbleMotion } from './motion.js';
 import { resolveGender } from './gender.js';
@@ -32,6 +32,7 @@ export function createProfileCard({
     profile = null,
     displayName,
     isDemo = false,
+    demoKey = DEMO_CHAR_KEY,
     isVirtual = false,
     dupActiveCount = 0,
     mode = 'dark',
@@ -48,10 +49,10 @@ export function createProfileCard({
 }) {
     const motions = getAllMotions();
     const ov = profile || {};
-    const enabled = isDemo ? true : (ov.enabled !== false);
+    const enabled = ov.enabled !== false;
     const isGlobal = Boolean(ov.isGlobal);
     const isExpanded = expandedSet.has(cardKey);
-    const visKey = isDemo ? DEMO_CHAR_KEY : displayName;
+    const visKey = isDemo ? demoKey : displayName;
     const vis = resolveCharacterVisual({ rawName: visKey, isUnknown: false, profileOverride: profile });
     const gInfo = resolveGender(visKey, false, profile);
     const moodCount = Object.keys(ov.moodAvatars || {}).length;
@@ -68,7 +69,7 @@ export function createProfileCard({
     row.className = `stbs-char-card stbs-char-row ${isPreviewing ? 'is-previewing' : ''} ${!enabled ? 'is-disabled' : ''}`;
     row.innerHTML = `
         <div class="stbs-char-head">
-            ${!isDemo ? `<span class="stbs-toggle stbs-ch-en ${enabled ? 'on' : ''}" role="switch" aria-checked="${enabled}" title="${enabled ? '已启用' : '已停用'}"></span>` : ''}
+            <span class="stbs-toggle stbs-ch-en ${enabled ? 'on' : ''}" role="switch" aria-checked="${enabled}" title="${enabled ? '已启用' : '已停用'}"></span>
             <div class="stbs-char-thumb"><span>${escapeHtml(getAvatarGlyph(displayName))}</span><i style="background:${gColor};"></i></div>
             <div class="stbs-char-meta">
                 <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
@@ -100,12 +101,12 @@ export function createProfileCard({
         <div class="stbs-char-detail" style="display:${isExpanded ? 'flex' : 'none'};"></div>
     `;
 
-    const avRef = resolveAvatarImageUrl(isDemo ? DEMO_CHAR_KEY : normalizeName(displayName), displayName, '', { profileOverride: profile, isUser: kind === 'user' });
+    const avRef = resolveAvatarImageUrl(isDemo ? demoKey : normalizeName(displayName), displayName, '', { profileOverride: profile, isUser: kind === 'user' });
     if (avRef) mountThumbImg(row.querySelector('.stbs-char-thumb'), avRef);
 
     const previewTarget = () => ({
-        name: isDemo ? (getSettings().demoProfile?.displayName || DEMO_CHAR_NAME) : displayName,
-        key: isDemo ? DEMO_CHAR_KEY : '',
+        name: isDemo ? (ov.displayName || displayName) : displayName,
+        key: isDemo ? demoKey : '',
         profileId: (!isDemo && profile?.id) ? profile.id : '',
         kind: isDemo ? 'demo' : kind,
     });
@@ -117,14 +118,21 @@ export function createProfileCard({
     };
 
     const enSw = row.querySelector('.stbs-ch-en');
-    if (enSw) enSw.onclick = (e) => { e.stopPropagation(); const t = ensureProfile(); t.enabled = t.enabled === false; saveSettings(); onRerenderAll(); renderModalContent(); };
+    if (enSw) enSw.onclick = (e) => { e.stopPropagation(); const t = ensureProfile(); t.enabled = t.enabled === false; saveSettings(); if (!isDemo) onRerenderAll(); renderModalContent(); };
     row.querySelector('.stbs-ch-dice').onclick = (e) => { e.stopPropagation(); rerollCharacterTrueRandom(ensureProfile(), { curPaletteId: vis.palette?.id || '', curStyleId: vis.style?.id || '', curDlgMotion: dlgM.id, curThtMotion: thtM.id }); applyChange(); };
     const starBtn = row.querySelector('.stbs-ch-star');
     if (starBtn) starBtn.onclick = (e) => { e.stopPropagation(); const t = ensureProfile(); t.isGlobal = !t.isGlobal; saveSettings(); onRerenderAll(); renderModalContent(); };
     const delBtn = row.querySelector('.stbs-ch-del');
     if (delBtn) bindSoftConfirm(delBtn, () => { deleteIdentityProfile(kind, profile.id); expandedSet.delete(cardKey); onRerenderAll(); if (onDeleted) onDeleted(); renderModalContent(); });
     const demoReset = row.querySelector('.stbs-ch-demo-reset');
-    if (demoReset) demoReset.onclick = (e) => { e.stopPropagation(); getSettings().demoProfile = createDemoCharacterOverride(); saveSettings(); onSelectPreview(previewTarget()); };
+    if (demoReset) demoReset.onclick = (e) => {
+        e.stopPropagation();
+        const cur = getSettings();
+        if (demoKey === DEMO_CHAR_2_KEY) cur.demoProfile2 = createDemoCharacter2Override();
+        else cur.demoProfile = createDemoCharacterOverride();
+        saveSettings();
+        onSelectPreview({ name: demoKey === DEMO_CHAR_2_KEY ? DEMO_CHAR_2_NAME : DEMO_CHAR_NAME, key: demoKey, profileId: '', kind: 'demo' });
+    };
 
     row.querySelector('.stbs-ac-pal').onclick = (e) => { e.stopPropagation(); openCharPalettePicker({ title: `配色 · ${displayName}`, currentId: ov.paletteId || '', mode, onPick: (id) => { const t = ensureProfile(); t.paletteId = id || ''; applyChange(); } }); };
     row.querySelector('.stbs-ac-sty').onclick = (e) => { e.stopPropagation(); openCharStylePicker({ title: `样式 · ${displayName}`, currentId: ov.styleId || '', onPick: (id) => { const t = ensureProfile(); t.styleId = id || ''; applyChange(); } }); };
@@ -159,7 +167,7 @@ export function createProfileCard({
         const doRename = () => {
             const nextName = renameInp.value.trim();
             if (!nextName || nextName === displayName) return;
-            if (isDemo) { ensureProfile().displayName = nextName; saveSettings(); onSelectPreview({ name: nextName, key: DEMO_CHAR_KEY, profileId: '', kind: 'demo' }); }
+            if (isDemo) { ensureProfile().displayName = nextName; saveSettings(); onSelectPreview({ name: nextName, key: demoKey, profileId: '', kind: 'demo' }); }
             else { const t = ensureProfile(); renameIdentityProfile(kind, t.id, nextName); onRerenderAll(); onSelectPreview({ name: nextName, key: '', profileId: t.id, kind }); }
         };
         detail.querySelector('.stbs-rename-save').onclick = doRename;
@@ -171,7 +179,7 @@ export function createProfileCard({
             renderCharacterAvatarSection(pane, {
                 kind: isDemo ? 'demo' : kind,
                 profile: ov,
-                norm: isDemo ? DEMO_CHAR_KEY : normalizeName(displayName),
+                norm: isDemo ? demoKey : normalizeName(displayName),
                 displayName,
                 genderText: (ov.gender || gInfo.gender) === 'female' ? '女性' : ((ov.gender || gInfo.gender) === 'male' ? '男性' : '未知'),
                 ensureOv: ensureProfile,

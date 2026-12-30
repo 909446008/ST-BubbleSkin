@@ -1,0 +1,182 @@
+/**
+ * ST-BubbleSkin · 单源真相预览样例引擎
+ * - 默认样例自动按当前启用的规则生成（无需手动套用）
+ * - 点击角色/用户时精准替换样例文本中标签位的人名（1人直换，2人以上交替替换，绝不误伤台词正文）
+ * - 支持 AI 随机从当前人物库中挑选 2–5 人按当前规则生成多角色试看样例
+ */
+
+import { normalizeName, toHalfWidth } from './utils.js';
+import { getSettings, getSTContext, DEMO_CHAR_NAME, DEMO_CHAR_2_NAME } from './settings.js';
+import { compileActiveRules } from './parser.js';
+import { getProfilesList } from './profiles.js';
+import { requestAiCompletion } from './ai-client.js';
+import { renderTaskMessages } from './ai-prompts.js';
+
+function pickFormatter(ruleGroups, type) {
+    const g = ruleGroups || {};
+    const blocks = (g.blockRules || []).filter((r) => r && r.enabled);
+    if (blocks.some((r) => r.id === 'builtin-block-brackets')) {
+        return ({ name, mood, text }) => `[[BUBBLE|type=${type === 'thought' ? '心声' : '对白'}|name=${name}|mood=${mood}]]\n${text}\n[[END]]`;
+    }
+    if (blocks.some((r) => r.id === 'builtin-block-angle')) {
+        return ({ name, mood, text }) => `<<BUBBLE|type=${type === 'thought' ? '心声' : '对白'}|name=${name}|mood=${mood}>>\n${text}\n<<END>>`;
+    }
+    const list = (type === 'thought' ? g.thoughtRules : g.dialogueRules) || [];
+    const enabled = list.filter((r) => r && r.enabled);
+    const k = type === 'thought' ? '心声' : '对话';
+    for (const r of enabled) {
+        if (r.id === 'builtin-dlg-cjk-4' || r.id === 'builtin-tht-cjk-4') return ({ name, mood, text }) => `【${k}|${name}|${mood}|${text}】`;
+        if (r.id === 'builtin-dlg-cjk-3' || r.id === 'builtin-tht-cjk-3') return ({ name, text }) => `【${k}|${name}|${text}】`;
+        if (r.id === 'builtin-dlg-angle-pipe' || r.id === 'builtin-tht-angle-pipe') return ({ name, text }) => `<${k}|${name}|${text}>`;
+        if (r.id === 'builtin-dlg-colon') return ({ name, text }) => `${name}：「${text}」`;
+        if (r.humanTemplate && r.humanTemplate.includes('{text}')) {
+            return ({ name, mood, text }) => r.humanTemplate
+                .replaceAll('{name}', name).replaceAll('{mood}', mood).replaceAll('{text}', text);
+        }
+        if (r.id === 'builtin-dlg-quote-cjk') return ({ text }) => `「${text}」`;
+        if (r.id === 'builtin-dlg-quote-double') return ({ text }) => `“${text}”`;
+        if (r.id === 'builtin-tht-asterisk') return ({ text }) => `*${text}*`;
+        if (r.id === 'builtin-tht-paren') return ({ text }) => `（${text}）`;
+    }
+    return ({ name, mood, text }) => `[[BUBBLE|type=${type === 'thought' ? '心声' : '对白'}|name=${name}|mood=${mood}]]\n${text}\n[[END]]`;
+}
+
+export function buildDynamicDefaultSample(ruleGroups, demo1Name = DEMO_CHAR_NAME, demo2Name = DEMO_CHAR_2_NAME) {
+    const dlg = pickFormatter(ruleGroups, 'dialogue');
+    const tht = pickFormatter(ruleGroups, 'thought');
+    const a = demo1Name || DEMO_CHAR_NAME;
+    const b = demo2Name || DEMO_CHAR_2_NAME;
+    const lines = [
+        '窗外细雨轻叩玻璃，壁炉里的木柴发出细微的噼啪声。',
+        dlg({ name: a, mood: '温柔', text: '雨这么大，快进来烤烤火。这里完全所见即所得，你改的每一项样式和规则都会立刻生效。' }),
+        tht({ name: b, mood: '警觉', text: '如果在角色列表里把我停用，预览和正文都会同步失效——停用就是真停用，不糊弄人。' }),
+        dlg({ name: b, mood: '平静', text: '点击左侧任意角色或用户，样例里的人名会直接切换过去；点「编辑样例」也可以直接粘贴 AI 正文试渲。' }),
+        tht({ name: a, mood: '委屈', text: '同名多方案同时开启时，每条气泡会按条随机切换皮肤；嫌太乱把不需要的开关拨灭就行。' }),
+        dlg({ name: a, mood: '欣喜', text: '正文里直接点我的头像或名字就能微调外观；多行对白里的 **加粗** 和 *斜体* 也原生兼容。' }),
+        tht({ name: b, mood: '笃定', text: '长对话怕卡顿可在「通用」里限定精渲楼层；勾选「自己靠右对齐」再调宽气泡，聊天感会立刻出来。' }),
+        dlg({ name: a, mood: '骄傲', text: '用数据库或记忆表格时，角色外貌可按会话隔离同步；后台队列画完头像还会默默自动归位。' }),
+        '「如果开启了直角引号规则，连不写标签的普通对话也会自动成泡。」',
+    ];
+    return lines.join('\n');
+}
+
+function extractLineSpeakerSpan(line, compiled) {
+    const trimmed = line.trim();
+    if (!trimmed) return null;
+    for (const b of compiled.blocks) {
+        if (b.openRe.test(trimmed)) {
+            const m = line.match(/((?:^|[|｜])\s*(?:name|speaker|char|n)\s*[=＝]\s*)([^|｜\]>＞\r\n]+)/i);
+            if (m) {
+                const start = m.index + m[1].length;
+                const val = m[2].trim();
+                if (val) return { name: val, start, end: start + m[2].length };
+            }
+            return null;
+        }
+    }
+    for (const s of compiled.singles) {
+        if (!s.nameGroup) continue;
+        const m = s.re.exec(trimmed);
+        if (!m) continue;
+        const val = String(m[s.nameGroup] || '').trim();
+        if (!val) continue;
+        const idx = line.indexOf(val);
+        if (idx >= 0) return { name: val, start: idx, end: idx + val.length };
+    }
+    return null;
+}
+
+export function extractSampleSpeakers(sampleText, ruleGroups) {
+    const compiled = compileActiveRules(ruleGroups);
+    const seen = new Set();
+    const list = [];
+    for (const line of String(sampleText || '').split(/\r?\n/)) {
+        const sp = extractLineSpeakerSpan(line, compiled);
+        if (!sp) continue;
+        const nk = normalizeName(toHalfWidth(sp.name));
+        if (nk && !seen.has(nk)) { seen.add(nk); list.push(sp.name); }
+    }
+    return list;
+}
+
+/**
+ * 精准替换样例文本中标签位人名：
+ * - 样例里只有 1 个不同人名 -> 只替换这 1 人
+ * - 样例里有 >=2 个不同人名 -> 在前两位之间交替替换
+ */
+export function replaceActorInSampleText(sampleText, newName, ruleGroups, slotState = { nextIdx: 0 }) {
+    const cleanNew = String(newName || '').trim();
+    if (!cleanNew) return { text: sampleText, changed: false };
+    const speakers = extractSampleSpeakers(sampleText, ruleGroups);
+    if (speakers.length === 0) return { text: sampleText, changed: false };
+    const newNorm = normalizeName(toHalfWidth(cleanNew));
+    if (speakers.some((sp) => normalizeName(toHalfWidth(sp)) === newNorm)) {
+        return { text: sampleText, changed: false };
+    }
+
+    let targetSpeaker = speakers[0];
+    if (speakers.length >= 2) {
+        const idx = (slotState.nextIdx || 0) % 2;
+        targetSpeaker = speakers[idx];
+        slotState.nextIdx = (idx + 1) % 2;
+    }
+    const targetNorm = normalizeName(toHalfWidth(targetSpeaker));
+    const compiled = compileActiveRules(ruleGroups);
+    const outLines = String(sampleText || '').split(/\r?\n/).map((line) => {
+        const sp = extractLineSpeakerSpan(line, compiled);
+        if (!sp || normalizeName(toHalfWidth(sp.name)) !== targetNorm) return line;
+        return `${line.slice(0, sp.start)}${cleanNew}${line.slice(sp.end)}`;
+    });
+    return { text: outLines.join('\n'), changed: true };
+}
+
+function summarizeActiveRulesForPrompt(ruleGroups) {
+    const g = ruleGroups || {};
+    const lines = [];
+    (g.blockRules || []).filter((r) => r && r.enabled).forEach((r) => lines.push(`- 块规则：${r.desc || r.name}`));
+    (g.dialogueRules || []).filter((r) => r && r.enabled).forEach((r) => lines.push(`- 对白规则：${r.desc || r.humanTemplate || r.name}`));
+    (g.thoughtRules || []).filter((r) => r && r.enabled).forEach((r) => lines.push(`- 心声规则：${r.desc || r.humanTemplate || r.name}`));
+    return lines.join('\n') || '- [[BUBBLE|type=对白|name=角色名|mood=心情]]\\n正文\\n[[END]]';
+}
+
+export async function generateAiPreviewSample(ruleGroups) {
+    const s = getSettings();
+    const pool = [];
+    const seen = new Set();
+    const pushName = (nm) => {
+        const c = String(nm || '').trim();
+        const k = normalizeName(c);
+        if (c && k && !seen.has(k)) { seen.add(k); pool.push(c); }
+    };
+    getProfilesList('character').filter((p) => p.enabled !== false).forEach((p) => pushName(p.name));
+    getProfilesList('user').filter((p) => p.enabled !== false).forEach((p) => pushName(p.name));
+    const persona = String(getSTContext()?.name1 || '').trim();
+    if (persona) pushName(persona);
+    if (s.demoProfile?.enabled !== false) pushName(s.demoProfile?.displayName || DEMO_CHAR_NAME);
+    if (s.demoProfile2?.enabled !== false) pushName(s.demoProfile2?.displayName || DEMO_CHAR_2_NAME);
+    if (pool.length < 2) { pushName(DEMO_CHAR_NAME); pushName(DEMO_CHAR_2_NAME); }
+
+    // 洗牌后随机挑 2–5 人
+    for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const maxN = Math.min(5, pool.length);
+    const minN = Math.min(2, maxN);
+    const pickCount = minN + Math.floor(Math.random() * (maxN - minN + 1));
+    const picked = pool.slice(0, pickCount);
+
+    const out = await requestAiCompletion({
+        task: 'previewSample',
+        messages: renderTaskMessages('previewSample', {
+            rules: summarizeActiveRulesForPrompt(ruleGroups),
+            characters: picked.join('、'),
+        }),
+        temperature: 0.85,
+        maxTokens: 900,
+        timeoutMs: 35000,
+    });
+    const text = String(out || '').replace(/^```[\w-]*\r?\n?|\r?\n?```$/g, '').trim();
+    if (!text) throw new Error('模型未返回有效样例内容');
+    return { text, characters: picked };
+}

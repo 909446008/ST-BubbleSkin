@@ -277,8 +277,9 @@ export function createDefaultSettings() {
         lockedAvatarKeys: [],
         /** 右侧预览画布是否继承当前酒馆 UI 主题底色与字体 */
         previewFollowHostTheme: true,
-        /** 独立隔离的演示人物档案（不与真实聊天角色冲突，支持改名与重置） */
+        /** 独立隔离的双演示人物档案（不与真实聊天角色冲突，支持启用/停用、改名与重置） */
         demoProfile: createDemoCharacterOverride(),
+        demoProfile2: createDemoCharacter2Override(),
         /** 样式启用状态与自定义/AI 生成样式池 */
         disabledStyles: [],
         customStyles: [],
@@ -422,6 +423,7 @@ export const DEMO_CHAR_2_NAME = '沈砚（示例）';
 
 export function createDemoCharacterOverride() {
     return {
+        enabled: true,
         displayName: DEMO_CHAR_NAME,
         gender: 'female',
         appearance: {
@@ -447,23 +449,51 @@ export function createDemoCharacterOverride() {
     };
 }
 
-function ensureDemoCharacterSeeded(settings) {
-    if (!settings.demoProfile || typeof settings.demoProfile !== 'object') {
-        settings.demoProfile = createDemoCharacterOverride();
-    } else {
-        if (!settings.demoProfile.displayName) settings.demoProfile.displayName = DEMO_CHAR_NAME;
-        if (!settings.demoProfile.moodAvatars || typeof settings.demoProfile.moodAvatars !== 'object') {
-            settings.demoProfile.moodAvatars = createDemoCharacterOverride().moodAvatars;
-        }
-        if (!settings.demoProfile.avatarUrl && Object.keys(settings.demoProfile.moodAvatars).length === 0) {
-            const defDemo = createDemoCharacterOverride();
-            settings.demoProfile.avatarUrl = defDemo.avatarUrl;
-            settings.demoProfile.moodAvatars = defDemo.moodAvatars;
-        }
-        if (!settings.demoProfile.appearance) {
-            settings.demoProfile.appearance = createDemoCharacterOverride().appearance;
-        }
+export function createDemoCharacter2Override() {
+    return {
+        enabled: true,
+        displayName: DEMO_CHAR_2_NAME,
+        gender: 'male',
+        appearance: {
+            identity: '24岁东亚清冷英俊年轻男性',
+            hair: '清爽微凌乱乌黑短碎发',
+            face: '深邃灰蓝色丹凤眼，高挺鼻梁',
+            outfit: '炭黑立领长风衣配深灰高领针织衫内搭',
+            extra: '鼻梁架一副极简细银框半框眼镜',
+        },
+        avatarUrl: 'assets/demo/shenyan/calm-serene.jpg',
+        moodAvatars: {
+            'warm-affection': 'assets/demo/shenyan/warm-affection.jpg',
+            'bright-joy': 'assets/demo/shenyan/bright-joy.jpg',
+            'calm-serene': 'assets/demo/shenyan/calm-serene.jpg',
+            'melancholy-grief': 'assets/demo/shenyan/melancholy-grief.jpg',
+            'anger-fierce': 'assets/demo/shenyan/anger-fierce.jpg',
+            'alert-tense': 'assets/demo/shenyan/alert-tense.jpg',
+            'mystic-musing': 'assets/demo/shenyan/mystic-musing.jpg',
+            'firm-resolve': 'assets/demo/shenyan/firm-resolve.jpg',
+            'obsessive-desire': 'assets/demo/shenyan/obsessive-desire.jpg',
+            'dread-despair': 'assets/demo/shenyan/dread-despair.jpg',
+        },
+    };
+}
+
+function seedSingleDemo(cur, factory, fallbackName) {
+    if (!cur || typeof cur !== 'object') return factory();
+    if (cur.enabled === undefined) cur.enabled = true;
+    if (!cur.displayName) cur.displayName = fallbackName;
+    if (!cur.moodAvatars || typeof cur.moodAvatars !== 'object') cur.moodAvatars = factory().moodAvatars;
+    if (!cur.avatarUrl && Object.keys(cur.moodAvatars).length === 0) {
+        const defDemo = factory();
+        cur.avatarUrl = defDemo.avatarUrl;
+        cur.moodAvatars = defDemo.moodAvatars;
     }
+    if (!cur.appearance) cur.appearance = factory().appearance;
+    return cur;
+}
+
+function ensureDemoCharacterSeeded(settings) {
+    settings.demoProfile = seedSingleDemo(settings.demoProfile, createDemoCharacterOverride, DEMO_CHAR_NAME);
+    settings.demoProfile2 = seedSingleDemo(settings.demoProfile2, createDemoCharacter2Override, DEMO_CHAR_2_NAME);
     // 清理早期版本写入 characterOverrides['林晚'] 的自动演示壳，彻底与真实正文角色隔离
     const legacy = settings.characterOverrides?.['林晚'];
     if (legacy) {

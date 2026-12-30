@@ -171,18 +171,36 @@ export function resolveProfileForBubble({
 } = {}) {
     ensureProfilesMigrated();
     const s = getSettings();
-    if (overrideKey === DEMO_CHAR_KEY) {
-        return { profile: s.demoProfile || null, kind: 'demo', isUser: false, profileId: DEMO_CHAR_KEY };
-    }
-    if (overrideKey === DEMO_CHAR_2_KEY) {
-        return { profile: null, kind: 'demo2', isUser: false, profileId: DEMO_CHAR_2_KEY };
-    }
+    const matchDemo = (demoObj, demoKey, defName) => {
+        if (!demoObj) return null;
+        if (demoObj.enabled === false) return { profile: null, kind: 'none', isUser: false, profileId: '' };
+        return { profile: demoObj, kind: 'demo', isUser: false, profileId: demoKey };
+    };
+    if (overrideKey === DEMO_CHAR_KEY) return matchDemo(s.demoProfile, DEMO_CHAR_KEY);
+    if (overrideKey === DEMO_CHAR_2_KEY) return matchDemo(s.demoProfile2, DEMO_CHAR_2_KEY);
 
     const activeChat = chatKey || getCurrentChatKey();
     const ctx = getSTContext();
     const personaNorm = normalizeName(ctx?.name1 || '');
     const rawNorm = normalizeName(rawName);
     const norm = canonicalNorm || rawNorm;
+
+    // 预览模式下，两个示例角色作为正常人物按名称/别称参与匹配（停用即不生效，所见即所得）
+    if (isPreview && rawNorm) {
+        const checkDemoHit = (demoObj, demoKey) => {
+            if (!demoObj) return null;
+            const dNorm = normalizeName(demoObj.displayName || '');
+            const dAliases = Array.isArray(demoObj.demoAliases) ? demoObj.demoAliases.map((a) => normalizeName(a)) : [];
+            if ((dNorm && (rawNorm === dNorm || norm === dNorm)) || dAliases.includes(rawNorm) || dAliases.includes(norm)) {
+                return matchDemo(demoObj, demoKey);
+            }
+            return null;
+        };
+        const hit1 = checkDemoHit(s.demoProfile, DEMO_CHAR_KEY);
+        if (hit1) return hit1;
+        const hit2 = checkDemoHit(s.demoProfile2, DEMO_CHAR_2_KEY);
+        if (hit2) return hit2;
+    }
 
     // 1) 优先匹配用户映射方案
     const activeUsers = (s.userProfiles || []).filter((p) => isProfileInScope(p, activeChat));

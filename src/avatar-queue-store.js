@@ -4,7 +4,7 @@
  * - 错误短码省略“失败”二字，仅保留最直观的 2-4 字状态码（429 / 504 / 鉴权 / 断连 / 超时 / 异常）
  */
 
-import { getSettings, saveSettings, DEMO_CHAR_KEY } from './settings.js';
+import { getSettings, saveSettings, DEMO_CHAR_KEY, DEMO_CHAR_2_KEY } from './settings.js';
 import { getProfilesList, createIdentityProfile } from './profiles.js';
 import { getCurrentChatKey } from './gender.js';
 import { deleteAvatarBlob, isIdbRef, idbRefToKey, collectUsedAvatarRefs } from './avatar-store.js';
@@ -89,6 +89,9 @@ export async function applyGeneratedAvatarToTarget(task, ref) {
     if (task.targetNorm === DEMO_CHAR_KEY) {
         if (!s.demoProfile) s.demoProfile = {};
         target = s.demoProfile;
+    } else if (task.targetNorm === DEMO_CHAR_2_KEY) {
+        if (!s.demoProfile2) s.demoProfile2 = {};
+        target = s.demoProfile2;
     } else if (task.targetProfileId) {
         const kind = task.targetKind === 'user' ? 'user' : 'character';
         target = getProfilesList(kind).find((p) => p.id === task.targetProfileId) || null;

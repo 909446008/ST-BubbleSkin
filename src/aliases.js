@@ -217,7 +217,11 @@ export function resolveAvatarImageUrl(canonicalNorm, rawName = '', moodBucketId 
     const norm = canonicalNorm || normalizeName(rawName);
     if (!norm && !profileOverride && !isUser) return '';
 
-    const ov = profileOverride || (norm === '__stbs_demo__' ? s.demoProfile : s.characterOverrides?.[norm]);
+    const ov = profileOverride || (norm === '__stbs_demo__'
+        ? (s.demoProfile?.enabled === false ? null : s.demoProfile)
+        : (norm === '__stbs_demo_2__'
+            ? (s.demoProfile2?.enabled === false ? null : s.demoProfile2)
+            : s.characterOverrides?.[norm]));
     if (ov) {
         if (moodBucketId && ov.moodAvatars && typeof ov.moodAvatars[moodBucketId] === 'string' && ov.moodAvatars[moodBucketId].trim()) {
             return resolveAssetOrAvatarUrl(ov.moodAvatars[moodBucketId]);

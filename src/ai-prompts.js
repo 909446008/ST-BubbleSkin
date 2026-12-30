@@ -19,6 +19,7 @@ export const PROMPT_TASKS = [
     { id: 'palette', label: '生成配色', vars: '{{requirement}} {{count}}' },
     { id: 'format', label: '生成格式', vars: '{{requirement}}' },
     { id: 'promptStitch', label: '提示词缝合', vars: '{{baseFormat}} {{mainPrompt}} {{extraPrompt}} {{langPref}} {{userNote}}' },
+    { id: 'previewSample', label: '生成预览样例', vars: '{{rules}} {{characters}}' },
     { id: 'mood', label: '心情分桶', vars: '{{buckets}} {{words}}' },
     { id: 'moodDesign', label: '情绪样式设计', vars: '{{buckets}} {{requirement}}' },
     { id: 'gender', label: '性别识别', vars: '{{name}} {{context}}' },
@@ -194,6 +195,20 @@ export const DEFAULT_AI_PROMPTS = {
             role: 'user',
             enabled: true,
             content: '【目标气泡格式协议（唯一合法输出格式）】\n{{baseFormat}}\n\n【主提示词（保留其骨架与非格式条款）】\n{{mainPrompt}}\n\n【参考 / 副提示词（提取精华、清洗旧格式冲突）】\n{{extraPrompt}}\n\n【输出语言偏好】\n{{langPref}}\n\n【本次额外要求】\n{{userNote}}\n\n请严格输出单个合法 JSON 对象，并用中英对照的大白话写清楚改动说明与调整思路：',
+        },
+    ],
+    previewSample: [
+        {
+            id: 'pv-sys-1',
+            role: 'system',
+            enabled: true,
+            content: '你是中文互动剧情写作助手。根据给定的「当前启用格式规则」与「出场人物名单」，写一段 6–9 句的短剧片段用于实时预览气泡样式。\n硬性要求：\n1. 严格使用给定格式规则输出对白与心声，不得发明未提供的标签，也不要用 Markdown 代码块包裹。\n2. 穿插 1–2 句简短旁白、多条对白与多条心声，给人物搭配丰富多样的 2–4 字心情词（如温柔、警觉、欣喜、委屈、冷淡、笃定、心虚等），并包含一处 **加粗** 或 *斜体*。\n3. 严格只使用名单里提供的人物姓名，每个人物至少说 1 句，情节自然连贯、有戏剧感。\n4. 只输出剧情文本本身，不要输出任何前言、解释或标题。',
+        },
+        {
+            id: 'pv-usr-1',
+            role: 'user',
+            enabled: true,
+            content: '【当前启用的格式规则】\n{{rules}}\n\n【本次出场人物（请全部用到）】\n{{characters}}\n\n请直接输出剧情样例正文：',
         },
     ],
 };

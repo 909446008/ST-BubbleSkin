@@ -3,7 +3,7 @@
  */
 
 import { normalizeName } from './utils.js';
-import { getSettings, saveSettings, getSTContext, DEMO_CHAR_KEY, DEMO_CHAR_NAME, createDemoCharacterOverride } from './settings.js';
+import { getSettings, saveSettings, getSTContext, DEMO_CHAR_KEY, DEMO_CHAR_NAME, DEMO_CHAR_2_KEY, DEMO_CHAR_2_NAME, createDemoCharacterOverride, createDemoCharacter2Override } from './settings.js';
 import { getCurrentChatKey } from './gender.js';
 import { getProfilesList, createIdentityProfile } from './profiles.js';
 import { createProfileCard } from './ui-profile-card.js';
@@ -129,9 +129,16 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
     });
     listEl.appendChild(createProfileCard({
         kind: 'character', cardKey: DEMO_CHAR_KEY, profile: s.demoProfile,
-        displayName: s.demoProfile?.displayName || DEMO_CHAR_NAME, isDemo: true, mode,
-        expandedSet: expandedKeys, activeTabMap, isPreviewing: !previewFocusChar || previewFocusChar === DEMO_CHAR_KEY,
+        displayName: s.demoProfile?.displayName || DEMO_CHAR_NAME, isDemo: true, demoKey: DEMO_CHAR_KEY, mode,
+        expandedSet: expandedKeys, activeTabMap, isPreviewing: !previewFocusChar || previewFocusChar === DEMO_CHAR_KEY || previewFocusChar === (s.demoProfile?.displayName || DEMO_CHAR_NAME),
         ensureProfile: () => { const cur = getSettings(); if (!cur.demoProfile) cur.demoProfile = createDemoCharacterOverride(); return cur.demoProfile; },
+        onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab, notify, onRerenderAll, renderModalContent,
+    }));
+    listEl.appendChild(createProfileCard({
+        kind: 'character', cardKey: DEMO_CHAR_2_KEY, profile: s.demoProfile2,
+        displayName: s.demoProfile2?.displayName || DEMO_CHAR_2_NAME, isDemo: true, demoKey: DEMO_CHAR_2_KEY, mode,
+        expandedSet: expandedKeys, activeTabMap, isPreviewing: previewFocusChar === DEMO_CHAR_2_KEY || previewFocusChar === (s.demoProfile2?.displayName || DEMO_CHAR_2_NAME),
+        ensureProfile: () => { const cur = getSettings(); if (!cur.demoProfile2) cur.demoProfile2 = createDemoCharacter2Override(); return cur.demoProfile2; },
         onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab, notify, onRerenderAll, renderModalContent,
     }));
 }
