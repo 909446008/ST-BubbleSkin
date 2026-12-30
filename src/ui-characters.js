@@ -25,7 +25,7 @@ function countActiveByName(list) {
     return map;
 }
 
-export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, setPreviewChar, notify, onRerenderAll, renderModalContent, onOpenQueueTab }) {
+export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, setPreviewChar, notify, onRerenderAll, renderModalContent, onOpenQueueTab, onOpenSetsTab }) {
     autoSyncSessionCharacters();
     const s = getSettings();
     const g = s.gender;
@@ -112,7 +112,7 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
             kind: 'character', cardKey: p.id, profile: p, displayName: p.name,
             dupActiveCount: dupCounts.get(normalizeName(p.name)) || 0, mode,
             expandedSet: expandedKeys, activeTabMap, isPreviewing: previewFocusChar === p.name,
-            ensureProfile: () => p, onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab,
+            ensureProfile: () => p, onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab, onOpenSetsTab,
             notify, onRerenderAll, renderModalContent,
         }));
     });
@@ -126,7 +126,7 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
                 if (!created) { created = createIdentityProfile('character', { name, isGlobal: false, chatKey }); expandedKeys.delete(ck); expandedKeys.add(created.id); }
                 return created;
             },
-            onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab, notify, onRerenderAll, renderModalContent,
+            onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab, onOpenSetsTab, notify, onRerenderAll, renderModalContent,
         }));
     });
     listEl.appendChild(createProfileCard({
@@ -134,18 +134,18 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
         displayName: s.demoProfile?.displayName || DEMO_CHAR_NAME, isDemo: true, demoKey: DEMO_CHAR_KEY, mode,
         expandedSet: expandedKeys, activeTabMap, isPreviewing: !previewFocusChar || previewFocusChar === DEMO_CHAR_KEY || previewFocusChar === (s.demoProfile?.displayName || DEMO_CHAR_NAME),
         ensureProfile: () => { const cur = getSettings(); if (!cur.demoProfile) cur.demoProfile = createDemoCharacterOverride(); return cur.demoProfile; },
-        onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab, notify, onRerenderAll, renderModalContent,
+        onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab, onOpenSetsTab, notify, onRerenderAll, renderModalContent,
     }));
     listEl.appendChild(createProfileCard({
         kind: 'character', cardKey: DEMO_CHAR_2_KEY, profile: s.demoProfile2,
         displayName: s.demoProfile2?.displayName || DEMO_CHAR_2_NAME, isDemo: true, demoKey: DEMO_CHAR_2_KEY, mode,
         expandedSet: expandedKeys, activeTabMap, isPreviewing: previewFocusChar === DEMO_CHAR_2_KEY || previewFocusChar === (s.demoProfile2?.displayName || DEMO_CHAR_2_NAME),
         ensureProfile: () => { const cur = getSettings(); if (!cur.demoProfile2) cur.demoProfile2 = createDemoCharacter2Override(); return cur.demoProfile2; },
-        onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab, notify, onRerenderAll, renderModalContent,
+        onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab, onOpenSetsTab, notify, onRerenderAll, renderModalContent,
     }));
 }
 
-export function renderUsersUnifiedSub(body, { mode = 'dark', previewFocusChar, setPreviewChar, notify, onRerenderAll, renderModalContent, onOpenQueueTab }) {
+export function renderUsersUnifiedSub(body, { mode = 'dark', previewFocusChar, setPreviewChar, notify, onRerenderAll, renderModalContent, onOpenQueueTab, onOpenSetsTab }) {
     const s = getSettings();
     const chatKey = getCurrentChatKey();
     const personaName = String(getSTContext()?.name1 || '').trim() || 'User';
@@ -223,7 +223,7 @@ export function renderUsersUnifiedSub(body, { mode = 'dark', previewFocusChar, s
                 if (!created) { created = createIdentityProfile('user', { name: personaName, isGlobal: true, isPersonaBound: true }); expandedKeys.delete(ck); expandedKeys.add(created.id); }
                 return created;
             },
-            onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab, notify, onRerenderAll, renderModalContent,
+            onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab, onOpenSetsTab, notify, onRerenderAll, renderModalContent,
         }));
     }
     visibleSaved.forEach((p) => {

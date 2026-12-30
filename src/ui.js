@@ -57,8 +57,9 @@ import { renderRemotePaletteBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesUnifiedSub } from './ui-rules.js';
 import { renderTtsSettingsCard } from './ui-tts.js';
 import { getTtsConfig } from './tts.js';
+import { renderAvatarSetsSub, openAvatarSetsTab } from './ui-avatar-sets.js';
 
-const APP_VERSION = 'v2.32.1';
+const APP_VERSION = 'v2.33.0';
 
 const MAIN_TABS = [
     {
@@ -92,6 +93,14 @@ const MAIN_TABS = [
         ],
     },
     {
+        id: 'sets',
+        icon: '❖',
+        label: '套系',
+        subs: [
+            { id: 'list', label: '头像套系' },
+        ],
+    },
+    {
         id: 'ai',
         icon: '✦',
         label: 'AI 助手',
@@ -110,6 +119,7 @@ let activeSubByMain = {
     visual: 'base',
     rules: 'prompt',
     chars: 'list',
+    sets: 'list',
     ai: 'model',
 };
 
@@ -232,6 +242,12 @@ export function initUI({ rerenderAll }) {
         openCharsTab: () => {
             activeMainTab = 'chars';
             activeSubByMain.chars = 'list';
+            openSettingsModal();
+        },
+        openSetsTab: (focus) => {
+            openAvatarSetsTab({ focus });
+            activeMainTab = 'sets';
+            activeSubByMain.sets = 'list';
             openSettingsModal();
         },
     });
@@ -825,10 +841,18 @@ function renderModalContent({ resetScroll = false, animatePreview = false, skipP
                 onRerenderAll,
                 renderModalContent,
                 onOpenQueueTab: () => openQueueDrawer({ notify }),
+                onOpenSetsTab: (nm) => {
+                    activeMainTab = 'sets';
+                    activeSubByMain.sets = 'list';
+                    openAvatarSetsTab({ focus: nm });
+                    renderModalContent({ resetScroll: true });
+                },
             };
             if (currentSub === 'users') renderUsersUnifiedSub(body, charProps);
             else renderCharsUnifiedSub(body, charProps);
         }
+    } else if (activeMainTab === 'sets') {
+        renderAvatarSetsSub(body, { notify, onRerenderAll, renderModalContent, mode: eff });
     } else if (activeMainTab === 'ai') {
         if (currentSub === 'model') renderAiModelPanel(body, { notify, renderModalContent });
         else if (currentSub === 'image') renderAiImageEngineSub(body, { notify, renderModalContent });
@@ -838,7 +862,7 @@ function renderModalContent({ resetScroll = false, animatePreview = false, skipP
 
     enhanceBubbleSelects(body);
     body.scrollTop = prevScroll;
-    const hideCanvas = activeMainTab === 'ai';
+    const hideCanvas = activeMainTab === 'ai' || activeMainTab === 'sets';
     const wsEl = modalOverlay.querySelector('.stbs-m-workspace');
     if (wsEl) wsEl.classList.toggle('is-full-width', hideCanvas);
     if (!skipPreview && !hideCanvas) {

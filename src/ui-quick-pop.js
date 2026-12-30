@@ -23,8 +23,7 @@ export function closeQuickPopover() {
     if (quickBackdrop) { quickBackdrop.remove(); quickBackdrop = null; }
 }
 
-export function bindQuickPopoverTrigger(deps) {
-    if (bound) return;
+export function bindQuickPopoverTrigger(deps) {    if (bound) return;
     bound = true;
     document.addEventListener('click', (e) => {
         if (quickPop && !quickPop.contains(e.target) && !e.target.closest?.('.stbs-avatar, .stbs-name')) {
@@ -58,7 +57,7 @@ export function bindQuickPopoverTrigger(deps) {
     });
 }
 
-function openQuickPopover(bubble, rect, displayName, norm, { getEffectiveThemeMode, notify, onRerenderAll, openCharsTab }) {
+function openQuickPopover(bubble, rect, displayName, norm, { getEffectiveThemeMode, notify, onRerenderAll, openCharsTab, openSetsTab }) {
     closeQuickPopover();
     const kind = bubble.dataset.stbsIsUser === '1' ? 'user' : 'character';
     const pinnedId = bubble.dataset.stbsProfileId || '';
@@ -103,6 +102,8 @@ function openQuickPopover(bubble, rect, displayName, norm, { getEffectiveThemeMo
         <div class="stbs-qp-row"><label>头像图片链接（留空自动）</label><input class="stbs-input" id="stbs-qp-avatar" placeholder="https://..." value="${escapeHtml(ov.avatarUrl || '')}" /></div>
         <div class="stbs-qp-row"><label>性别</label><div class="stbs-qp-gender-group">${[['female', '女'], ['male', '男'], ['unknown', '未知']].map(([g, lb]) => `<button type="button" class="stbs-qp-gbtn ${curGender === g ? 'active' : ''}" data-g="${g}">${lb}</button>`).join('')}</div></div>
         <div id="stbs-qp-custom-slot"></div>
+        <div class="stbs-qp-sets-bar"><button type="button" id="stbs-qp-sets-toggle">头像套系</button><span class="stbs-muted" id="stbs-qp-sets-cur"></span></div>
+        <div id="stbs-qp-sets-panel" class="stbs-qp-sets" style="display:none;"></div>
         <div id="stbs-qp-gen-status" class="stbs-muted" style="margin-bottom:4px;"></div>
         <div class="stbs-qp-actions"><button type="button" class="stbs-btn-primary" id="stbs-qp-gen-av">生成头像</button><button type="button" id="stbs-qp-custom-style">定制样式</button><button type="button" id="stbs-qp-reroll">随机</button><button type="button" id="stbs-qp-open-all">更多</button></div>
     `;
@@ -183,4 +184,26 @@ function openQuickPopover(bubble, rect, displayName, norm, { getEffectiveThemeMo
     pop.querySelectorAll('.stbs-qp-gbtn').forEach((btn) => { btn.onclick = () => { ensureOv().gender = btn.dataset.g; saveSettings(); pop.querySelectorAll('.stbs-qp-gbtn').forEach((b) => b.classList.toggle('active', b === btn)); onRerenderAll(); }; });
     pop.querySelector('#stbs-qp-reroll').onclick = () => { const t = ensureOv(); delete t.paletteId; delete t.styleId; delete t.dialogueMotion; delete t.thoughtMotion; t.rerollSalt = (Number(t.rerollSalt) || 0) + 1; saveSettings(); ['#stbs-qp-palette', '#stbs-qp-style', '#stbs-qp-motion'].forEach((id) => { pop.querySelector(id).value = ''; }); onRerenderAll(); notify(`已更新「${displayName}」的外观`); };
     pop.querySelector('#stbs-qp-open-all').onclick = () => { closeQuickPopover(); openCharsTab(); };
+
+    const setsToggle = pop.querySelector('#stbs-qp-sets-toggle');
+    const setsPanel = pop.querySelector('#stbs-qp-sets-panel');
+    const setsCur = pop.querySelector('#stbs-qp-sets-cur');
+    const paintSetsCur = () => {
+        import('./avatar-sets.js').then(({ getActiveAvatarSetId, getAvatarSet, listAvatarSets }) => {
+            const id = getActiveAvatarSetId();
+            const mine = listAvatarSets().filter((s) => (s.entries || []).some((e) => e.name === displayName));
+            const cur = id && getAvatarSet(id);
+            setsCur.textContent = mine.length ? `${mine.length} 套` : '暂无';
+            if (cur && (cur.entries || []).some((e) => e.name === displayName)) setsCur.textContent += ` · ${cur.name}`;
+        });
+    };
+    paintSetsCur();
+    setsToggle.onclick = () => {
+        const open = setsPanel.style.display !== 'none';
+        if (open) { setsPanel.style.display = 'none'; return; }
+        setsPanel.style.display = 'block';
+        import('./ui-avatar-sets.js').then(({ renderQuickSetList }) => {
+            renderQuickSetList(setsPanel, { norm, displayName, notify, onRerenderAll, onOpenSetsTab: () => { closeQuickPopover(); openSetsTab?.(displayName); } });
+        });
+    };
 }
