@@ -7,6 +7,7 @@ import { getSettings, saveSettings, getSTContext, DEMO_CHAR_KEY, DEMO_CHAR_NAME,
 import { getCurrentChatKey } from './gender.js';
 import { getProfilesList, createIdentityProfile } from './profiles.js';
 import { createProfileCard } from './ui-profile-card.js';
+import { renderMemorySyncBar } from './ui-memory-sync.js';
 
 let charScope = 'chat'; // chat | global | all
 let userScope = 'all';  // chat | global | all
@@ -79,9 +80,11 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ch-add">+ 添加</button>
             </div>
         </div>
+        <div id="stbs-ch-msync-slot"></div>
         <div id="stbs-ch-list" style="display:flex; flex-direction:column; gap:7px;"></div>
     `;
     body.appendChild(card);
+    renderMemorySyncBar(card.querySelector('#stbs-ch-msync-slot'), { notify, onRerenderAll, renderModalContent });
 
     card.querySelector('#stbs-fg-autorec').onclick = () => { getSettings().gender.autoRecord = !getSettings().gender.autoRecord; saveSettings(); renderModalContent(); };
     card.querySelector('#stbs-fg-gai').onclick = () => { getSettings().gender.aiInferEnabled = !getSettings().gender.aiInferEnabled; saveSettings(); renderModalContent(); };
@@ -169,9 +172,11 @@ export function renderUsersUnifiedSub(body, { mode = 'dark', previewFocusChar, s
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-us-add">+ 添加</button>
             </div>
         </div>
+        <div id="stbs-us-msync-slot"></div>
         <div id="stbs-us-list" style="display:flex; flex-direction:column; gap:7px;"></div>
     `;
     body.appendChild(card);
+    renderMemorySyncBar(card.querySelector('#stbs-us-msync-slot'), { notify, onRerenderAll, renderModalContent });
 
     card.querySelector('#stbs-ug-persona').onclick = () => { getSettings().userMatchPersona = getSettings().userMatchPersona === false; saveSettings(); onRerenderAll(); renderModalContent(); };
     card.querySelector('#stbs-ug-pron').onclick = () => { getSettings().userMatchPronouns = getSettings().userMatchPronouns === false; saveSettings(); onRerenderAll(); renderModalContent(); };

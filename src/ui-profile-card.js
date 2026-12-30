@@ -13,6 +13,7 @@ import { getAllMotions, resolveBubbleMotion } from './motion.js';
 import { resolveGender } from './gender.js';
 import { resolveAvatarImageUrl, suggestAliasesWithAI } from './aliases.js';
 import { splitAliasInput, renameIdentityProfile, deleteIdentityProfile } from './profiles.js';
+import { getChatCharacterInfo, saveManualCharacterNote, syncExternalCharacterInfo, getActiveChatIdStrict } from './external-memory.js';
 import { renderCharacterAvatarSection, mountThumbImg } from './ui-char-avatars.js';
 import { renderMoodPortraitPanel } from './ui-mood-portrait.js';
 import { rerollCharacterTrueRandom, openCharPalettePicker, openCharStylePicker, openCharMotionPicker } from './ui-char-pickers.js';
@@ -143,6 +144,7 @@ export function createProfileCard({
             <div class="stbs-char-tabs">
                 <button type="button" class="stbs-char-tab ${curTab === 'avatar' ? 'active' : ''}" data-ct="avatar">头像${moodCount > 0 ? ` (${moodCount})` : ''}</button>
                 <button type="button" class="stbs-char-tab ${curTab === 'alias' ? 'active' : ''}" data-ct="alias">${kind === 'user' ? '映射称呼' : '别称'}${myAliases.length > 0 ? ` (${myAliases.length})` : ''}</button>
+                ${!isDemo ? `<button type="button" class="stbs-char-tab ${curTab === 'info' ? 'active' : ''}" data-ct="info">角色信息</button>` : ''}
             </div>
             <div class="stbs-char-pane"></div>
         `;
@@ -161,6 +163,32 @@ export function createProfileCard({
         if (curTab === 'avatar') {
             renderMoodPortraitPanel(pane, { norm: isDemo ? DEMO_CHAR_KEY : normalizeName(displayName), displayName, ensureOv: ensureProfile, notify, genderText: (ov.gender || gInfo.gender) === 'female' ? '女性' : ((ov.gender || gInfo.gender) === 'male' ? '男性' : '未知'), onChanged: (rr) => { if (rr && !isDemo) onRerenderAll(); renderModalContent(); } });
             renderCharacterAvatarSection(pane, { norm: isDemo ? DEMO_CHAR_KEY : normalizeName(displayName), displayName, ensureOv: ensureProfile, notify, onChanged: () => { if (!isDemo) onRerenderAll(); renderModalContent(); } });
+        } else if (curTab === 'info' && !isDemo) {
+            const hasChat = Boolean(getActiveChatIdStrict());
+            const info = getChatCharacterInfo(displayName);
+            const tblTag = info?.syncedTables?.length ? `${info.sourceLabel || '表格'} · ${info.syncedTables.join(' / ')}` : '';
+            pane.innerHTML = `
+                <div class="stbs-info-box">
+                    <div class="stbs-row">
+                        <span class="stbs-st-lb">${tblTag ? escapeHtml(tblTag) : '数据库 / 记忆表格同步资料'}</span>
+                        <button type="button" class="stbs-btn stbs-btn-sm stbs-info-sync" ${hasChat ? '' : 'disabled'}>同步此人</button>
+                    </div>
+                    <div class="stbs-info-synced">${!hasChat ? '<span class="stbs-muted">进入具体会话后按会话隔离展示与同步</span>' : (info?.syncedText ? escapeHtml(info.syncedText) : '<span class="stbs-muted">暂未同步到表格记录，点右上角「同步此人」或上方「同步全部资料」获取</span>')}</div>
+                    <label class="stbs-st-field">
+                        <span class="stbs-st-lb">手填补充（本会话有效，优先用于 AI 生成头像，自动同步不覆盖）</span>
+                        <textarea class="stbs-textarea stbs-info-manual" style="min-height:66px;" placeholder="可补充外貌、发色、衣着或性格细节…" ${hasChat ? '' : 'disabled'}>${escapeHtml(info?.manualNote || '')}</textarea>
+                    </label>
+                </div>
+            `;
+            const syncBtn = pane.querySelector('.stbs-info-sync');
+            if (syncBtn) syncBtn.onclick = () => {
+                const res = syncExternalCharacterInfo({ force: true, singleNorm: normalizeName(displayName) });
+                if (!res.ok) notify(res.reason || '同步失败', 'warning');
+                if (res.genderChanged) onRerenderAll();
+                renderModalContent();
+            };
+            const manTa = pane.querySelector('.stbs-info-manual');
+            if (manTa) manTa.onchange = () => { saveManualCharacterNote(displayName, manTa.value); };
         } else {
             pane.innerHTML = `
                 <div class="stbs-row" style="gap:6px;">

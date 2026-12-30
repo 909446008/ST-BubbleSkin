@@ -8,6 +8,7 @@ import { requestAiCompletion } from './ai-client.js';
 import { renderTaskMessages } from './ai-prompts.js';
 import { getImageProfileById } from './image-profiles.js';
 import { resolveGender } from './gender.js';
+import { getChatCharacterInfo } from './external-memory.js';
 
 function base64ToBlob(b64, mime = 'image/png') {
     const clean = String(b64 || '').replace(/^data:image\/[^;]+;base64,/i, '').trim();
@@ -50,6 +51,11 @@ export function extractCharacterContext(canonicalNorm, displayName) {
     const ctx = getSTContext();
     const norm = canonicalNorm || normalizeName(displayName);
     const parts = [];
+
+    // 1. 当前会话角色信息（手填补充 > 数据库/记忆表格同步的外貌衣着与身份）最高优先
+    const chatInfo = getChatCharacterInfo(norm || displayName);
+    if (chatInfo?.manualNote) parts.push(`手填角色信息：\n${chatInfo.manualNote.slice(0, 900)}`);
+    if (chatInfo?.syncedText) parts.push(`表格同步资料（${chatInfo.sourceLabel || '记忆表格'}）：\n${chatInfo.syncedText.slice(0, 1000)}`);
 
     if (ctx && Array.isArray(ctx.characters)) {
         const ch = ctx.characters[ctx.characterId];

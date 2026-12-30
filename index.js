@@ -13,6 +13,7 @@ import { loadDefaultPalettePack, resolveCharacterVisual, resolveMoodBucket, getE
 import { resolveGender } from './src/gender.js';
 import { resolveCanonicalName, resolveAvatarImageUrl } from './src/aliases.js';
 import { resolveProfileForBubble } from './src/profiles.js';
+import { initExternalMemoryBridge, scheduleAutoMemorySync } from './src/external-memory.js';
 import { isIdbRef, resolveIdbAvatarUrl } from './src/avatar-store.js';
 import { resolveMoodIcon, createMoodIconElement } from './src/mood-icons.js';
 import { injectCustomStylesCss } from './src/styles.js';
@@ -22,7 +23,7 @@ import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.21.0';
+const ASSET_VERSION = '2.22.0';
 
 function syncDisplayRootClasses() {
     const s = getSettings();
@@ -504,7 +505,10 @@ function bindHostEvents() {
         eventSource.on(eventTypes.MESSAGE_UPDATED, onRendered);
     }
     if (eventTypes.MESSAGE_SWIPED) {
-        eventSource.on(eventTypes.MESSAGE_SWIPED, onRendered);
+        eventSource.on(eventTypes.MESSAGE_SWIPED, (mesId) => {
+            onRendered(mesId);
+            scheduleAutoMemorySync({ onSynced: (r) => { if (r.genderChanged) renderAllVisibleMessages(); } });
+        });
     }
     if (eventTypes.STREAM_TOKEN_RECEIVED) {
         eventSource.on(eventTypes.STREAM_TOKEN_RECEIVED, scheduleStreamRender);
@@ -516,11 +520,13 @@ function bindHostEvents() {
                 streamTimer = null;
             }
             setTimeout(() => renderAllVisibleMessages(), 120);
+            scheduleAutoMemorySync({ onSynced: (r) => { if (r.genderChanged) renderAllVisibleMessages(); } });
         });
     }
     if (eventTypes.CHAT_CHANGED) {
         eventSource.on(eventTypes.CHAT_CHANGED, () => {
             setTimeout(() => renderAllVisibleMessages(), 160);
+            scheduleAutoMemorySync({ onSynced: (r) => { if (r.genderChanged) renderAllVisibleMessages(); }, delayMs: 450 });
         });
     }
     if (eventTypes.MORE_MESSAGES_LOADED) {
@@ -563,6 +569,7 @@ async function bootstrap() {
         ensureFreshStylesheet();
         await loadDefaultPalettePack();
         getSettings();
+        initExternalMemoryBridge({ onSynced: (r) => { if (r.genderChanged) renderAllVisibleMessages(); } });
         injectCustomStylesCss();
         syncMotionRootClasses();
         syncDisplayRootClasses();

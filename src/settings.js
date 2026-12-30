@@ -299,6 +299,23 @@ export function createDefaultSettings() {
         userMatchPersona: true,
         userMatchPronouns: true,
         profilesMigratedV221: false,
+        /** 数据库（龙血玄黄 shujuku）与记忆表格（柚月 ST-Memory-Context）同步配置 */
+        memorySync: {
+            source: 'auto', // auto | shujuku | gaigai
+            autoSync: true,
+            autoCreateChars: false,
+            selectedTables: [], // 空数组=自动识别人物/角色相关表
+            tableKeywords: '人物,角色,档案,主角,NPC,状态',
+            fieldRules: {
+                name: '姓名,角色名,名字,名称,角色,人物,name',
+                gender: '性别,gender,sex',
+                identity: '年龄,身份,职业,定位,阵营,头衔,关系,age,role',
+                appearance: '外貌,长相,发型,发色,瞳色,衣着,服装,穿着,穿搭,外观,特征,服饰,装扮,appearance,outfit',
+                note: '性格,备注,设定,背景,简介,状态,当前位置,情绪,好感,personality,status,note',
+            },
+        },
+        /** 按 chatId 严格隔离的会话级角色信息：{ [chatKey]: { [norm]: { syncedText, syncedFields, syncedTables, manualNote, source, updatedAt } } } */
+        chatCharacterInfo: {},
         /** 性别三层存储与可选模型补全 */
         gender: {
             /** 自动记录开关（开启后允许会话级自动缓存与补全写回） */
