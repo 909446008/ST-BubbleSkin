@@ -64,7 +64,7 @@ import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remot
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 import { renderTtsSettingsCard } from './ui-tts.js';
 
-const APP_VERSION = 'v2.29.4';
+const APP_VERSION = 'v2.29.5';
 
 const MAIN_TABS = [
     {
@@ -107,6 +107,7 @@ const MAIN_TABS = [
         subs: [
             { id: 'model', label: '模型' },
             { id: 'image', label: '生图' },
+            { id: 'tts', label: '语音' },
             { id: 'prompts', label: '提示词' },
             { id: 'style', label: '样式' },
             { id: 'palette', label: '配色' },
@@ -816,6 +817,7 @@ function renderModalContent({ resetScroll = false, animatePreview = false, skipP
     } else if (activeMainTab === 'ai') {
         if (currentSub === 'model') renderAiModelPanel(body, { notify, renderModalContent });
         else if (currentSub === 'image') renderAiImageEngineSub(body, { notify, renderModalContent });
+        else if (currentSub === 'tts') renderTtsSettingsCard(body, { rerenderAll: onRerenderAll, notify });
         else if (currentSub === 'prompts') renderAiPromptsSub(body, { notify, renderModalContent });
         else if (currentSub === 'style') renderAiStyleSub(body);
         else if (currentSub === 'palette') renderAiPaletteSub(body);
@@ -823,7 +825,7 @@ function renderModalContent({ resetScroll = false, animatePreview = false, skipP
     }
 
     body.scrollTop = prevScroll;
-    const isQuietAdminSub = (activeMainTab === 'ai' && ['model', 'image', 'prompts', 'format'].includes(currentSub))
+    const isQuietAdminSub = (activeMainTab === 'ai' && ['model', 'image', 'tts', 'prompts', 'format'].includes(currentSub))
         || (activeMainTab === 'chars' && currentSub === 'queue');
     const canvasBody = modalOverlay.querySelector('#stbs-canvas-body');
     if (!skipPreview && !(isQuietAdminSub && canvasBody && canvasBody.childElementCount > 0)) {
@@ -1066,22 +1068,28 @@ function renderVisualBaseSub(body) {
     layoutCard.className = 'stbs-card';
     layoutCard.innerHTML = `
         <div class="stbs-card-title"><span>排版与显示</span></div>
-        <div class="stbs-row">
-            <span style="font-size:12px; color:var(--stbs-ui-muted);">气泡密度</span>
-            <div class="stbs-pills">
-                ${[['compact', '紧凑'], ['normal', '标准'], ['relaxed', '宽松']].map(([k, lb]) => `<button type="button" class="stbs-pill stbs-dens-pill ${(s.density || 'normal') === k ? 'active' : ''}" data-d="${k}">${lb}</button>`).join('')}
+        <div class="stbs-kv-list">
+            <div class="stbs-kv-row">
+                <span class="stbs-kv-lb">气泡密度</span>
+                <div class="stbs-kv-ctrl">
+                    <div class="stbs-seg-groove">
+                        ${[['compact', '紧凑'], ['normal', '标准'], ['relaxed', '宽松']].map(([k, lb]) => `<button type="button" class="stbs-dens-pill ${(s.density || 'normal') === k ? 'active' : ''}" data-d="${k}">${lb}</button>`).join('')}
+                    </div>
+                </div>
+            </div>
+            <div id="stbs-layout-typo-slot"></div>
+            <div class="stbs-kv-row">
+                <span class="stbs-kv-lb">头像来源</span>
+                <div class="stbs-kv-ctrl">
+                    <div class="stbs-seg-groove">
+                        <button type="button" class="stbs-avm-pill ${(s.avatarMode || 'auto_card') === 'auto_card' ? 'active' : ''}" data-v="auto_card">优先角色图</button>
+                        <button type="button" class="stbs-avm-pill ${s.avatarMode === 'glyph' ? 'active' : ''}" data-v="glyph">仅文字</button>
+                    </div>
+                </div>
             </div>
         </div>
-        <div id="stbs-layout-typo-slot"></div>
-        <div class="stbs-row">
-            <span style="font-size:12px; color:var(--stbs-ui-muted);">头像来源</span>
-            <div class="stbs-pills">
-                <button type="button" class="stbs-pill stbs-avm-pill ${(s.avatarMode || 'auto_card') === 'auto_card' ? 'active' : ''}" data-v="auto_card">优先角色图</button>
-                <button type="button" class="stbs-pill stbs-avm-pill ${s.avatarMode === 'glyph' ? 'active' : ''}" data-v="glyph">仅文字</button>
-            </div>
-        </div>
-        <div id="stbs-layout-vpick-slot" style="display:flex; flex-direction:column; gap:10px;"></div>
-        <div class="stbs-grid-2">
+        <div id="stbs-layout-vpick-slot" class="stbs-kv-sep" style="display:flex; flex-direction:column; gap:10px;"></div>
+        <div class="stbs-grid-2 stbs-kv-sep">
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-show-av" ${s.showAvatar !== false ? 'checked' : ''} /> 显示头像</label>
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-show-heart" ${s.showGenderBadge !== false ? 'checked' : ''} /> 显示性别角标</label>
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-show-mood" ${s.showMoodBadge !== false ? 'checked' : ''} /> 显示心情色标</label>
@@ -1177,7 +1185,6 @@ function renderVisualBaseSub(body) {
         </div>
     `;
     body.appendChild(perfCard);
-    renderTtsSettingsCard(body, { rerenderAll: onRerenderAll, notify });
 
     perfCard.querySelector('#stbs-open-avlib').onclick = () => {
         openAvatarLibraryDialog({ notify });
