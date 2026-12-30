@@ -4543,3 +4543,42 @@ html.stbs-ui-theme-light .stbs-aq-pill.is-err { color: #dc2626; }
     padding-top: 4px;
     border-top: 1px solid var(--stbs-ui-border-soft);
 }
+
+/* ---------- 气泡语音朗读按钮与播报状态 ---------- */
+.stbs-tts-btn {
+    appearance: none;
+    -webkit-appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--stbs-accent, #94a3b8);
+    opacity: 0.58;
+    width: 20px;
+    height: 20px;
+    padding: 2px;
+    margin-left: 2px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: opacity 0.16s ease, background 0.16s ease, transform 0.14s ease;
+    vertical-align: middle;
+}
+.stbs-tts-btn svg {
+    width: 13px;
+    height: 13px;
+    display: block;
+}
+.stbs-tts-btn:hover {
+    opacity: 1;
+    background: color-mix(in srgb, var(--stbs-accent, #94a3b8) 16%, transparent);
+}
+.stbs-tts-btn.is-playing {
+    opacity: 1;
+    background: color-mix(in srgb, var(--stbs-accent, #94a3b8) 24%, transparent);
+    animation: stbs-tts-pulse 1.1s ease-in-out infinite;
+}
+@keyframes stbs-tts-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.14); }
+}

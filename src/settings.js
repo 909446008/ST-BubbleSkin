@@ -584,6 +584,7 @@ export function exportSettingsBundle({ includeSecrets = false } = {}) {
         if (Array.isArray(s.aiProfiles)) s.aiProfiles.forEach((p) => { if (p) p.apiKey = ''; });
         if (Array.isArray(s.imageProfiles)) s.imageProfiles.forEach((p) => { if (p) p.apiKey = ''; });
         if (s.gender && typeof s.gender === 'object') s.gender.customApiKey = '';
+        if (s.tts && typeof s.tts === 'object') s.tts.apiKey = '';
         s.chatCharacterInfo = {};
     }
     return {
@@ -606,6 +607,7 @@ export function importSettingsBundle(obj) {
     const prevAiKeys = new Map((prev.aiProfiles || []).filter((p) => p?.id && p.apiKey).map((p) => [p.id, p.apiKey]));
     const prevImgKeys = new Map((prev.imageProfiles || []).filter((p) => p?.id && p.apiKey).map((p) => [p.id, p.apiKey]));
     const prevLegacyKey = prev.gender?.customApiKey || '';
+    const prevTtsKey = prev.tts?.apiKey || '';
 
     const incoming = obj.format === 'ST-BubbleSkin-Config' && obj.settings ? obj.settings : obj;
     const defaults = createDefaultSettings();
@@ -618,6 +620,9 @@ export function importSettingsBundle(obj) {
     }
     if (merged.gender && !merged.gender.customApiKey && prevLegacyKey) {
         merged.gender.customApiKey = prevLegacyKey;
+    }
+    if (merged.tts && !merged.tts.apiKey && prevTtsKey) {
+        merged.tts.apiKey = prevTtsKey;
     }
     const ctx = getSTContext();
     if (ctx && ctx.extensionSettings) {

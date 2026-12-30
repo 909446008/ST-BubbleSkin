@@ -1,5 +1,5 @@
 /**
- * ST-BubbleSkin v2.28.0 · 界面交互层
+ * ST-BubbleSkin v2.29.0 · 界面交互层
  */
 
 import { escapeHtml, normalizeName, toHalfWidth, detectHostThemeMode, sampleHostChatSurface, invalidateHostSurfaceCache, bindSoftConfirm } from './utils.js';
@@ -62,8 +62,9 @@ import { buildDynamicDefaultSample, replaceActorInSampleText, generateAiPreviewS
 import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
+import { renderTtsSettingsCard } from './ui-tts.js';
 
-const APP_VERSION = 'v2.28.0';
+const APP_VERSION = 'v2.29.0';
 
 const MAIN_TABS = [
     {
@@ -1151,6 +1152,7 @@ function renderVisualBaseSub(body) {
         </div>
     `;
     body.appendChild(perfCard);
+    renderTtsSettingsCard(body, { rerenderAll: onRerenderAll, notify });
 
     perfCard.querySelector('#stbs-open-avlib').onclick = () => {
         openAvatarLibraryDialog({ notify });

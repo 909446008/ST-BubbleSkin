@@ -22,9 +22,10 @@ import { createAlignTracker, resetSessionSpeakerSides } from './src/layout.js';
 import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
 import { installBubbleSkinBridge } from './src/bridge.js';
+import { getTtsConfig, speakNow, enqueueSpeak, stopSpeak } from './src/tts.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.28.0';
+const ASSET_VERSION = '2.29.0';
 
 function syncDisplayRootClasses() {
     const s = getSettings();
@@ -582,7 +583,10 @@ function bindHostEvents() {
                 clearTimeout(streamTimer);
                 streamTimer = null;
             }
-            setTimeout(() => renderAllVisibleMessages(), 120);
+            setTimeout(() => {
+                renderAllVisibleMessages();
+                autoPlayLatestFloorTts();
+            }, 120);
             scheduleAutoMemorySync({ onSynced: (r) => { if (r.genderChanged) renderAllVisibleMessages(); } });
         });
     }
@@ -625,6 +629,65 @@ function bindHostEvents() {
     themeObs.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
 }
 
+let activeTtsBtn = null;
+
+function extractBubblePayloadForTts(bubbleEl) {
+    if (!bubbleEl) return null;
+    const text = String(bubbleEl.querySelector('.stbs-body')?.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!text) return null;
+    const name = bubbleEl.dataset.stbsName || '';
+    const gender = bubbleEl.dataset.stbsGender || 'unknown';
+    const isThought = bubbleEl.dataset.stbsType === 'thought';
+    const moodBucket = bubbleEl.dataset.stbsMoodBucket || '';
+    return { name, gender, isThought, moodBucket, text };
+}
+
+function bindBubbleTtsClicks() {
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest?.('.stbs-tts-btn');
+        if (!btn) return;
+        e.stopPropagation();
+        if (btn.classList.contains('is-playing')) {
+            stopSpeak();
+            btn.classList.remove('is-playing');
+            if (activeTtsBtn === btn) activeTtsBtn = null;
+            return;
+        }
+        const bubble = btn.closest('.stbs-bubble');
+        const payload = extractBubblePayloadForTts(bubble);
+        if (!payload) return;
+        if (activeTtsBtn && activeTtsBtn !== btn) activeTtsBtn.classList.remove('is-playing');
+        activeTtsBtn = btn;
+        speakNow({
+            ...payload,
+            onStart: () => btn.classList.add('is-playing'),
+            onEnd: () => { btn.classList.remove('is-playing'); if (activeTtsBtn === btn) activeTtsBtn = null; },
+        });
+    });
+}
+
+function autoPlayLatestFloorTts() {
+    const t = getTtsConfig();
+    if (!t.enabled || !t.autoPlayNewFloor) return;
+    const messages = document.querySelectorAll('#chat .mes');
+    if (messages.length === 0) return;
+    const last = messages[messages.length - 1];
+    if (last.getAttribute('is_user') === 'true') return;
+    const bubbles = Array.from(last.querySelectorAll('.stbs-bubble'));
+    stopSpeak();
+    for (const bbl of bubbles) {
+        const payload = extractBubblePayloadForTts(bbl);
+        if (!payload) continue;
+        if (payload.isThought && !t.readThoughts) continue;
+        const btn = bbl.querySelector('.stbs-tts-btn');
+        enqueueSpeak({
+            ...payload,
+            onStart: () => btn?.classList.add('is-playing'),
+            onEnd: () => btn?.classList.remove('is-playing'),
+        }, { maxQueue: 12 });
+    }
+}
+
 async function bootstrap() {
     if (isInitialized) return;
     isInitialized = true;
@@ -638,6 +701,7 @@ async function bootstrap() {
         syncDisplayRootClasses();
         initUI({ rerenderAll: triggerFullRefresh });
         installBubbleSkinBridge();
+        bindBubbleTtsClicks();
         bindHostEvents();
         setTimeout(() => renderAllVisibleMessages(), 350);
         console.log(MODULE_TAG, `已就绪 (v${ASSET_VERSION})`);

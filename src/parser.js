@@ -765,6 +765,16 @@ export function buildBubbleElement({
         meta.appendChild(icoEl);
     }
 
+    if (!streaming && !isPreview && settings.tts?.enabled !== false) {
+        const ttsBtn = document.createElement('button');
+        ttsBtn.type = 'button';
+        ttsBtn.className = 'stbs-tts-btn';
+        ttsBtn.title = '朗读此条';
+        ttsBtn.setAttribute('aria-label', '朗读');
+        ttsBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6"/></svg>';
+        meta.appendChild(ttsBtn);
+    }
+
     if (streaming && settings.streamingStatusEnabled !== false) {
         const stLabel = type === 'thought'
             ? String(settings.streamingThoughtLabel ?? '思索中……').trim()

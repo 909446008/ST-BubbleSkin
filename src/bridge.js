@@ -17,8 +17,9 @@ import { generateAvatarImage } from './image-gen.js';
 import { isIdbRef, resolveIdbAvatarUrl } from './avatar-store.js';
 import { getChatCharacterInfo, getActiveChatIdStrict } from './external-memory.js';
 import { resolveGender, setSessionGender, getCurrentChatKey } from './gender.js';
+import { getTtsConfig, ALL_TTS_VOICES, resolveVoiceForSpeaker, speakNow, enqueueSpeak, stopSpeak } from './tts.js';
 
-const BRIDGE_VERSION = '2.28.0';
+const BRIDGE_VERSION = '2.29.0';
 const listeners = new Set();
 
 export function emitBridgeEvent(type, payload = {}) {
@@ -163,6 +164,14 @@ export function createBubbleSkinBridge() {
         callAi: (opts) => requestAiCompletion(opts || {}),
         listImageProfiles: () => getImageProfiles().map((p) => ({ id: p.id, name: p.name, engine: p.engine, promptStyle: p.promptStyle })),
         generateImage: (opts) => generateAvatarImage(opts || {}),
+        tts: Object.freeze({
+            isEnabled: () => Boolean(getTtsConfig().enabled),
+            listVoices: () => ALL_TTS_VOICES.map((v) => ({ ...v })),
+            resolveVoice: (opts) => resolveVoiceForSpeaker(opts || {}),
+            speak: (item) => speakNow(item || {}),
+            enqueue: (item, opts) => enqueueSpeak(item || {}, opts || {}),
+            stop: () => stopSpeak(),
+        }),
         getThemeState: () => {
             const s = getSettings();
             const effMode = (s.themeMode === 'light' || s.themeMode === 'dark') ? s.themeMode : detectHostThemeMode();
