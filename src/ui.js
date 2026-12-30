@@ -2,7 +2,7 @@
  * ST-BubbleSkin v2.29.0 · 界面交互层
  */
 
-import { escapeHtml, normalizeName, toHalfWidth, detectHostThemeMode, sampleHostChatSurface, invalidateHostSurfaceCache, bindSoftConfirm } from './utils.js';
+import { escapeHtml, detectHostThemeMode, sampleHostChatSurface, invalidateHostSurfaceCache, bindSoftConfirm } from './utils.js';
 import {
     getSettings,
     saveSettings,
@@ -64,7 +64,7 @@ import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTes
 import { renderTtsSettingsCard } from './ui-tts.js';
 import { getTtsConfig } from './tts.js';
 
-const APP_VERSION = 'v2.30.3';
+const APP_VERSION = 'v2.30.4';
 
 const MAIN_TABS = [
     {

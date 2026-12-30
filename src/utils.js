@@ -444,7 +444,7 @@ export function shouldIgnoreEscClose(e, { isMainModal = false } = {}) {
     if (isEditable(e.target) || (typeof document !== 'undefined' && isEditable(document.activeElement))) {
         return true;
     }
-    if (isMainModal && typeof document !== 'undefined' && document.querySelector('.stbs-av-lightbox-mask')) {
+    if (isMainModal && typeof document !== 'undefined' && document.querySelector('.stbs-av-lightbox-mask, #ll-overlay, .ll-dlg-mask, .ll-csel-menu')) {
         return true;
     }
     return false;

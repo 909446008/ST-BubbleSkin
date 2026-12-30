@@ -26,7 +26,7 @@ import { installBubbleSkinBridge } from './src/bridge.js';
 import { getTtsConfig, speakNow, enqueueSpeak, stopSpeak } from './src/tts.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.30.3';
+const ASSET_VERSION = '2.30.4';
 
 function syncDisplayRootClasses() {
     const s = getSettings();
@@ -615,16 +615,17 @@ function bindHostEvents() {
     let lastDetectedTheme = detectHostThemeMode();
     let themeDebounce = null;
     const checkHostThemeChange = () => {
-        if (getSettings().themeMode !== 'auto') return;
+        if (document.hidden || getSettings().themeMode !== 'auto') return;
         if (themeDebounce) clearTimeout(themeDebounce);
         themeDebounce = setTimeout(() => {
             themeDebounce = null;
+            if (document.hidden) return;
             const cur = detectHostThemeMode();
             if (cur !== lastDetectedTheme) {
                 lastDetectedTheme = cur;
                 renderAllVisibleMessages();
             }
-        }, 150);
+        }, 260);
     };
     if (window.matchMedia) {
         window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', checkHostThemeChange);

@@ -9,6 +9,7 @@ import { getSettings, saveSettings, getSTContext, DEMO_CHAR_KEY, DEMO_CHAR_2_KEY
 import { getCurrentChatKey } from './gender.js';
 import { getProfilesList, createIdentityProfile } from './profiles.js';
 import { compileActiveRules } from './parser.js';
+import { emitBridgeEvent } from './bridge.js';
 
 const syncedSessions = new Map(); // chatKey -> 'empty' | 'has'
 
@@ -213,6 +214,9 @@ export function autoSyncSessionCharacters({ force = false, maxFloors = 30 } = {}
         added++;
     }
 
-    if (added > 0) saveSettings();
+    if (added > 0) {
+        saveSettings();
+        try { emitBridgeEvent('profiles_updated', { chatKey, added }); } catch { /* ignore */ }
+    }
     return { added, totalFound: candidates.size, skipped: false };
 }

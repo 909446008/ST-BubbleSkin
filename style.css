@@ -4254,7 +4254,6 @@ html.stbs-ui-theme-light .stbs-dup-badge {
     from { transform: rotate(0deg); }
     to { transform: rotate(360deg); }
 }
-#stbs-fab .stbs-fab-icon,
 #stbs-fab .stbs-fab-count {
     position: relative;
     z-index: 1;
@@ -4269,7 +4268,6 @@ html.stbs-ui-theme-light .stbs-dup-badge {
     color: #fff;
     text-shadow: 0 1px 3px rgba(15, 23, 42, 0.55);
 }
-#stbs-fab.stbs-fab-busy .stbs-fab-icon { display: none; }
 #stbs-fab.stbs-fab-busy .stbs-fab-count { display: block; }
 #stbs-fab.stbs-fab-busy {
     opacity: 1 !important;
