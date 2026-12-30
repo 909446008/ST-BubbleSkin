@@ -48,6 +48,9 @@ import { bindPanelGestures } from './panel-gestures.js';
 import { renderVisualStyleEditor } from './style-editor.js';
 import { renderCharsUnifiedSub, renderUsersUnifiedSub } from './ui-characters.js';
 import { renderCharsMoodSub as renderCharsMoodPanel } from './ui-moods.js';
+import { renderAvatarQueueSub } from './ui-avatar-queue.js';
+import { bindAvatarQueueHooks, subscribeAvatarQueue, getAvatarQueueSnapshot } from './avatar-queue.js';
+import { mountFab, updateFabQueueVisual, flashFabDoneDot } from './ui-fab.js';
 import { renderAiModelHubSub as renderAiModelPanel } from './ui-models.js';
 import { renderAiImageEngineSub } from './ui-image-gen.js';
 import { renderAiPromptsSub, selectPromptTask } from './ui-prompts.js';
@@ -59,7 +62,7 @@ import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 
-const APP_VERSION = 'v2.22.0';
+const APP_VERSION = 'v2.23.0';
 const DEFAULT_PREVIEW_SAMPLE = `窗外细雨轻叩玻璃，壁炉里的木柴发出细微的噼啪声。
 [[BUBBLE|type=对白|name=林晚（示例）|mood=温柔]]
 雨这么大，快进来烤烤火。正文里点我的头像或名字，就能直接换配色和样式。
@@ -112,6 +115,7 @@ const MAIN_TABS = [
             { id: 'list', label: '角色列表' },
             { id: 'users', label: '用户映射' },
             { id: 'mood', label: '心情色标' },
+            { id: 'queue', label: '头像队列' },
         ],
     },
     {
@@ -142,7 +146,7 @@ let modalOverlay = null;
 let prevBodyOverflow = '';
 let mobileCanvasCollapsed = true;
 let cleanupGestures = null;
-let fabPeekTimer = null;
+let queueUiSyncTimer = null;
 
 let aiStyleDraft = null;
 let manualStyleDraft = null;
@@ -186,11 +190,58 @@ function downloadJson(filename, dataObj) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function openAvatarQueueTab() {
+    activeMainTab = 'chars';
+    activeSubByMain.chars = 'queue';
+    if (modalOverlay) renderModalContent({ resetScroll: true });
+    else openSettingsModal();
+}
+
+function syncHeaderQueuePill(snap) {
+    const pill = modalOverlay?.querySelector('#stbs-hdr-qpill');
+    if (!pill) return;
+    if (snap.activeCount > 0) {
+        pill.style.display = 'inline-flex';
+        pill.textContent = `生图 ${Math.min(snap.batchDone + 1, snap.batchTotal)}/${snap.batchTotal}`;
+    } else {
+        pill.style.display = 'none';
+    }
+}
+
 export function initUI({ rerenderAll }) {
     onRerenderAll = rerenderAll;
-    mountFab();
+    mountFab({
+        onOpenSettings: openSettingsModal,
+        onOpenQueue: openAvatarQueueTab,
+        onSyncVisibility: syncFabVisibility,
+    });
     mountWandMenu();
     mountDrawerEntry();
+    bindAvatarQueueHooks({
+        onAvatarApplied: () => {
+            onRerenderAll();
+            if (modalOverlay && activeMainTab === 'chars') {
+                const activeEl = document.activeElement;
+                const editingInput = activeEl && /^(INPUT|TEXTAREA|SELECT)$/.test(activeEl.tagName);
+                if (!editingInput) renderModalContent();
+            }
+        },
+        onBatchComplete: (summary) => {
+            if (summary.succeeded > 0 || summary.hasError) flashFabDoneDot(Boolean(summary.hasError));
+        },
+    });
+    subscribeAvatarQueue((snap) => {
+        updateFabQueueVisual(snap);
+        syncHeaderQueuePill(snap);
+        if (modalOverlay && activeMainTab === 'chars' && activeSubByMain.chars === 'queue') {
+            if (queueUiSyncTimer) clearTimeout(queueUiSyncTimer);
+            queueUiSyncTimer = setTimeout(() => {
+                queueUiSyncTimer = null;
+                if (modalOverlay && activeMainTab === 'chars' && activeSubByMain.chars === 'queue') renderModalContent();
+            }, 120);
+        }
+    });
+    updateFabQueueVisual(getAvatarQueueSnapshot());
     bindQuickPopoverTrigger({
         getEffectiveThemeMode,
         notify,
@@ -238,108 +289,6 @@ export function syncUITheme() {
     const fab = document.getElementById('stbs-fab');
     if (fab) fab.classList.toggle('stbs-ui-light', isLight);
     syncPanelSkin({ panelSkinMode: getSettings().panelSkinMode || 'host', effMode });
-}
-
-function applyFabPosition(fab) {
-    const pos = getSettings().fabPos || { side: 'right', topPercent: 68 };
-    const isMobile = window.innerWidth <= 640;
-    const minTop = isMobile ? 64 : 56;
-    const maxTop = window.innerHeight - (isMobile ? 96 : 60);
-    const topPx = Math.max(minTop, Math.min(maxTop, (window.innerHeight * (pos.topPercent || 68)) / 100));
-    fab.style.top = `${Math.round(topPx)}px`;
-    fab.classList.toggle('stbs-fab-side-left', pos.side === 'left');
-    fab.classList.toggle('stbs-fab-side-right', pos.side !== 'left');
-    if (pos.side === 'left') {
-        fab.style.left = isMobile ? '6px' : '10px';
-        fab.style.right = 'auto';
-    } else {
-        fab.style.right = isMobile ? '6px' : '10px';
-        fab.style.left = 'auto';
-    }
-}
-
-function scheduleFabPeek(fab, delay = 1500) {
-    if (!fab) return;
-    if (fabPeekTimer) clearTimeout(fabPeekTimer);
-    fab.classList.remove('stbs-fab-peek');
-    fabPeekTimer = setTimeout(() => {
-        if (!fab.classList.contains('stbs-fab-dragging')) {
-            fab.classList.add('stbs-fab-peek');
-        }
-    }, delay);
-}
-
-function mountFab() {
-    if (document.getElementById('stbs-fab')) return;
-    const fab = document.createElement('button');
-    fab.id = 'stbs-fab';
-    fab.type = 'button';
-    fab.title = 'BubbleSkin 设置';
-    fab.textContent = '💬';
-    document.body.appendChild(fab);
-    applyFabPosition(fab);
-    syncFabVisibility();
-    scheduleFabPeek(fab, 1500);
-
-    let dragging = false;
-    let moved = false;
-    let startX = 0;
-    let startY = 0;
-    let startLeft = 0;
-    let startTop = 0;
-
-    fab.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0 && e.pointerType === 'mouse') return;
-        dragging = true;
-        moved = false;
-        if (fabPeekTimer) clearTimeout(fabPeekTimer);
-        fab.classList.remove('stbs-fab-peek');
-        startX = e.clientX;
-        startY = e.clientY;
-        const rect = fab.getBoundingClientRect();
-        startLeft = rect.left;
-        startTop = rect.top;
-        fab.setPointerCapture(e.pointerId);
-    });
-
-    fab.addEventListener('pointermove', (e) => {
-        if (!dragging) return;
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-        if (!moved && Math.hypot(dx, dy) > 6) {
-            moved = true;
-            fab.classList.add('stbs-fab-dragging');
-        }
-        if (!moved) return;
-        const nextLeft = Math.max(6, Math.min(window.innerWidth - 50, startLeft + dx));
-        const nextTop = Math.max(48, Math.min(window.innerHeight - 54, startTop + dy));
-        fab.style.left = `${Math.round(nextLeft)}px`;
-        fab.style.right = 'auto';
-        fab.style.top = `${Math.round(nextTop)}px`;
-    });
-
-    const endDrag = (e) => {
-        if (!dragging) return;
-        dragging = false;
-        fab.classList.remove('stbs-fab-dragging');
-        try { fab.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
-        if (moved) {
-            const rect = fab.getBoundingClientRect();
-            const side = (rect.left + rect.width / 2) < window.innerWidth / 2 ? 'left' : 'right';
-            const topPercent = Math.round((rect.top / Math.max(1, window.innerHeight)) * 100);
-            const s = getSettings();
-            s.fabPos = { side, topPercent: Math.max(8, Math.min(90, topPercent)) };
-            saveSettings();
-            applyFabPosition(fab);
-        } else {
-            openSettingsModal();
-        }
-        scheduleFabPeek(fab, 1500);
-    };
-
-    fab.addEventListener('pointerup', endDrag);
-    fab.addEventListener('pointercancel', endDrag);
-    window.addEventListener('resize', () => applyFabPosition(fab));
 }
 
 /* ==========================================================================
@@ -433,6 +382,7 @@ export function openSettingsModal() {
                     <span class="stbs-m-ver">${APP_VERSION}</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:6px;">
+                    <button type="button" class="stbs-hdr-qpill" id="stbs-hdr-qpill" style="display:none;" title="查看头像生成队列"></button>
                     <button type="button" class="stbs-icon-btn" id="stbs-fab-toggle" title="显示或隐藏悬浮入口"></button>
                     <div class="stbs-theme-group" role="group" aria-label="外观模式">
                         <button type="button" class="stbs-auto-btn" id="stbs-theme-auto" title="跟随系统外观">自动</button>
@@ -508,6 +458,8 @@ export function openSettingsModal() {
         if (e.target === modalOverlay && window.innerWidth <= 760) closeSettingsModal();
     });
     modalOverlay.querySelector('#stbs-m-close').onclick = closeSettingsModal;
+    modalOverlay.querySelector('#stbs-hdr-qpill').onclick = () => navigateTo('chars', 'queue');
+    syncHeaderQueuePill(getAvatarQueueSnapshot());
 
     modalOverlay.querySelector('#stbs-fab-toggle').onclick = () => {
         const s = getSettings();
@@ -760,6 +712,8 @@ function renderModalContent({ resetScroll = false } = {}) {
     } else if (activeMainTab === 'chars') {
         if (currentSub === 'mood') {
             renderCharsMoodPanel(body, { mode: eff, notify, onRerenderAll, renderModalContent });
+        } else if (currentSub === 'queue') {
+            renderAvatarQueueSub(body, { notify, renderModalContent });
         } else {
             const charProps = {
                 mode: eff,
@@ -781,6 +735,7 @@ function renderModalContent({ resetScroll = false } = {}) {
                 notify,
                 onRerenderAll,
                 renderModalContent,
+                onOpenQueueTab: () => navigateTo('chars', 'queue'),
             };
             if (currentSub === 'users') renderUsersUnifiedSub(body, charProps);
             else renderCharsUnifiedSub(body, charProps);

@@ -24,7 +24,7 @@ function countActiveByName(list) {
     return map;
 }
 
-export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, setPreviewChar, notify, onRerenderAll, renderModalContent }) {
+export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, setPreviewChar, notify, onRerenderAll, renderModalContent, onOpenQueueTab }) {
     const s = getSettings();
     const g = s.gender;
     const chatKey = getCurrentChatKey();
@@ -110,7 +110,7 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
             kind: 'character', cardKey: p.id, profile: p, displayName: p.name,
             dupActiveCount: dupCounts.get(normalizeName(p.name)) || 0, mode,
             expandedSet: expandedKeys, activeTabMap, isPreviewing: previewFocusChar === p.name,
-            ensureProfile: () => p, onSelectPreview: (nm) => setPreviewChar(nm),
+            ensureProfile: () => p, onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab,
             notify, onRerenderAll, renderModalContent,
         }));
     });
@@ -124,7 +124,7 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
                 if (!created) { created = createIdentityProfile('character', { name, isGlobal: false, chatKey }); expandedKeys.delete(ck); expandedKeys.add(created.id); }
                 return created;
             },
-            onSelectPreview: (nm) => setPreviewChar(nm), notify, onRerenderAll, renderModalContent,
+            onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab, notify, onRerenderAll, renderModalContent,
         }));
     });
     listEl.appendChild(createProfileCard({
@@ -132,11 +132,11 @@ export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, s
         displayName: s.demoProfile?.displayName || DEMO_CHAR_NAME, isDemo: true, mode,
         expandedSet: expandedKeys, activeTabMap, isPreviewing: !previewFocusChar || previewFocusChar === DEMO_CHAR_KEY,
         ensureProfile: () => { const cur = getSettings(); if (!cur.demoProfile) cur.demoProfile = createDemoCharacterOverride(); return cur.demoProfile; },
-        onSelectPreview: (nm) => setPreviewChar(nm), notify, onRerenderAll, renderModalContent,
+        onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab, notify, onRerenderAll, renderModalContent,
     }));
 }
 
-export function renderUsersUnifiedSub(body, { mode = 'dark', previewFocusChar, setPreviewChar, notify, onRerenderAll, renderModalContent }) {
+export function renderUsersUnifiedSub(body, { mode = 'dark', previewFocusChar, setPreviewChar, notify, onRerenderAll, renderModalContent, onOpenQueueTab }) {
     const s = getSettings();
     const chatKey = getCurrentChatKey();
     const personaName = String(getSTContext()?.name1 || '').trim() || 'User';
@@ -202,7 +202,7 @@ export function renderUsersUnifiedSub(body, { mode = 'dark', previewFocusChar, s
                 if (!created) { created = createIdentityProfile('user', { name: personaName, isGlobal: true, isPersonaBound: true }); expandedKeys.delete(ck); expandedKeys.add(created.id); }
                 return created;
             },
-            onSelectPreview: (nm) => setPreviewChar(nm), notify, onRerenderAll, renderModalContent,
+            onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab, notify, onRerenderAll, renderModalContent,
         }));
     }
     visibleSaved.forEach((p) => {
@@ -210,7 +210,7 @@ export function renderUsersUnifiedSub(body, { mode = 'dark', previewFocusChar, s
             kind: 'user', cardKey: p.id, profile: p, displayName: p.name,
             dupActiveCount: dupCounts.get(normalizeName(p.name)) || 0, mode,
             expandedSet: expandedKeys, activeTabMap, isPreviewing: previewFocusChar === p.name,
-            ensureProfile: () => p, onSelectPreview: (nm) => setPreviewChar(nm),
+            ensureProfile: () => p, onSelectPreview: (nm) => setPreviewChar(nm), onOpenQueueTab,
             notify, onRerenderAll, renderModalContent,
         }));
     });

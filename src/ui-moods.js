@@ -70,11 +70,15 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
         getSettings().moodAiIconSource = e.target.value; saveSettings();
     };
 
-    // 1) 手动映射 + AI 批量分桶
+    // 1) 手动映射 + AI 批量分桶（默认不铺屏，所有自定义词收纳至「管理映射」紧凑弹窗）
+    const entries = Object.entries(overrides);
     const mapCard = document.createElement('div');
     mapCard.className = 'stbs-card';
     mapCard.innerHTML = `
-        <div class="stbs-card-title"><span>自定义映射</span></div>
+        <div class="stbs-card-title">
+            <span>自定义映射</span>
+            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-mood-manage" ${entries.length === 0 ? 'disabled' : ''}>管理映射（${entries.length}）</button>
+        </div>
         <div class="stbs-row">
             <input class="stbs-input" id="stbs-mood-word" placeholder="输入单个或多个心情词（逗号/顿号分隔）" style="flex:1; min-width:160px;" />
             <select class="stbs-select" id="stbs-mood-bucket" style="width:auto; min-width:116px;">
@@ -85,7 +89,6 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
         </div>
         <div id="stbs-mood-ai-status" class="stbs-muted"></div>
         <div id="stbs-mood-ai-draft" style="display:none; flex-direction:column; gap:6px;"></div>
-        <div id="stbs-mood-list" style="display:flex; flex-direction:column; gap:6px;"></div>
     `;
     body.appendChild(mapCard);
 
@@ -178,60 +181,101 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
         }
     };
 
-    const listEl = mapCard.querySelector('#stbs-mood-list');
-    const entries = Object.entries(overrides);
-    if (entries.length === 0) {
-        listEl.innerHTML = '<div class="stbs-muted">暂无自定义映射</div>';
-    } else {
-        entries.forEach(([word, bid]) => {
-            const b = buckets.find((x) => x.id === bid);
-            const c = b ? (b[mode] || b.dark) : null;
-            const nk = normalizeIconMoodKey(word);
-            const icoVal = resolveMoodIcon(word, bid);
-            const row = document.createElement('div');
-            row.className = 'stbs-row stbs-rule-item';
-            if (c?.text) row.style.setProperty('--stbs-mood-text', c.text);
-            const left = document.createElement('div');
-            left.style.cssText = 'display:flex; align-items:center; gap:7px;';
-            const icoBtn = document.createElement('button');
-            icoBtn.type = 'button';
-            icoBtn.className = 'stbs-icp-btn';
-            icoBtn.title = '修改该词图标';
-            icoBtn.appendChild(createMoodIconElement(icoVal, word));
-            icoBtn.onclick = () => openMoodIconPicker({
-                currentIcon: getSettings().moodWordIcons?.[nk] || '',
-                title: `设置图标 · ${word}`,
-                notify,
-                onPick: (v) => {
-                    const cur = getSettings();
-                    if (!cur.moodWordIcons) cur.moodWordIcons = {};
-                    cur.moodWordIcons[nk] = v;
-                    saveSettings(); onRerenderAll(); renderModalContent();
-                },
-                onReset: () => {
-                    const cur = getSettings();
-                    if (cur.moodWordIcons) delete cur.moodWordIcons[nk];
-                    saveSettings(); onRerenderAll(); renderModalContent();
-                },
-            });
-            const txt = document.createElement('span');
-            txt.innerHTML = `<b>${escapeHtml(word)}</b> → ${escapeHtml(b ? b.name : bid)}`;
-            left.append(icoBtn, txt);
+    const openManageModal = () => {
+        let q = '';
+        let filterBid = '';
+        const mask = document.createElement('div');
+        mask.className = 'stbs-av-lightbox-mask';
+        if (document.documentElement.classList.contains('stbs-ui-theme-light')) mask.classList.add('stbs-ui-light');
+        mask.innerHTML = `
+            <div class="stbs-av-lightbox stbs-mmap-dlg" role="dialog" aria-label="自定义心情映射管理">
+                <div class="stbs-av-lightbox-head">
+                    <span class="stbs-av-lightbox-title" id="stbs-mm-title">自定义映射</span>
+                    <button type="button" class="stbs-av-lightbox-close" aria-label="关闭">×</button>
+                </div>
+                <div class="stbs-row" style="gap:6px;">
+                    <input class="stbs-input" id="stbs-mm-q" placeholder="搜索心情词…" style="flex:1;" />
+                    <select class="stbs-select" id="stbs-mm-b" style="width:auto; min-width:110px;">
+                        <option value="">全部色系</option>
+                        ${buckets.map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join('')}
+                    </select>
+                </div>
+                <div class="stbs-mmap-chips" id="stbs-mm-grid"></div>
+            </div>
+        `;
+        document.body.appendChild(mask);
+        const close = () => mask.remove();
+        mask.onclick = (e) => { if (e.target === mask) close(); };
+        mask.querySelector('.stbs-av-lightbox-close').onclick = close;
 
-            const del = document.createElement('button');
-            del.type = 'button';
-            del.className = 'stbs-btn stbs-btn-sm stbs-btn-danger';
-            del.textContent = '删除';
-            bindSoftConfirm(del, () => {
-                const cur = getSettings();
-                delete cur.moodOverrides[word];
-                if (cur.moodWordIcons) delete cur.moodWordIcons[nk];
-                saveSettings(); onRerenderAll(); renderModalContent();
+        const paintGrid = () => {
+            const curOverrides = getSettings().moodOverrides || {};
+            const allEntries = Object.entries(curOverrides);
+            mask.querySelector('#stbs-mm-title').textContent = `自定义映射（${allEntries.length}）`;
+            const list = allEntries.filter(([w, bid]) => {
+                if (filterBid && bid !== filterBid) return false;
+                if (q && !w.toLowerCase().includes(q.toLowerCase())) return false;
+                return true;
             });
-            row.append(left, del);
-            listEl.appendChild(row);
-        });
-    }
+            const grid = mask.querySelector('#stbs-mm-grid');
+            grid.innerHTML = '';
+            if (list.length === 0) {
+                grid.innerHTML = '<div class="stbs-muted" style="padding:18px 0; text-align:center; width:100%;">暂无匹配的自定义映射</div>';
+                return;
+            }
+            list.forEach(([word, bid]) => {
+                const b = buckets.find((x) => x.id === bid);
+                const c = b ? (b[mode] || b.dark) : null;
+                const nk = normalizeIconMoodKey(word);
+                const chip = document.createElement('span');
+                chip.className = 'stbs-mmap-chip';
+                if (c?.border) chip.style.borderColor = c.border;
+                if (c?.text) chip.style.setProperty('--stbs-mood-text', c.text);
+                const icoBtn = document.createElement('button');
+                icoBtn.type = 'button';
+                icoBtn.className = 'stbs-mmap-ico';
+                icoBtn.title = '修改图标';
+                icoBtn.appendChild(createMoodIconElement(resolveMoodIcon(word, bid), word));
+                icoBtn.onclick = () => openMoodIconPicker({
+                    currentIcon: getSettings().moodWordIcons?.[nk] || '',
+                    title: `设置图标 · ${word}`,
+                    notify,
+                    onPick: (v) => {
+                        const cur = getSettings();
+                        if (!cur.moodWordIcons) cur.moodWordIcons = {};
+                        cur.moodWordIcons[nk] = v;
+                        saveSettings(); onRerenderAll(); paintGrid();
+                    },
+                    onReset: () => {
+                        const cur = getSettings();
+                        if (cur.moodWordIcons) delete cur.moodWordIcons[nk];
+                        saveSettings(); onRerenderAll(); paintGrid();
+                    },
+                });
+                const lbl = document.createElement('span');
+                lbl.className = 'stbs-mmap-txt';
+                lbl.innerHTML = `<b>${escapeHtml(word)}</b><em>${escapeHtml(b ? b.name : bid)}</em>`;
+                const del = document.createElement('button');
+                del.type = 'button';
+                del.className = 'stbs-mmap-del';
+                del.title = '删除映射';
+                del.textContent = '×';
+                bindSoftConfirm(del, () => {
+                    const cur = getSettings();
+                    delete cur.moodOverrides[word];
+                    if (cur.moodWordIcons) delete cur.moodWordIcons[nk];
+                    saveSettings(); onRerenderAll(); renderModalContent(); paintGrid();
+                });
+                chip.append(icoBtn, lbl, del);
+                grid.appendChild(chip);
+            });
+        };
+        mask.querySelector('#stbs-mm-q').oninput = (e) => { q = e.target.value.trim(); paintGrid(); };
+        mask.querySelector('#stbs-mm-b').onchange = (e) => { filterBid = e.target.value; paintGrid(); };
+        paintGrid();
+    };
+    const manageBtn = mapCard.querySelector('#stbs-mood-manage');
+    if (manageBtn) manageBtn.onclick = openManageModal;
 
     // 2) 情绪色系样式管理（全局统一 / 按情绪独立 + AI 设计 + 单色系编辑 + 新建）
     const infoCard = document.createElement('div');

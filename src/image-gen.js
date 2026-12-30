@@ -164,7 +164,7 @@ async function decodeMetheusImageBase64(b64, w = 512, h = 512) {
     return new Blob([bytes], { type: 'image/png' });
 }
 
-async function runMetheusEngine(profile, fullPrompt, negPrompt, onProgress) {
+async function runMetheusEngine(profile, fullPrompt, negPrompt, onProgress, signal) {
     const url = String(profile.apiUrl || '/_metheus/img/generate').trim();
     const headers = { 'Content-Type': 'application/json', Accept: 'text/event-stream' };
     if ((profile.apiKey || '').trim()) headers['X-Metheus-Token'] = profile.apiKey.trim();
@@ -182,7 +182,7 @@ async function runMetheusEngine(profile, fullPrompt, negPrompt, onProgress) {
         cfg: Number(profile.cfg) || 5,
     };
 
-    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload) });
+    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload), signal });
     if (!res.ok) throw new Error(`Metheus 返回 HTTP ${res.status}`);
     const ct = (res.headers.get('content-type') || '').toLowerCase();
     if (ct.startsWith('image/')) return await res.blob();
@@ -195,44 +195,52 @@ async function runMetheusEngine(profile, fullPrompt, negPrompt, onProgress) {
 
     // SSE 流式读取进度与最终图片
     const reader = res.body.getReader();
+    const onAbort = () => { try { reader.cancel(); } catch { /* ignore */ } };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
     const decoder = new TextDecoder('utf-8');
     let buf = '';
     let finalImg = null;
     let imgW = reqW;
     let imgH = reqH;
-    while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true });
-        const lines = buf.split('\n');
-        buf = lines.pop() || '';
-        for (const ln of lines) {
-            if (!ln.startsWith('data:')) continue;
-            const raw = ln.slice(5).trim();
-            if (!raw || raw === '[DONE]') continue;
-            try {
-                const evt = JSON.parse(raw);
-                if (evt.type === 'progress' && typeof onProgress === 'function') {
-                    const pct = evt.percent != null ? evt.percent : (evt.progress != null ? evt.progress : (evt.step && (evt.total_steps || evt.total) ? Math.round((evt.step / (evt.total_steps || evt.total)) * 100) : null));
-                    onProgress(pct != null ? `生成中 ${pct}%` : '生成中…');
+    try {
+        while (true) {
+            if (signal?.aborted) { const ab = new Error('已终止'); ab.name = 'AbortError'; throw ab; }
+            const { done, value } = await reader.read();
+            if (done) break;
+            buf += decoder.decode(value, { stream: true });
+            const lines = buf.split('\n');
+            buf = lines.pop() || '';
+            for (const ln of lines) {
+                if (!ln.startsWith('data:')) continue;
+                const raw = ln.slice(5).trim();
+                if (!raw || raw === '[DONE]') continue;
+                try {
+                    const evt = JSON.parse(raw);
+                    if (evt.type === 'progress' && typeof onProgress === 'function') {
+                        const pct = evt.percent != null ? evt.percent : (evt.progress != null ? evt.progress : (evt.step && (evt.total_steps || evt.total) ? Math.round((evt.step / (evt.total_steps || evt.total)) * 100) : null));
+                        onProgress(pct != null ? `生成中 ${pct}%` : '生成中…', pct != null ? Number(pct) : null);
+                    }
+                    if (evt.type === 'error' || evt.error) throw new Error(evt.error || evt.message || 'Metheus 生成失败');
+                    const cand = evt.image || evt.base64 || evt.data || (evt.type === 'done' ? evt.result : null);
+                    if (typeof cand === 'string' && cand.length > 200) {
+                        finalImg = cand;
+                        if (evt.width) imgW = Number(evt.width);
+                        if (evt.height) imgH = Number(evt.height);
+                    }
+                } catch (e) {
+                    if (e.message && !e.message.includes('JSON')) throw e;
                 }
-                if (evt.type === 'error' || evt.error) throw new Error(evt.error || evt.message || 'Metheus 生成失败');
-                const cand = evt.image || evt.base64 || evt.data || (evt.type === 'done' ? evt.result : null);
-                if (typeof cand === 'string' && cand.length > 200) {
-                    finalImg = cand;
-                    if (evt.width) imgW = Number(evt.width);
-                    if (evt.height) imgH = Number(evt.height);
-                }
-            } catch (e) {
-                if (e.message && !e.message.includes('JSON')) throw e;
             }
         }
+    } finally {
+        if (signal) signal.removeEventListener('abort', onAbort);
     }
+    if (signal?.aborted) { const ab = new Error('已终止'); ab.name = 'AbortError'; throw ab; }
     if (!finalImg) throw new Error('Metheus 流结束但未收到图片数据');
     return decodeMetheusImageBase64(finalImg, imgW, imgH);
 }
 
-async function runOpenAiImageEngine(profile, fullPrompt) {
+async function runOpenAiImageEngine(profile, fullPrompt, signal) {
     let base = String(profile.apiUrl || '').trim().replace(/\/+$/, '');
     if (!base) throw new Error('请先填写 OpenAI 兼容生图接口地址');
     const url = /\/images\/generations$/i.test(base)
@@ -244,6 +252,7 @@ async function runOpenAiImageEngine(profile, fullPrompt) {
     const res = await fetch(url, {
         method: 'POST',
         headers,
+        signal,
         body: JSON.stringify({
             model: profile.model || 'gpt-image-1',
             prompt: fullPrompt,
@@ -257,14 +266,14 @@ async function runOpenAiImageEngine(profile, fullPrompt) {
     const item = j?.data?.[0];
     if (item?.b64_json) return base64ToBlob(item.b64_json);
     if (item?.url) {
-        const imgRes = await fetch(item.url);
+        const imgRes = await fetch(item.url, { signal });
         if (!imgRes.ok) throw new Error(`下载图片失败 HTTP ${imgRes.status}`);
         return await imgRes.blob();
     }
     throw new Error('接口未返回图片数据');
 }
 
-async function runNaiEngine(profile, fullPrompt, negPrompt) {
+async function runNaiEngine(profile, fullPrompt, negPrompt, signal) {
     const url = String(profile.apiUrl || '').trim();
     if (!url) throw new Error('请先填写第三方 NovelAI 接口地址');
     const headers = { 'Content-Type': 'application/json' };
@@ -287,7 +296,7 @@ async function runNaiEngine(profile, fullPrompt, negPrompt) {
             qualityToggle: true,
         },
     };
-    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal });
     if (!res.ok) throw new Error(`NovelAI 接口返回 HTTP ${res.status}`);
     const ct = (res.headers.get('content-type') || '').toLowerCase();
     if (ct.startsWith('image/')) return await res.blob();
@@ -295,14 +304,14 @@ async function runNaiEngine(profile, fullPrompt, negPrompt) {
         const j = await res.json();
         const img = j.image || j.base64 || j.data?.[0]?.b64_json;
         if (img) return base64ToBlob(img);
-        if (j.url) return await (await fetch(j.url)).blob();
+        if (j.url) return await (await fetch(j.url, { signal })).blob();
         throw new Error('NovelAI JSON 响应中未找到图片');
     }
     const buf = await res.arrayBuffer();
     return await extractFirstImageFromZip(buf);
 }
 
-async function imageSourceToBlob(src) {
+async function imageSourceToBlob(src, signal) {
     const raw = String(src || '').trim();
     if (!raw) throw new Error('生图结果为空');
     if (raw.startsWith('data:image/')) {
@@ -310,7 +319,7 @@ async function imageSourceToBlob(src) {
         return base64ToBlob(raw, mimeMatch ? mimeMatch[1] : 'image/png');
     }
     if (/^(?:https?:|blob:|\/)/i.test(raw)) {
-        const r = await fetch(raw);
+        const r = await fetch(raw, { signal });
         if (!r.ok) throw new Error(`拉取图片失败 HTTP ${r.status}`);
         return await r.blob();
     }
@@ -368,7 +377,14 @@ export function detectZhihuijiStatus() {
     };
 }
 
-async function runBaibaiEngine(profile, fullPrompt, negPrompt, onProgress) {
+function makeAbortError() {
+    const err = new Error('已终止');
+    err.name = 'AbortError';
+    return err;
+}
+
+async function runBaibaiEngine(profile, fullPrompt, negPrompt, onProgress, signal) {
+    if (signal?.aborted) throw makeAbortError();
     const api = globalThis.STBaiBaiImage;
     if (!api || typeof api.generate !== 'function') {
         throw new Error('未检测到柏宝绘扩展（ST-BaiBai-Image），请先在酒馆安装并启用');
@@ -388,7 +404,7 @@ async function runBaibaiEngine(profile, fullPrompt, negPrompt, onProgress) {
     };
     const w = Number(profile.width) || 832;
     const h = Number(profile.height) || 832;
-    const res = await api.generate(
+    const genPromise = api.generate(
         {
             prompt: fullPrompt,
             nl: profile.promptStyle === 'natural' ? fullPrompt : '',
@@ -398,16 +414,29 @@ async function runBaibaiEngine(profile, fullPrompt, negPrompt, onProgress) {
         },
         {
             onProgress: (p) => {
+                if (signal?.aborted) return;
                 if (typeof onProgress === 'function' && p?.phase) {
                     onProgress(phaseText[p.phase] || '柏宝绘生成中…');
                 }
             },
         },
     );
-    return await imageSourceToBlob(res?.dataUrl || res?.path || '');
+    const res = signal
+        ? await new Promise((resolve, reject) => {
+            const onAbort = () => reject(makeAbortError());
+            signal.addEventListener('abort', onAbort, { once: true });
+            genPromise.then(
+                (v) => { signal.removeEventListener('abort', onAbort); resolve(v); },
+                (e) => { signal.removeEventListener('abort', onAbort); reject(e); },
+            );
+        })
+        : await genPromise;
+    if (signal?.aborted) throw makeAbortError();
+    return await imageSourceToBlob(res?.dataUrl || res?.path || '', signal);
 }
 
-async function runZhihuijiEngine(profile, fullPrompt, onProgress) {
+async function runZhihuijiEngine(profile, fullPrompt, onProgress, signal) {
+    if (signal?.aborted) throw makeAbortError();
     const st = detectZhihuijiStatus();
     if (!st.ready) {
         throw new Error(st.installed ? st.detail : '未检测到智绘姬扩展（st-chatu8），请先在酒馆安装并启用');
@@ -422,9 +451,12 @@ async function runZhihuijiEngine(profile, fullPrompt, onProgress) {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
+            if (signal) signal.removeEventListener('abort', onAbort);
             if (typeof bus.removeListener === 'function') bus.removeListener('generate-image-response', onResp);
             else if (typeof bus.off === 'function') bus.off('generate-image-response', onResp);
         };
+        const onAbort = () => { cleanup(); reject(makeAbortError()); };
+        if (signal) signal.addEventListener('abort', onAbort, { once: true });
         const onResp = async (data) => {
             if (!data || data.id !== reqId) return;
             cleanup();
@@ -433,7 +465,7 @@ async function runZhihuijiEngine(profile, fullPrompt, onProgress) {
                 return;
             }
             try {
-                resolve(await imageSourceToBlob(data.imageData || data.image || data.url || ''));
+                resolve(await imageSourceToBlob(data.imageData || data.image || data.url || '', signal));
             } catch (err) {
                 reject(err);
             }
@@ -453,20 +485,26 @@ async function runZhihuijiEngine(profile, fullPrompt, onProgress) {
     });
 }
 
-/**
- * 统一调用指定生图引擎生成头像 Blob（自动拼接固定正向头部词 + 固定反向提示词）
- */
-export async function generateAvatarImage({ profileId = '', prompt = '', negativePrompt = '', skipHead = false, onProgress = null }) {
+export function composeAvatarImagePrompts({ profileId = '', prompt = '', negativePrompt = '', skipHead = false }) {
     const profile = getImageProfileById(profileId);
     const sep = profile.promptStyle === 'tags' ? ', ' : ' ';
     const fullPrompt = [skipHead ? '' : profile.headPrompt, prompt].map((s) => String(s || '').trim()).filter(Boolean).join(sep);
     const fullNeg = [skipHead ? '' : profile.negativePrompt, negativePrompt].map((s) => String(s || '').trim()).filter(Boolean).join(sep);
+    return { profile, fullPrompt, fullNeg };
+}
+
+/**
+ * 统一调用指定生图引擎生成头像 Blob（自动拼接固定正向头部词 + 固定反向提示词，支持 AbortSignal 真中断）
+ */
+export async function generateAvatarImage({ profileId = '', prompt = '', negativePrompt = '', skipHead = false, onProgress = null, signal = null }) {
+    const { profile, fullPrompt, fullNeg } = composeAvatarImagePrompts({ profileId, prompt, negativePrompt, skipHead });
     if (!fullPrompt) throw new Error('生图提示词不能为空');
+    if (signal?.aborted) throw makeAbortError();
 
     if (typeof onProgress === 'function') onProgress('正在请求生图…');
-    if (profile.engine === 'baibai') return await runBaibaiEngine(profile, fullPrompt, fullNeg, onProgress);
-    if (profile.engine === 'zhihuiji') return await runZhihuijiEngine(profile, fullPrompt, onProgress);
-    if (profile.engine === 'openai') return await runOpenAiImageEngine(profile, fullPrompt);
-    if (profile.engine === 'nai') return await runNaiEngine(profile, fullPrompt, fullNeg);
-    return await runMetheusEngine(profile, fullPrompt, fullNeg, onProgress);
+    if (profile.engine === 'baibai') return await runBaibaiEngine(profile, fullPrompt, fullNeg, onProgress, signal);
+    if (profile.engine === 'zhihuiji') return await runZhihuijiEngine(profile, fullPrompt, onProgress, signal);
+    if (profile.engine === 'openai') return await runOpenAiImageEngine(profile, fullPrompt, signal);
+    if (profile.engine === 'nai') return await runNaiEngine(profile, fullPrompt, fullNeg, signal);
+    return await runMetheusEngine(profile, fullPrompt, fullNeg, onProgress, signal);
 }

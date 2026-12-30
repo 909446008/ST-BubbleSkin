@@ -15,7 +15,6 @@ import { resolveAvatarImageUrl, suggestAliasesWithAI } from './aliases.js';
 import { splitAliasInput, renameIdentityProfile, deleteIdentityProfile } from './profiles.js';
 import { getChatCharacterInfo, saveManualCharacterNote, syncExternalCharacterInfo, getActiveChatIdStrict } from './external-memory.js';
 import { renderCharacterAvatarSection, mountThumbImg } from './ui-char-avatars.js';
-import { renderMoodPortraitPanel } from './ui-mood-portrait.js';
 import { rerollCharacterTrueRandom, openCharPalettePicker, openCharStylePicker, openCharMotionPicker } from './ui-char-pickers.js';
 
 const ICO_DICE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/></svg>';
@@ -42,6 +41,7 @@ export function createProfileCard({
     ensureProfile,
     onSelectPreview,
     onDeleted,
+    onOpenQueueTab = null,
     notify,
     onRerenderAll,
     renderModalContent,
@@ -161,8 +161,17 @@ export function createProfileCard({
 
         const pane = detail.querySelector('.stbs-char-pane');
         if (curTab === 'avatar') {
-            renderMoodPortraitPanel(pane, { norm: isDemo ? DEMO_CHAR_KEY : normalizeName(displayName), displayName, ensureOv: ensureProfile, notify, genderText: (ov.gender || gInfo.gender) === 'female' ? '女性' : ((ov.gender || gInfo.gender) === 'male' ? '男性' : '未知'), onChanged: (rr) => { if (rr && !isDemo) onRerenderAll(); renderModalContent(); } });
-            renderCharacterAvatarSection(pane, { norm: isDemo ? DEMO_CHAR_KEY : normalizeName(displayName), displayName, ensureOv: ensureProfile, notify, onChanged: () => { if (!isDemo) onRerenderAll(); renderModalContent(); } });
+            renderCharacterAvatarSection(pane, {
+                kind: isDemo ? 'demo' : kind,
+                profile: ov,
+                norm: isDemo ? DEMO_CHAR_KEY : normalizeName(displayName),
+                displayName,
+                genderText: (ov.gender || gInfo.gender) === 'female' ? '女性' : ((ov.gender || gInfo.gender) === 'male' ? '男性' : '未知'),
+                ensureOv: ensureProfile,
+                notify,
+                onOpenQueueTab,
+                onChanged: () => { if (!isDemo) onRerenderAll(); renderModalContent(); },
+            });
         } else if (curTab === 'info' && !isDemo) {
             const hasChat = Boolean(getActiveChatIdStrict());
             const info = getChatCharacterInfo(displayName);

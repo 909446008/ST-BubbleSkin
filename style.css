@@ -4150,3 +4150,316 @@ html.stbs-ui-theme-light .stbs-dup-badge {
     white-space: pre-wrap;
     color: var(--stbs-ui-text);
 }
+
+/* ---------- 悬浮球：水波液位上涨进度 + 球心计数 + 温和完成绿点 + 手机防误触休眠 ---------- */
+#stbs-fab {
+    overflow: visible;
+}
+#stbs-fab.stbs-fab-mob-idle:not(.stbs-fab-dragging) {
+    opacity: 0.72;
+    transform: scale(0.92);
+}
+#stbs-fab .stbs-fab-liquid {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+}
+#stbs-fab.stbs-fab-busy .stbs-fab-liquid {
+    opacity: 1;
+}
+#stbs-fab .stbs-fab-wave {
+    position: absolute;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    top: calc(100% - var(--stbs-fill, 0%));
+    border-radius: 42%;
+    background: linear-gradient(180deg, rgba(139, 92, 246, 0.72), rgba(99, 102, 241, 0.92));
+    transition: top 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: stbs-fab-wave-spin 4.6s linear infinite;
+}
+#stbs-fab .stbs-fab-wave-b {
+    border-radius: 38%;
+    background: rgba(56, 189, 248, 0.42);
+    animation: stbs-fab-wave-spin 6.4s linear infinite reverse;
+}
+@keyframes stbs-fab-wave-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+#stbs-fab .stbs-fab-icon,
+#stbs-fab .stbs-fab-count {
+    position: relative;
+    z-index: 1;
+    line-height: 1;
+    pointer-events: none;
+}
+#stbs-fab .stbs-fab-count {
+    display: none;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #fff;
+    text-shadow: 0 1px 3px rgba(15, 23, 42, 0.55);
+}
+#stbs-fab.stbs-fab-busy .stbs-fab-icon { display: none; }
+#stbs-fab.stbs-fab-busy .stbs-fab-count { display: block; }
+#stbs-fab.stbs-fab-busy {
+    opacity: 1 !important;
+    border-color: rgba(139, 92, 246, 0.85) !important;
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.24), 0 6px 18px rgba(76, 29, 149, 0.35);
+}
+#stbs-fab .stbs-fab-dot {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    z-index: 3;
+    opacity: 0;
+    transform: scale(0.4);
+    pointer-events: none;
+    border: 2px solid var(--stbs-ui-bg, #141722);
+    transition: opacity 0.28s ease, transform 0.28s ease;
+}
+#stbs-fab .stbs-fab-dot.is-ok {
+    opacity: 1;
+    transform: scale(1);
+    background: #22c55e;
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.65);
+}
+#stbs-fab .stbs-fab-dot.is-warn {
+    opacity: 1;
+    transform: scale(1);
+    background: #f59e0b;
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.6);
+}
+.stbs-hdr-qpill {
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(139, 92, 246, 0.52);
+    background: rgba(139, 92, 246, 0.16);
+    color: var(--stbs-ui-title);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.stbs-hdr-qpill:hover { background: rgba(139, 92, 246, 0.28); }
+
+/* ---------- 头像生图入口栏 + 轻量生图工坊浮层 ---------- */
+.stbs-av-gen-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+.stbs-av-gen-bar .stbs-btn {
+    justify-content: center;
+    font-weight: 600;
+}
+.stbs-studio-dlg {
+    width: min(540px, calc(100vw - 24px));
+    max-height: min(84vh, 720px);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.stbs-studio-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+.stbs-studio-live {
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--stbs-ui-border-soft);
+}
+
+/* ---------- 头像队列极简单行 + 状态胶囊 + 详情 ---------- */
+.stbs-aq-row {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 7px 9px;
+    border-radius: 10px;
+    background: var(--stbs-ui-sub);
+    border: 1px solid var(--stbs-ui-border-soft);
+}
+.stbs-aq-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.stbs-aq-thumb {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--stbs-ui-muted);
+    background: var(--stbs-ui-input);
+    background-size: cover;
+    background-position: center;
+    border: 1px solid var(--stbs-ui-border-soft);
+}
+.stbs-aq-thumb.has-img { cursor: pointer; }
+.stbs-aq-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+.stbs-aq-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--stbs-ui-title);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.stbs-aq-acts {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 auto;
+}
+.stbs-aq-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+.stbs-aq-pill.is-queued { background: rgba(148, 163, 184, 0.16); color: var(--stbs-ui-muted); }
+.stbs-aq-pill.is-running { background: rgba(139, 92, 246, 0.22); color: #a78bfa; animation: stbs-aq-pulse 1.5s ease-in-out infinite; }
+.stbs-aq-pill.is-ok { background: rgba(34, 197, 94, 0.16); color: #22c55e; }
+.stbs-aq-pill.is-abort { background: rgba(245, 158, 11, 0.16); color: #f59e0b; }
+.stbs-aq-pill.is-err { background: rgba(239, 68, 68, 0.16); color: #f87171; }
+html.stbs-ui-theme-light .stbs-aq-pill.is-running { color: #6d28d9; }
+html.stbs-ui-theme-light .stbs-aq-pill.is-ok { color: #15803d; }
+html.stbs-ui-theme-light .stbs-aq-pill.is-abort { color: #b45309; }
+html.stbs-ui-theme-light .stbs-aq-pill.is-err { color: #dc2626; }
+@keyframes stbs-aq-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.58; }
+}
+.stbs-aq-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 7px;
+    border-top: 1px solid var(--stbs-ui-border-soft);
+    font-size: 11.5px;
+}
+.stbs-aq-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    color: var(--stbs-ui-muted);
+}
+.stbs-aq-err {
+    padding: 6px 8px;
+    border-radius: 7px;
+    background: rgba(239, 68, 68, 0.10);
+    color: #ef4444;
+    word-break: break-word;
+}
+.stbs-aq-pbox {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.stbs-aq-ptext {
+    padding: 6px 8px;
+    border-radius: 7px;
+    background: var(--stbs-ui-input);
+    border: 1px solid var(--stbs-ui-border-soft);
+    color: var(--stbs-ui-text);
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 120px;
+    overflow-y: auto;
+}
+
+/* ---------- 紧凑自定义心情映射弹窗与微胶囊 ---------- */
+.stbs-mmap-dlg {
+    width: min(560px, calc(100vw - 24px));
+    max-height: min(80vh, 660px);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.stbs-mmap-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    overflow-y: auto;
+    padding: 2px 1px;
+    max-height: 56vh;
+}
+.stbs-mmap-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 6px 3px 5px;
+    border-radius: 999px;
+    background: var(--stbs-ui-sub);
+    border: 1px solid var(--stbs-ui-border);
+    font-size: 12px;
+    line-height: 1.25;
+}
+.stbs-mmap-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+}
+.stbs-mmap-txt {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.stbs-mmap-txt em {
+    font-style: normal;
+    font-size: 11px;
+    color: var(--stbs-ui-muted);
+}
+.stbs-mmap-del {
+    border: none;
+    background: transparent;
+    color: var(--stbs-ui-muted);
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1;
+    padding: 1px 4px;
+    border-radius: 999px;
+}
+.stbs-mmap-del:hover { color: #ef4444; background: rgba(239, 68, 68, 0.12); }

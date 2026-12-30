@@ -9,8 +9,8 @@ import { getAllMotions } from './motion.js';
 import { resolveGender } from './gender.js';
 import { injectCustomStylesCss } from './styles.js';
 import { renderVisualStyleEditor } from './style-editor.js';
-import { buildAvatarPromptWithAI, generateAvatarImage } from './image-gen.js';
-import { saveAvatarBlob, deleteAvatarBlob, isIdbRef, idbRefToKey, collectUsedAvatarRefs, resolveIdbAvatarUrl } from './avatar-store.js';
+import { isIdbRef, resolveIdbAvatarUrl } from './avatar-store.js';
+import { enqueueAvatarTasks } from './avatar-queue.js';
 import { openAvatarLightbox } from './ui-avatar-lightbox.js';
 
 let quickPop = null;
@@ -126,21 +126,22 @@ function openQuickPopover(bubble, rect, displayName, norm, { getEffectiveThemeMo
         saveSettings(); onRerenderAll(); closeQuickPopover(); notify(`已拆分「${displayName}」`);
     };
     pop.querySelector('#stbs-qp-avatar').onchange = (ev) => { const t = ensureOv(); const u = ev.target.value.trim(); if (u) t.avatarUrl = u; else delete t.avatarUrl; saveSettings(); onRerenderAll(); };
-    pop.querySelector('#stbs-qp-gen-av').onclick = async (e) => {
-        const btn = e.currentTarget; const stEl = pop.querySelector('#stbs-qp-gen-status');
-        btn.disabled = true; stEl.textContent = 'AI 编写头像提示词…';
-        try {
-            const promptText = await buildAvatarPromptWithAI({ norm, displayName, moodName: bubble.dataset.stbsMood || '平静自然' });
-            const blob = await generateAvatarImage({ prompt: promptText, onProgress: (m) => { stEl.textContent = m; } });
-            const ref = await saveAvatarBlob(`main_${norm}_${Date.now().toString(36)}`, blob);
-            const target = ensureOv(); const oldMain = target.avatarUrl; const oldMood = moodBkt ? target.moodAvatars?.[moodBkt] : '';
-            target.avatarUrl = ref;
-            if (moodBkt) { if (!target.moodAvatars) target.moodAvatars = {}; target.moodAvatars[moodBkt] = ref; }
-            saveSettings();
-            const used = collectUsedAvatarRefs(getSettings()); const locked = new Set(getSettings().lockedAvatarKeys || []);
-            for (const o of [oldMain, oldMood]) { if (isIdbRef(o) && !used.has(o) && !locked.has(idbRefToKey(o))) await deleteAvatarBlob(o); }
-            onRerenderAll(); stEl.textContent = '头像已更新'; notify(`已生成「${displayName}」头像`, 'success');
-        } catch (err) { stEl.textContent = `失败：${err.message}`; notify(err.message, 'error'); } finally { btn.disabled = false; }
+    pop.querySelector('#stbs-qp-gen-av').onclick = () => {
+        const stEl = pop.querySelector('#stbs-qp-gen-status');
+        enqueueAvatarTasks([{
+            targetKind: bubble.dataset.stbsIsUser === '1' ? 'user' : 'character',
+            targetProfileId: bubble.dataset.stbsProfileId || '',
+            targetNorm: norm,
+            targetName: displayName,
+            slotId: moodBkt || '__main__',
+            slotLabel: bubble.dataset.stbsMood || '主头像',
+            alsoSetMain: Boolean(moodBkt),
+            autoPlace: true,
+            prompt: '',
+            aiWriteIfEmpty: true,
+            moodName: bubble.dataset.stbsMood || '平静自然',
+        }]);
+        stEl.textContent = '已加入后台生图队列，可随时关闭';
     };
     pop.querySelector('#stbs-qp-custom-style').onclick = () => {
         const slot = pop.querySelector('#stbs-qp-custom-slot');
