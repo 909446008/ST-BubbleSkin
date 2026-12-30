@@ -8,6 +8,8 @@
 
 ![桌面端对话气泡示例](docs/screenshots/desktop-chat.png)
 
+<img src="docs/screenshots/example-bubbles.png" width="360" alt="林晚（示例）与沈砚（示例）的示例对话" />
+
 ---
 
 ## 安装与快速启用
