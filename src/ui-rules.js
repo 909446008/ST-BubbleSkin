@@ -112,22 +112,6 @@ export function renderRulesPromptSub(body, deps) {
 export function renderRulesSingleGroupSub(body, title, groupKey, badge, deps) {
     const rg = getSettings().ruleGroups;
     const list = rg[groupKey] || [];
-    const blkList = rg.blockRules || [];
-    const doRestoreStd = () => {
-        restoreStandardRuleOnly();
-        deps.triggerRuleReparse();
-        deps.renderModalContent();
-    };
-
-    if (blkList.length > 0) {
-        const blkCard = document.createElement('div');
-        blkCard.className = 'stbs-card';
-        blkCard.innerHTML = `<div class="stbs-card-title"><span>通用多行块规则（对白 / 心声共用）</span><button type="button" class="stbs-btn stbs-btn-sm" id="stbs-sg-restore-std">恢复标准规则</button></div>`;
-        blkList.forEach((r) => blkCard.appendChild(createBlockRuleItem(r, rg, deps)));
-        blkCard.querySelector('#stbs-sg-restore-std').onclick = doRestoreStd;
-        body.appendChild(blkCard);
-    }
-
     const card = document.createElement('div');
     card.className = 'stbs-card';
     card.innerHTML = `
@@ -135,12 +119,9 @@ export function renderRulesSingleGroupSub(body, title, groupKey, badge, deps) {
             <span>${title}</span>
             <div style="display:flex; gap:6px;">
                 <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary stbs-add-rule">+ 添加规则</button>
-                ${blkList.length === 0 ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-sg-restore-std2">恢复标准规则</button>' : ''}
             </div>
         </div>
     `;
-    const r2 = card.querySelector('.stbs-sg-restore-std2');
-    if (r2) r2.onclick = doRestoreStd;
 
     list.forEach((r) => {
         const el = document.createElement('div');
@@ -236,17 +217,22 @@ export function renderRulesSingleGroupSub(body, title, groupKey, badge, deps) {
 
 export function renderRulesBlockAndTestSub(body, deps) {
     const rg = getSettings().ruleGroups;
+    const aiSlot = document.createElement('div');
+    aiSlot.id = 'stbs-rules-ai-format-slot';
+    body.appendChild(aiSlot);
+
     const blockCard = document.createElement('div');
     blockCard.className = 'stbs-card';
     blockCard.innerHTML = `
         <div class="stbs-card-title">
             <span>多行块规则</span>
-            <div style="display:flex; gap:6px;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-add-block">+ 添加块规则</button>
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-rules-ai-fmt">AI 生成格式</button>
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-rules-restore-std">恢复标准规则</button>
             </div>
         </div>
-        <div class="stbs-muted">用于跨多行书写的对白或心声（由“开始行”与“结束行”包裹）。</div>
+        <div class="stbs-muted">用于跨多行书写的对白或心声（由开始行与结束行包裹）。</div>
     `;
     (rg.blockRules || []).forEach((r) => blockCard.appendChild(createBlockRuleItem(r, rg, deps)));
     blockCard.querySelector('#stbs-add-block').onclick = () => {
@@ -287,11 +273,9 @@ export function renderRulesBlockAndTestSub(body, deps) {
         restoreStandardRuleOnly();
         deps.triggerRuleReparse(); deps.renderModalContent();
     };
+    blockCard.querySelector('#stbs-rules-ai-fmt').onclick = () => {
+        if (aiSlot.innerHTML) { aiSlot.innerHTML = ''; return; }
+        deps.openInlineAiFormat?.(aiSlot);
+    };
     body.appendChild(blockCard);
-
-    const testCard = document.createElement('div');
-    testCard.className = 'stbs-card';
-    testCard.innerHTML = `<div class="stbs-card-title"><span>解析测试</span><button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-open-canvas-edit">在预览区编辑测试</button></div><div class="stbs-muted">右侧预览画布已实时使用当前全部规则解析，可随时点击「编辑样例」贴入任意文本验证。</div>`;
-    body.appendChild(testCard);
-    testCard.querySelector('#stbs-open-canvas-edit').onclick = () => deps.openCanvasSampleEditor();
 }

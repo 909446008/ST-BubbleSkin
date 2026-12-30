@@ -19,7 +19,6 @@ import {
     validatePalette,
     normalizeImportedPalette,
     exportPalettePackJson,
-    generatePalettesWithAI,
 } from './palettes.js';
 import {
     getAllMotions,
@@ -27,14 +26,7 @@ import {
 } from './motion.js';
 import {
     injectCustomStylesCss,
-    saveCustomStyleRecipe,
-    generateStyleWithAI,
 } from './styles.js';
-import {
-    generateFormatAndRulesWithAI,
-    applyFormatBundleRules,
-    copyTextToClipboard,
-} from './prompt-studio.js';
 import {
     getAiConfigSummary,
 } from './ai-client.js';
@@ -45,9 +37,11 @@ import {
 import { bindPanelGestures } from './panel-gestures.js';
 import { renderCharsUnifiedSub, renderUsersUnifiedSub } from './ui-characters.js';
 import { renderCharsMoodSub as renderCharsMoodPanel } from './ui-moods.js';
-import { renderAvatarQueueSub } from './ui-avatar-queue.js';
 import { bindAvatarQueueHooks, subscribeAvatarQueue, getAvatarQueueSnapshot } from './avatar-queue.js';
-import { patchAvatarQueueRowsInPlace } from './ui-avatar-queue.js';
+import { openQueueDrawer, refreshQueueDrawer, closeQueueDrawer, isQueueDrawerOpen } from './ui-queue-drawer.js';
+import { renderInlineAiStyleCard, renderInlineAiPaletteCard, renderInlineAiFormatCard, getAiStyleDraft } from './ui-ai-inline.js';
+import { enhanceBubbleSelects, closeActiveBubbleSelect } from './ui-select.js';
+import { emitBridgeEvent } from './bridge.js';
 import { mountFab, updateFabQueueVisual, flashFabDoneDot } from './ui-fab.js';
 import { renderAiModelHubSub as renderAiModelPanel } from './ui-models.js';
 import { renderAiImageEngineSub } from './ui-image-gen.js';
@@ -64,7 +58,7 @@ import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTes
 import { renderTtsSettingsCard } from './ui-tts.js';
 import { getTtsConfig } from './tts.js';
 
-const APP_VERSION = 'v2.30.5';
+const APP_VERSION = 'v2.31.0';
 
 const MAIN_TABS = [
     {
@@ -86,7 +80,7 @@ const MAIN_TABS = [
             { id: 'prompt', label: '提示词' },
             { id: 'dlg', label: '对白' },
             { id: 'tht', label: '心声' },
-            { id: 'block_test', label: '多行与测试' },
+            { id: 'block_test', label: '多行与格式' },
         ],
     },
     {
@@ -97,7 +91,6 @@ const MAIN_TABS = [
             { id: 'list', label: '角色列表' },
             { id: 'users', label: '用户映射' },
             { id: 'mood', label: '心情色标' },
-            { id: 'queue', label: '头像队列' },
         ],
     },
     {
@@ -109,9 +102,6 @@ const MAIN_TABS = [
             { id: 'image', label: '生图' },
             { id: 'tts', label: '语音' },
             { id: 'prompts', label: '提示词' },
-            { id: 'style', label: '样式' },
-            { id: 'palette', label: '配色' },
-            { id: 'format', label: '格式' },
         ],
     },
 ];
@@ -131,11 +121,9 @@ let mobileCanvasCollapsed = true;
 let cleanupGestures = null;
 let queueUiSyncTimer = null;
 
-let aiStyleDraft = null;
 let manualStyleDraft = null;
 let aiStylePreviewPaletteIdx = 0;
-let aiPaletteDrafts = [];
-let aiFormatDraft = null;
+let toastTimer = null;
 
 let previewFilter = 'all'; // all | dialogue | thought
 let previewEditorOpen = false;
@@ -150,16 +138,29 @@ let paletteSearch = '';
 let paletteFilter = 'all'; // all | enabled | custom
 
 function notify(msg, type = 'info') {
-    // 常规操作保持安静，不轰炸酒馆 toastr；仅在明确报错时提醒用户
+    const text = String(msg || '').trim();
+    if (!text) return;
     if (type === 'error') {
         try {
             if (typeof globalThis.toastr !== 'undefined' && typeof globalThis.toastr.error === 'function') {
-                globalThis.toastr.error(msg, 'BubbleSkin');
-                return;
+                globalThis.toastr.error(text, 'BubbleSkin');
             }
         } catch { /* ignore */ }
     }
-    console.log(`[ST-BubbleSkin][${type}]`, msg);
+    const host = modalOverlay?.querySelector('#stbs-modal');
+    if (host) {
+        let el = host.querySelector('#stbs-inline-toast');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'stbs-inline-toast';
+            el.className = 'stbs-inline-toast';
+            host.appendChild(el);
+        }
+        el.textContent = text;
+        el.className = `stbs-inline-toast is-show is-${type}`;
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { el.classList.remove('is-show'); }, type === 'error' ? 3200 : 2100);
+    }
 }
 
 function downloadJson(filename, dataObj) {
@@ -217,14 +218,12 @@ export function initUI({ rerenderAll }) {
     subscribeAvatarQueue((snap) => {
         updateFabQueueVisual(snap);
         syncHeaderQueuePill(snap);
-        if (modalOverlay && activeMainTab === 'chars' && activeSubByMain.chars === 'queue') {
-            // 优先原地更新进度文字与百分比，避免整面板重绘导致悬浮按钮反复销毁重建（图标闪烁）
-            if (patchAvatarQueueRowsInPlace(snap)) return;
+        if (isQueueDrawerOpen()) {
             if (queueUiSyncTimer) clearTimeout(queueUiSyncTimer);
             queueUiSyncTimer = setTimeout(() => {
                 queueUiSyncTimer = null;
-                if (modalOverlay && activeMainTab === 'chars' && activeSubByMain.chars === 'queue') renderModalContent();
-            }, 120);
+                refreshQueueDrawer(snap);
+            }, 90);
         }
     });
     updateFabQueueVisual(getAvatarQueueSnapshot());
@@ -315,20 +314,12 @@ function mountDrawerEntry() {
                 <div class="stbs-drawer-box">
                     <div style="display:flex; gap:8px; flex-wrap:wrap;">
                         <button type="button" class="menu_button" id="stbs-drawer-open">打开设置</button>
-                        <button type="button" class="menu_button" id="stbs-drawer-toggle-fab">显示/隐藏悬浮入口</button>
                     </div>
                 </div>
             </div>
         `;
         container.appendChild(wrap);
         wrap.querySelector('#stbs-drawer-open').addEventListener('click', () => openSettingsModal());
-        wrap.querySelector('#stbs-drawer-toggle-fab').addEventListener('click', () => {
-            const s = getSettings();
-            s.fabVisible = !s.fabVisible;
-            saveSettings();
-            syncFabVisibility();
-            notify(s.fabVisible ? '已显示悬浮入口' : '已隐藏悬浮入口');
-        });
     };
     tryInject();
     setTimeout(tryInject, 2500);
@@ -337,13 +328,6 @@ function mountDrawerEntry() {
 /* ==========================================================================
  * 4. 设置面板
  * ========================================================================== */
-function getSunMoonSvg(effMode) {
-    if (effMode === 'light') {
-        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>';
-    }
-    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/></svg>';
-}
-
 function getFabToggleSvg(visible) {
     if (visible) {
         return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>';
@@ -412,14 +396,16 @@ export function openSettingsModal() {
                     <span>BubbleSkin</span>
                     <span class="stbs-m-ver">${APP_VERSION}</span>
                 </div>
-                <div style="display:flex; align-items:center; gap:6px;">
-                    <button type="button" class="stbs-hdr-qpill" id="stbs-hdr-qpill" style="display:none;" title="查看头像生成队列"></button>
-                    <button type="button" class="stbs-icon-btn" id="stbs-tts-auto-toggle" title="开关新楼层自动朗读"></button>
+                <div class="stbs-hdr-actions">
+                    <button type="button" class="stbs-hdr-qpill" id="stbs-hdr-qpill" style="display:none;" title="头像生成队列"></button>
+                    <button type="button" class="stbs-icon-btn" id="stbs-tts-auto-toggle" title="新楼层自动朗读"></button>
                     <button type="button" class="stbs-icon-btn" id="stbs-fab-toggle" title="显示或隐藏悬浮入口"></button>
                     <button type="button" class="stbs-icon-btn" id="stbs-pskin-toggle" title="切换面板皮肤"></button>
-                    <div class="stbs-theme-group" role="group" aria-label="外观模式">
-                        <button type="button" class="stbs-auto-btn" id="stbs-theme-auto" title="跟随系统外观">自动</button>
-                        <button type="button" class="stbs-theme-cycle" id="stbs-theme-manual" title="切换浅色与深色"></button>
+                    <span class="stbs-hdr-sep"></span>
+                    <div class="stbs-theme-seg" id="stbs-theme-seg" role="group" aria-label="外观模式">
+                        <button type="button" data-tm="auto" title="跟随系统外观">自动</button>
+                        <button type="button" data-tm="light" title="浅色模式">浅</button>
+                        <button type="button" data-tm="dark" title="深色模式">深</button>
                     </div>
                     <button type="button" class="stbs-master-toggle" id="stbs-master-toggle"></button>
                     <button type="button" class="stbs-m-close" id="stbs-m-close" aria-label="关闭">×</button>
@@ -441,7 +427,7 @@ export function openSettingsModal() {
                     <div class="stbs-canvas-head">
                         <span id="stbs-canvas-title">预览</span>
                         <div style="display:flex; align-items:center; gap:5px;">
-                            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-canvas-reset-focus" style="display:none;">恢复</button>
+                            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-canvas-reset-focus" style="display:none;">重置</button>
                             <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-canvas-swap-pal" style="display:none;">换配色</button>
                             <button type="button" class="stbs-btn stbs-btn-sm stbs-canvas-toggle" id="stbs-canvas-toggle">${mobileCanvasCollapsed ? '展开 ▾' : '收起 ▴'}</button>
                         </div>
@@ -492,7 +478,7 @@ export function openSettingsModal() {
         if (e.target === modalOverlay && window.innerWidth <= 760) closeSettingsModal();
     });
     modalOverlay.querySelector('#stbs-m-close').onclick = closeSettingsModal;
-    modalOverlay.querySelector('#stbs-hdr-qpill').onclick = () => navigateTo('chars', 'queue');
+    modalOverlay.querySelector('#stbs-hdr-qpill').onclick = () => openQueueDrawer({ notify });
     syncHeaderQueuePill(getAvatarQueueSnapshot());
 
     modalOverlay.querySelector('#stbs-tts-auto-toggle').onclick = () => {
@@ -523,51 +509,32 @@ export function openSettingsModal() {
         saveSettings();
         syncUITheme({ forceHost: true });
         syncHeaderSkinAndFab();
+        emitBridgeEvent('theme_changed', { panelSkinMode: s.panelSkinMode, effMode: getEffectiveThemeMode() });
         notify(s.panelSkinMode === 'host' ? '面板皮肤：跟随酒馆' : '面板皮肤：内置皮肤');
     };
 
-    modalOverlay.querySelector('#stbs-theme-auto').onclick = () => {
-        const s = getSettings();
-        if (s.themeMode === 'auto') {
-            const fallback = (s.themeManual === 'light' || s.themeManual === 'dark')
-                ? s.themeManual
-                : detectHostThemeMode();
-            s.themeMode = fallback;
-            s.themeManual = fallback;
+    modalOverlay.querySelectorAll('#stbs-theme-seg button').forEach((btn) => {
+        btn.onclick = () => {
+            const tm = btn.dataset.tm || 'auto';
+            const s = getSettings();
+            s.themeMode = tm;
+            if (tm === 'auto') {
+                s.previewFollowHostTheme = true;
+            } else {
+                s.themeManual = tm;
+                if (s.previewFollowHostTheme !== false && tm !== sampleHostChatSurface().mode) {
+                    s.previewFollowHostTheme = false;
+                }
+            }
             saveSettings();
             syncUITheme();
             syncFabVisibility();
+            emitBridgeEvent('theme_changed', { themeMode: tm, effMode: getEffectiveThemeMode() });
             onRerenderAll();
             renderModalContent();
-            notify(fallback === 'light' ? '浅色模式' : '深色模式');
-        } else {
-            s.themeMode = 'auto';
-            s.previewFollowHostTheme = true;
-            saveSettings();
-            syncUITheme();
-            syncFabVisibility();
-            onRerenderAll();
-            renderModalContent();
-            notify('自动外观');
-        }
-    };
-
-    modalOverlay.querySelector('#stbs-theme-manual').onclick = () => {
-        const s = getSettings();
-        const curEff = s.themeMode === 'auto' ? detectHostThemeMode() : s.themeMode;
-        const next = curEff === 'dark' ? 'light' : 'dark';
-        s.themeMode = next;
-        s.themeManual = next;
-        if (s.previewFollowHostTheme !== false && next !== sampleHostChatSurface().mode) {
-            s.previewFollowHostTheme = false;
-        }
-        saveSettings();
-        syncUITheme();
-        syncFabVisibility();
-        onRerenderAll();
-        renderModalContent();
-        notify(next === 'light' ? '浅色模式' : '深色模式');
-    };
+            notify(tm === 'auto' ? '自动外观' : (tm === 'light' ? '浅色模式' : '深色模式'));
+        };
+    });
 
     modalOverlay.querySelector('#stbs-master-toggle').onclick = () => {
         const s = getSettings();
@@ -613,7 +580,7 @@ export function openSettingsModal() {
         return (cur.previewSampleText && cur.previewSampleText.trim()) ? cur.previewSampleText : getDynamicDefault();
     };
 
-    modalOverlay.querySelector('#stbs-canvas-reset-focus').onclick = () => {
+    bindSoftConfirm(modalOverlay.querySelector('#stbs-canvas-reset-focus'), () => {
         previewFocusStyleId = '';
         previewFocusPaletteId = '';
         previewFocusMotionId = '';
@@ -623,7 +590,8 @@ export function openSettingsModal() {
         if (cur.previewSampleText) { cur.previewSampleText = ''; saveSettings(); }
         if (editorTa && previewEditorOpen) editorTa.value = getDynamicDefault();
         renderModalContent();
-    };
+        notify('已重置预览样例');
+    }, { confirmText: '确认重置' });
     modalOverlay.querySelectorAll('#stbs-canvas-filter .stbs-pill').forEach((btn) => {
         btn.onclick = () => {
             previewFilter = btn.dataset.f;
@@ -692,6 +660,8 @@ export function openSettingsModal() {
 }
 
 export function closeSettingsModal() {
+    closeActiveBubbleSelect();
+    closeQueueDrawer();
     if (cleanupGestures) {
         cleanupGestures();
         cleanupGestures = null;
@@ -707,25 +677,18 @@ export function closeSettingsModal() {
 
 function renderModalContent({ resetScroll = false, animatePreview = false, skipPreview = false } = {}) {
     if (!modalOverlay) return;
+    closeActiveBubbleSelect();
     syncUITheme();
     syncFabVisibility();
 
     const s = getSettings();
-    const isAuto = (s.themeMode || 'auto') === 'auto';
+    const curThemeMode = s.themeMode || 'auto';
     const eff = getEffectiveThemeMode();
     syncHeaderSkinAndFab();
 
-    const autoBtn = modalOverlay.querySelector('#stbs-theme-auto');
-    if (autoBtn) {
-        autoBtn.classList.toggle('active', isAuto);
-        autoBtn.title = isAuto ? '跟随外观（点击改为手动）' : '点击跟随外观';
-    }
-    const manualBtn = modalOverlay.querySelector('#stbs-theme-manual');
-    if (manualBtn) {
-        manualBtn.innerHTML = getSunMoonSvg(eff);
-        manualBtn.classList.toggle('is-auto-following', isAuto);
-        manualBtn.title = eff === 'dark' ? '切换为浅色' : '切换为深色';
-    }
+    modalOverlay.querySelectorAll('#stbs-theme-seg button').forEach((b) => {
+        b.classList.toggle('active', b.dataset.tm === curThemeMode);
+    });
 
     const mt = modalOverlay.querySelector('#stbs-master-toggle');
     if (mt) {
@@ -770,7 +733,14 @@ function renderModalContent({ resetScroll = false, animatePreview = false, skipP
             renderLiveCanvas,
             renderModalContent,
             onRerenderAll,
-            navigateTo,
+            openInlineAiStyle: (slot) => renderInlineAiStyleCard(slot, {
+                createAiStatusBanner,
+                onSwapPalette: () => { aiStylePreviewPaletteIdx++; renderLiveCanvas(); },
+                onPreviewChanged: () => renderLiveCanvas(),
+                onSaved: () => { onRerenderAll(); renderModalContent(); },
+                onClose: () => { slot.innerHTML = ''; slot.dataset.mode = ''; renderLiveCanvas(); },
+                notify,
+            }),
             downloadJson,
             notify,
         });
@@ -784,6 +754,13 @@ function renderModalContent({ resetScroll = false, animatePreview = false, skipP
             notify,
             navigateTo,
             createAiStatusBanner,
+            openInlineAiFormat: (slot) => renderInlineAiFormatCard(slot, {
+                effMode: getEffectiveThemeMode(),
+                createAiStatusBanner,
+                onApplied: () => { onRerenderAll(); renderModalContent(); },
+                onClose: () => { slot.innerHTML = ''; },
+                notify,
+            }),
             openStitchPromptEditor: () => {
                 selectPromptTask('promptStitch');
                 navigateTo('ai', 'prompts');
@@ -820,8 +797,6 @@ function renderModalContent({ resetScroll = false, animatePreview = false, skipP
     } else if (activeMainTab === 'chars') {
         if (currentSub === 'mood') {
             renderCharsMoodPanel(body, { mode: eff, notify, onRerenderAll, renderModalContent });
-        } else if (currentSub === 'queue') {
-            renderAvatarQueueSub(body, { notify, renderModalContent });
         } else {
             const charProps = {
                 mode: eff,
@@ -852,7 +827,7 @@ function renderModalContent({ resetScroll = false, animatePreview = false, skipP
                 notify,
                 onRerenderAll,
                 renderModalContent,
-                onOpenQueueTab: () => navigateTo('chars', 'queue'),
+                onOpenQueueTab: () => openQueueDrawer({ notify }),
             };
             if (currentSub === 'users') renderUsersUnifiedSub(body, charProps);
             else renderCharsUnifiedSub(body, charProps);
@@ -862,16 +837,14 @@ function renderModalContent({ resetScroll = false, animatePreview = false, skipP
         else if (currentSub === 'image') renderAiImageEngineSub(body, { notify, renderModalContent });
         else if (currentSub === 'tts') renderTtsSettingsCard(body, { rerenderAll: onRerenderAll, notify });
         else if (currentSub === 'prompts') renderAiPromptsSub(body, { notify, renderModalContent });
-        else if (currentSub === 'style') renderAiStyleSub(body);
-        else if (currentSub === 'palette') renderAiPaletteSub(body);
-        else if (currentSub === 'format') renderAiFormatSub(body);
     }
 
+    enhanceBubbleSelects(body);
     body.scrollTop = prevScroll;
-    const isQuietAdminSub = (activeMainTab === 'ai' && ['model', 'image', 'tts', 'prompts', 'format'].includes(currentSub))
-        || (activeMainTab === 'chars' && currentSub === 'queue');
-    const canvasBody = modalOverlay.querySelector('#stbs-canvas-body');
-    if (!skipPreview && !(isQuietAdminSub && canvasBody && canvasBody.childElementCount > 0)) {
+    const hideCanvas = activeMainTab === 'ai';
+    const wsEl = modalOverlay.querySelector('.stbs-m-workspace');
+    if (wsEl) wsEl.classList.toggle('is-full-width', hideCanvas);
+    if (!skipPreview && !hideCanvas) {
         renderLiveCanvas({ animate: animatePreview });
     }
 }
@@ -928,9 +901,10 @@ function renderLiveCanvas({ animate = false } = {}) {
     // 跟随酒馆底色时，预览气泡明暗严格对齐画布实际底色亮度，杜绝深底配浅泡或浅底配暗泡
     const canvasMode = hostInfo.applied ? hostInfo.mode : effMode;
 
-    const activeDraft = (activeMainTab === 'ai' && activeSubByMain.ai === 'style' && aiStyleDraft)
-        ? aiStyleDraft
-        : (activeMainTab === 'visual' && activeSubByMain.visual === 'styles' ? manualStyleDraft : null);
+    const inlineAiStyle = getAiStyleDraft();
+    const activeDraft = (activeMainTab === 'visual' && activeSubByMain.visual === 'styles')
+        ? (inlineAiStyle || manualStyleDraft)
+        : null;
 
     body.innerHTML = '';
 
@@ -969,7 +943,7 @@ function renderLiveCanvas({ animate = false } = {}) {
     const focusMotion = previewFocusMotionId ? allMotions.find((mt) => mt.id === previewFocusMotionId) : null;
     const hasFocus = Boolean(focusPal || focusStyle || focusMotion || hasCustomSample);
     resetBtn.style.display = hasFocus ? 'inline-flex' : 'none';
-    resetBtn.textContent = hasCustomSample ? '恢复默认样例' : '恢复';
+    resetBtn.textContent = hasCustomSample ? '重置样例' : '重置';
 
     const tags = [
         focusStyle ? focusStyle.name : '',
@@ -1046,11 +1020,17 @@ function renderVisualBaseSub(body) {
     const effMode = getEffectiveThemeMode();
     const styles = getAllStyles();
 
+    const llBridge = typeof window !== 'undefined' ? window.STLifeLinkBridge : null;
+    const llConnected = Boolean(llBridge?.ready);
+    const linkBadge = llConnected
+        ? `<span class="stbs-link-pill is-on" title="LifeLink v${escapeHtml(llBridge.version || '')}"><i class="stbs-link-dot"></i>LifeLink</span>`
+        : '<span class="stbs-link-pill" title="未检测到 LifeLink"><i class="stbs-link-dot"></i>独立模式</span>';
+
     const baseCard = document.createElement('div');
     baseCard.className = 'stbs-card';
     baseCard.innerHTML = `
         <div class="stbs-card-title">
-            <span>通用设置</span>
+            <span style="display:inline-flex; align-items:center; gap:8px;">通用设置 ${linkBadge}</span>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-cfg-import">导入配置</button>
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-cfg-export">导出配置</button>
@@ -1058,7 +1038,6 @@ function renderVisualBaseSub(body) {
         </div>
         <div class="stbs-base-switches">
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-enabled" ${s.enabled ? 'checked' : ''} /> 启用气泡渲染</label>
-            <label class="stbs-switch"><input type="checkbox" id="stbs-opt-fab" ${s.fabVisible ? 'checked' : ''} /> 显示悬浮入口</label>
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-user-right" ${s.alignUserRight ? 'checked' : ''} /> 用户消息靠右</label>
         </div>
     `;
@@ -1077,10 +1056,6 @@ function renderVisualBaseSub(body) {
         getSettings().enabled = e.target.checked;
         saveSettings(); syncFabVisibility(); onRerenderAll(); renderModalContent();
     };
-    baseCard.querySelector('#stbs-opt-fab').onchange = (e) => {
-        getSettings().fabVisible = e.target.checked;
-        saveSettings(); syncFabVisibility(); syncHeaderSkinAndFab();
-    };
     baseCard.querySelector('#stbs-opt-user-right').onchange = (e) => {
         getSettings().alignUserRight = e.target.checked;
         saveSettings(); onRerenderAll(); renderModalContent();
@@ -1089,7 +1064,7 @@ function renderVisualBaseSub(body) {
         downloadJson('BubbleSkin-config.json', exportSettingsBundle());
         notify('已导出配置');
     };
-    baseCard.querySelector('#stbs-cfg-import').onclick = () => {
+    bindSoftConfirm(baseCard.querySelector('#stbs-cfg-import'), () => {
         const inp = document.createElement('input');
         inp.type = 'file';
         inp.accept = '.json,application/json';
@@ -1098,14 +1073,15 @@ function renderVisualBaseSub(body) {
             if (!f) return;
             try {
                 importSettingsBundle(JSON.parse(await f.text()));
+                emitBridgeEvent('settings_imported', {});
                 syncFabVisibility(); onRerenderAll(); renderModalContent();
-                notify('配置已导入', 'success');
+                notify('配置已导入（原配置已自动备份）', 'success');
             } catch (err) {
                 notify(`导入失败：${err.message}`, 'error');
             }
         };
         inp.click();
-    };
+    }, { confirmText: '覆盖导入？' });
 
     const layoutCard = document.createElement('div');
     layoutCard.className = 'stbs-card';
@@ -1404,10 +1380,22 @@ function renderVisualPalettesSub(body) {
     `;
     body.appendChild(palCard);
 
-    palCard.querySelector('#stbs-go-ai-pal').onclick = () => navigateTo('ai', 'palette');
+    palCard.querySelector('#stbs-go-ai-pal').onclick = () => {
+        const slot = palCard.querySelector('#stbs-pal-hub-slot');
+        if (slot.dataset.mode === 'ai' && slot.innerHTML) { slot.innerHTML = ''; slot.dataset.mode = ''; return; }
+        slot.dataset.mode = 'ai';
+        renderInlineAiPaletteCard(slot, {
+            effMode,
+            createAiStatusBanner,
+            onImported: () => { onRerenderAll(); renderModalContent(); },
+            onClose: () => { slot.innerHTML = ''; slot.dataset.mode = ''; },
+            notify,
+        });
+    };
     palCard.querySelector('#stbs-open-pal-hub').onclick = () => {
         const slot = palCard.querySelector('#stbs-pal-hub-slot');
-        if (slot.innerHTML) { slot.innerHTML = ''; return; }
+        if (slot.dataset.mode === 'hub' && slot.innerHTML) { slot.innerHTML = ''; slot.dataset.mode = ''; return; }
+        slot.dataset.mode = 'hub';
         renderRemotePaletteBrowser(slot, effMode, { notify, onRerenderAll, renderModalContent });
     };
 
@@ -1586,7 +1574,7 @@ function openPaletteEditor(palette, mode) {
         } else {
             cur.customPalettes = (cur.customPalettes || []).map((x) => (x.id === palette.id ? { ...x, [mode]: updatedMode } : x));
         }
-        saveSettings(); onRerenderAll(); renderModalContent();
+        saveSettings(); emitBridgeEvent('palettes_changed', { paletteId: palette.id }); onRerenderAll(); renderModalContent();
         notify('已保存', 'success');
     };
 }
@@ -1596,287 +1584,4 @@ function triggerRuleReparse() {
     const ctx = globalThis.SillyTavern?.getContext?.();
     if (ctx && typeof ctx.reloadCurrentChat === 'function') ctx.reloadCurrentChat();
     else onRerenderAll();
-}
-
-/* ==========================================================================
- * 8. AI 助手（style / palette / format）
- * ========================================================================== */
-function renderAiStyleSub(body) {
-    const card = document.createElement('div');
-    card.className = 'stbs-card';
-    card.innerHTML = `
-        <div class="stbs-card-title"><span>生成样式</span></div>
-        <div id="stbs-as-banner"></div>
-        <textarea class="stbs-textarea" id="stbs-as-req" style="min-height:74px;" placeholder="描述期望的风格，如：古风宣纸与朱砂角标、赛博荧光切角"></textarea>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-as-gen-req">生成</button>
-            <button type="button" class="stbs-btn" id="stbs-as-gen-rand">随机生成</button>
-        </div>
-        <div id="stbs-as-status" class="stbs-muted">${aiStyleDraft ? `${escapeHtml(aiStyleDraft.name)} · ${escapeHtml(aiStyleDraft.desc)}` : ''}</div>
-        <div id="stbs-as-actions" style="display:${aiStyleDraft ? 'flex' : 'none'}; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-as-save">保存样式</button>
-            <button type="button" class="stbs-btn" id="stbs-as-swap">换配色</button>
-            <button type="button" class="stbs-btn" id="stbs-as-clear">放弃</button>
-        </div>
-    `;
-    body.appendChild(card);
-    card.querySelector('#stbs-as-banner').appendChild(createAiStatusBanner('style'));
-
-    const statusEl = card.querySelector('#stbs-as-status');
-    const actEl = card.querySelector('#stbs-as-actions');
-
-    const runGen = async (isRandom) => {
-        const req = isRandom ? '' : card.querySelector('#stbs-as-req').value;
-        statusEl.textContent = '生成中…';
-        try {
-            aiStyleDraft = await generateStyleWithAI({ requirement: req, provider: getSettings().gender.aiProvider });
-            statusEl.textContent = `${aiStyleDraft.name} · ${aiStyleDraft.desc}`;
-            actEl.style.display = 'flex';
-            if (window.innerWidth <= 760 && mobileCanvasCollapsed) {
-                mobileCanvasCollapsed = false;
-                modalOverlay?.querySelector('#stbs-m-canvas')?.classList.remove('is-collapsed');
-                const tBtn = modalOverlay?.querySelector('#stbs-canvas-toggle');
-                if (tBtn) tBtn.textContent = '收起 ▴';
-            }
-            renderLiveCanvas();
-        } catch (err) {
-            statusEl.textContent = `生成失败：${err.message}`;
-        }
-    };
-
-    card.querySelector('#stbs-as-gen-req').onclick = () => runGen(false);
-    card.querySelector('#stbs-as-gen-rand').onclick = () => runGen(true);
-    card.querySelector('#stbs-as-swap').onclick = () => { aiStylePreviewPaletteIdx++; renderLiveCanvas(); };
-    card.querySelector('#stbs-as-clear').onclick = () => {
-        aiStyleDraft = null;
-        injectCustomStylesCss();
-        renderModalContent();
-    };
-    card.querySelector('#stbs-as-save').onclick = () => {
-        if (!aiStyleDraft) return;
-        const saved = saveCustomStyleRecipe(aiStyleDraft);
-        aiStyleDraft = null;
-        onRerenderAll();
-        renderModalContent();
-        notify(`已保存样式：${saved.name}`, 'success');
-    };
-}
-
-function renderAiPaletteSub(body) {
-    const effMode = getEffectiveThemeMode();
-
-    const card = document.createElement('div');
-    card.className = 'stbs-card';
-    card.innerHTML = `
-        <div class="stbs-card-title"><span>生成配色</span></div>
-        <div id="stbs-ap-banner"></div>
-        <textarea class="stbs-textarea" id="stbs-ap-req" style="min-height:68px;" placeholder="描述期望的主题色调，如：敦煌石青朱砂、冷雾青灰"></textarea>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-ap-gen-req">生成 3 套</button>
-            <button type="button" class="stbs-btn" id="stbs-ap-gen-rand">随机生成</button>
-        </div>
-        <div id="stbs-ap-status" class="stbs-muted"></div>
-        <div id="stbs-ap-results" style="display:none; flex-direction:column; gap:10px;">
-            <div class="stbs-row">
-                <b>预览结果</b>
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-ap-save-sel">导入所选</button>
-            </div>
-            <div id="stbs-ap-preview-list" style="display:flex; flex-direction:column; gap:8px;"></div>
-        </div>
-    `;
-    body.appendChild(card);
-    card.querySelector('#stbs-ap-banner').appendChild(createAiStatusBanner('palette'));
-
-    const statusEl = card.querySelector('#stbs-ap-status');
-    const resWrap = card.querySelector('#stbs-ap-results');
-    const listEl = card.querySelector('#stbs-ap-preview-list');
-
-    const paintDrafts = () => {
-        if (!aiPaletteDrafts || aiPaletteDrafts.length === 0) {
-            resWrap.style.display = 'none';
-            return;
-        }
-        listEl.innerHTML = '';
-        aiPaletteDrafts.forEach((p, idx) => {
-            const c = p[effMode] || p.dark;
-            const box = document.createElement('div');
-            box.className = 'stbs-preview-stage';
-            box.innerHTML = `
-                <div class="stbs-row" style="margin-bottom:6px;">
-                    <label class="stbs-switch" style="font-weight:700;">
-                        <input type="checkbox" class="stbs-ap-chk" data-idx="${idx}" checked />
-                        <span>${escapeHtml(p.name)}</span>
-                    </label>
-                    <div class="stbs-swatches">
-                        <span class="stbs-swatch" style="background:${escapeHtml(c.bg)}"></span>
-                        <span class="stbs-swatch" style="background:${escapeHtml(c.text)}"></span>
-                        <span class="stbs-swatch" style="background:${escapeHtml(c.border)}"></span>
-                        <span class="stbs-swatch" style="background:${escapeHtml(c.accent)}"></span>
-                        <span class="stbs-swatch" style="background:${escapeHtml(c.avatarBg)}"></span>
-                    </div>
-                </div>
-            `;
-            const sample = buildBubbleElement({
-                type: 'dialogue',
-                rawName: p.name.slice(0, 4),
-                rawMood: '温柔',
-                bodyText: '窗外起风了，把灯再拨亮一点吧。',
-                themeMode: effMode,
-                isPreview: true,
-            });
-            sample.style.setProperty('--stbs-bg', c.bg);
-            sample.style.setProperty('--stbs-bg2', c.bg2 || c.bg);
-            sample.style.setProperty('--stbs-text', c.text);
-            sample.style.setProperty('--stbs-border', c.border);
-            sample.style.setProperty('--stbs-accent', c.accent);
-            sample.style.setProperty('--stbs-av-bg', c.avatarBg);
-            sample.style.setProperty('--stbs-av-text', c.avatarText || '#1e1e2e');
-            box.appendChild(sample);
-            listEl.appendChild(box);
-        });
-        resWrap.style.display = 'flex';
-    };
-
-    paintDrafts();
-
-    const runGen = async (isRandom) => {
-        const req = isRandom ? '' : card.querySelector('#stbs-ap-req').value;
-        statusEl.textContent = '生成中…';
-        resWrap.style.display = 'none';
-        try {
-            aiPaletteDrafts = await generatePalettesWithAI({ requirement: req, count: 3, provider: getSettings().gender.aiProvider });
-            statusEl.textContent = `已生成 ${aiPaletteDrafts.length} 套配色`;
-            paintDrafts();
-        } catch (err) {
-            statusEl.textContent = `生成失败：${err.message}`;
-        }
-    };
-
-    card.querySelector('#stbs-ap-gen-req').onclick = () => runGen(false);
-    card.querySelector('#stbs-ap-gen-rand').onclick = () => runGen(true);
-    card.querySelector('#stbs-ap-save-sel').onclick = () => {
-        const picked = [];
-        listEl.querySelectorAll('.stbs-ap-chk:checked').forEach((chk) => {
-            const p = aiPaletteDrafts[Number(chk.dataset.idx)];
-            if (p) picked.push(p);
-        });
-        if (picked.length === 0) return notify('请至少选择一项', 'warning');
-        const cur = getSettings();
-        if (!Array.isArray(cur.customPalettes)) cur.customPalettes = [];
-        picked.forEach((p) => {
-            const idx = cur.customPalettes.findIndex((x) => x.id === p.id);
-            if (idx >= 0) cur.customPalettes[idx] = p; else cur.customPalettes.push(p);
-        });
-        aiPaletteDrafts = [];
-        saveSettings(); onRerenderAll(); renderModalContent();
-        notify(`已导入 ${picked.length} 套配色`, 'success');
-    };
-}
-
-function renderAiFormatSub(body) {
-    const effMode = getEffectiveThemeMode();
-
-    const card = document.createElement('div');
-    card.className = 'stbs-card';
-    card.innerHTML = `
-        <div class="stbs-card-title"><span>生成格式</span></div>
-        <div id="stbs-fa-banner"></div>
-        <textarea class="stbs-textarea" id="stbs-fa-req" style="min-height:80px;" placeholder="描述输出格式，或粘贴一段示例对话"></textarea>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-fa-gen">生成规则与提示词</button>
-        </div>
-        <div id="stbs-fa-status" class="stbs-muted"></div>
-        <div id="stbs-fa-result" style="display:none; flex-direction:column; gap:10px;">
-            <div class="stbs-row">
-                <b id="stbs-fa-title"></b>
-                <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                    <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-fa-apply-copy">应用并复制</button>
-                    <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-fa-copy-only">复制提示词</button>
-                </div>
-            </div>
-            <textarea class="stbs-textarea" id="stbs-fa-prompt" style="min-height:120px;"></textarea>
-            <div id="stbs-fa-rules-preview" style="display:flex; flex-direction:column; gap:5px;"></div>
-            <div class="stbs-preview-stage" id="stbs-fa-bubble-preview"></div>
-        </div>
-    `;
-    body.appendChild(card);
-    card.querySelector('#stbs-fa-banner').appendChild(createAiStatusBanner('format'));
-
-    const statusEl = card.querySelector('#stbs-fa-status');
-    const resultWrap = card.querySelector('#stbs-fa-result');
-    const promptTa = card.querySelector('#stbs-fa-prompt');
-    const rulesPreview = card.querySelector('#stbs-fa-rules-preview');
-    const bubblePreview = card.querySelector('#stbs-fa-bubble-preview');
-
-    const paintFormatDraft = () => {
-        if (!aiFormatDraft) {
-            resultWrap.style.display = 'none';
-            return;
-        }
-        card.querySelector('#stbs-fa-title').textContent = aiFormatDraft.title;
-        promptTa.value = aiFormatDraft.promptText;
-        rulesPreview.innerHTML = '';
-        const showRule = (tag, r) => {
-            const row = document.createElement('div');
-            row.className = 'stbs-code-line';
-            row.textContent = r.pattern
-                ? `[${tag}] ${r.name} · ${r.pattern}`
-                : `[${tag}] ${r.name} · ${r.openPattern} / ${r.closePattern}`;
-            rulesPreview.appendChild(row);
-        };
-        aiFormatDraft.blockRules.forEach((r) => showRule('块', r));
-        aiFormatDraft.dialogueRules.forEach((r) => showRule('对白', r));
-        aiFormatDraft.thoughtRules.forEach((r) => showRule('心声', r));
-
-        bubblePreview.innerHTML = '';
-        const parsed = testParseText(aiFormatDraft.sampleOutput, {
-            blockRules: aiFormatDraft.blockRules,
-            dialogueRules: aiFormatDraft.dialogueRules,
-            thoughtRules: aiFormatDraft.thoughtRules,
-        });
-        let hitBubbles = 0;
-        parsed.forEach((item) => {
-            if (item.kind === 'narration') {
-                const p = document.createElement('div');
-                p.className = 'stbs-muted';
-                p.style.padding = '4px 6px';
-                p.textContent = item.body;
-                bubblePreview.appendChild(p);
-            } else {
-                hitBubbles++;
-                bubblePreview.appendChild(buildBubbleElement({
-                    type: item.type, rawName: item.name, rawMood: item.mood, bodyText: item.body, themeMode: effMode, isPreview: true,
-                }));
-            }
-        });
-        statusEl.textContent = hitBubbles > 0 ? `验证通过（命中 ${hitBubbles} 条气泡）` : '未命中示例，请调整描述后重试';
-        resultWrap.style.display = 'flex';
-    };
-
-    paintFormatDraft();
-
-    card.querySelector('#stbs-fa-gen').onclick = async () => {
-        const req = card.querySelector('#stbs-fa-req').value;
-        statusEl.textContent = '生成中…';
-        resultWrap.style.display = 'none';
-        try {
-            aiFormatDraft = await generateFormatAndRulesWithAI({ requirement: req, provider: getSettings().gender.aiProvider });
-            paintFormatDraft();
-        } catch (err) {
-            statusEl.textContent = `生成失败：${err.message}`;
-        }
-    };
-
-    card.querySelector('#stbs-fa-copy-only').onclick = async () => {
-        const ok = await copyTextToClipboard(promptTa.value);
-        notify(ok ? '已复制' : '复制失败', ok ? 'success' : 'warning');
-    };
-    card.querySelector('#stbs-fa-apply-copy').onclick = async () => {
-        if (!aiFormatDraft) return;
-        const added = applyFormatBundleRules(aiFormatDraft);
-        const copied = await copyTextToClipboard(promptTa.value);
-        aiFormatDraft = null;
-        onRerenderAll(); renderModalContent();
-        notify(copied ? `已添加 ${added} 条规则并复制提示词` : `已添加 ${added} 条规则`, 'success');
-    };
 }

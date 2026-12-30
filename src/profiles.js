@@ -83,6 +83,11 @@ export function getProfileById(kind, id) {
     return getProfilesList(kind).find((p) => p && p.id === id) || null;
 }
 
+function notifyProfilesChanged(action = 'update') {
+    if (typeof window === 'undefined') return;
+    try { window.dispatchEvent(new CustomEvent('stbs:internal-bridge', { detail: { type: 'profiles_updated', payload: { action } } })); } catch { /* ignore */ }
+}
+
 export function createIdentityProfile(kind = 'character', partial = {}) {
     const list = getProfilesList(kind);
     const chatKey = getCurrentChatKey();
@@ -107,6 +112,7 @@ export function createIdentityProfile(kind = 'character', partial = {}) {
     };
     list.push(item);
     saveSettings();
+    notifyProfilesChanged('create');
     return item;
 }
 
@@ -117,6 +123,7 @@ export function renameIdentityProfile(kind, id, newName) {
     if (!item) return false;
     item.name = clean;
     saveSettings();
+    notifyProfilesChanged('rename');
     return true;
 }
 
@@ -126,6 +133,7 @@ export function deleteIdentityProfile(kind, id) {
     if (kind === 'user') s.userProfiles = s.userProfiles.filter((p) => p && p.id !== id);
     else s.characterProfiles = s.characterProfiles.filter((p) => p && p.id !== id);
     saveSettings();
+    notifyProfilesChanged('delete');
 }
 
 function isProfileInScope(p, chatKey) {

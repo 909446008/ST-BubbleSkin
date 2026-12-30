@@ -20,7 +20,8 @@ import { resolveGender, setSessionGender, getCurrentChatKey } from './gender.js'
 import { resolveAvatarImageUrl } from './aliases.js';
 import { getTtsConfig, isSelfTtsReady, getEffectiveTtsChannel, ALL_TTS_VOICES, resolveVoiceForSpeaker, speakNow, enqueueSpeak, stopSpeak, stopLocalTtsOnly } from './tts.js';
 
-const BRIDGE_VERSION = '2.29.0';
+const BRIDGE_VERSION = '2.31.0';
+const BRIDGE_CAPABILITIES = Object.freeze(['profiles', 'avatars', 'moods', 'ai', 'image', 'tts', 'theme', 'events']);
 const listeners = new Set();
 
 export function emitBridgeEvent(type, payload = {}) {
@@ -198,6 +199,7 @@ function resolveBubbleStyleTokens(name, { isUser = false, themeMode = '' } = {})
 export function createBubbleSkinBridge() {
     return Object.freeze({
         version: BRIDGE_VERSION,
+        capabilities: BRIDGE_CAPABILITIES,
         ready: true,
         listCharacters: () => listAllKnownCharacters(),
         listUsers: () => getProfilesList('user').map((p) => serializeProfile(p, 'user')).filter(Boolean),
@@ -231,8 +233,9 @@ export function createBubbleSkinBridge() {
         }),
         getThemeState: () => {
             const s = getSettings();
-            const effMode = (s.themeMode === 'light' || s.themeMode === 'dark') ? s.themeMode : detectHostThemeMode();
-            return { effMode, panelSkinMode: s.panelSkinMode || 'host', hostSurface: sampleHostChatSurface() };
+            const themeMode = s.themeMode || 'auto';
+            const effMode = (themeMode === 'light' || themeMode === 'dark') ? themeMode : detectHostThemeMode();
+            return { themeMode, effMode, panelSkinMode: s.panelSkinMode || 'host', hostSurface: sampleHostChatSurface() };
         },
         subscribe: (fn) => {
             if (typeof fn !== 'function') return () => {};
@@ -246,6 +249,13 @@ export function installBubbleSkinBridge() {
     if (typeof window === 'undefined') return null;
     const bridge = createBubbleSkinBridge();
     window.STBubbleSkinBridge = bridge;
+    if (!window.__stbsInternalBridgeBound && typeof window.addEventListener === 'function') {
+        window.__stbsInternalBridgeBound = true;
+        window.addEventListener('stbs:internal-bridge', (ev) => {
+            const d = ev?.detail || {};
+            if (d.type) emitBridgeEvent(d.type, d.payload || {});
+        });
+    }
     try { window.dispatchEvent(new CustomEvent('stbs:bridge-ready', { detail: { version: BRIDGE_VERSION } })); } catch { /* ignore */ }
     return bridge;
 }

@@ -276,8 +276,9 @@ export function getEffectiveTtsChannel() {
     return { source: 'none', label: t.fallbackToBrowser ? '浏览器语音兜底' : '未配置语音通道' };
 }
 
-function speakViaLifeLinkFallback(item, cleanText) {
+function speakViaLifeLinkFallback(item, cleanText, reqId) {
     return new Promise((resolve, reject) => {
+        if (reqId !== currentReqId) { resolve(); return; }
         const ll = getLifeLinkTtsBridge();
         if (!ll || typeof ll.speak !== 'function' || !ll.isConfigured?.()) {
             reject(new Error('LifeLink 语音未配置'));
@@ -287,8 +288,12 @@ function speakViaLifeLinkFallback(item, cleanText) {
             name: item.name || '',
             gender: item.gender || 'unknown',
             text: cleanText,
+            skipStartHook: true,
             onEnd: () => resolve(),
-            onError: (err) => reject(err || new Error('LifeLink 语音播报失败')),
+            onError: (err) => {
+                if (reqId !== currentReqId) { resolve(); return; }
+                reject(err || new Error('LifeLink 语音播报失败'));
+            },
         });
     });
 }
@@ -309,7 +314,7 @@ async function executeOne(item, reqId) {
     try {
         // 若 BubbleSkin 自身未配好远程地址，但 LifeLink 已配好，则直接借道 LifeLink 播放
         if (!isSelfTtsReady() && llReady) {
-            await speakViaLifeLinkFallback(item, cleanText);
+            await speakViaLifeLinkFallback(item, cleanText, reqId);
             return;
         }
         if (t.engine === 'browser') {
@@ -326,7 +331,7 @@ async function executeOne(item, reqId) {
         // BubbleSkin 通道失败时优先无缝借道 LifeLink 独立语音，其次才降级浏览器语音
         if (llReady) {
             try {
-                await speakViaLifeLinkFallback(item, cleanText);
+                await speakViaLifeLinkFallback(item, cleanText, reqId);
                 return;
             } catch { /* fall through */ }
         }

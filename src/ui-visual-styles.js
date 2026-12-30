@@ -83,7 +83,7 @@ export function renderVisualStylesSub(body, {
     renderLiveCanvas,
     renderModalContent,
     onRerenderAll,
-    navigateTo,
+    openInlineAiStyle,
     downloadJson,
     notify,
 }) {
@@ -208,7 +208,12 @@ export function renderVisualStylesSub(body, {
         if (editorSlot.innerHTML) { editorSlot.innerHTML = ''; setManualStyleDraft(null); renderLiveCanvas(); return; }
         openStyleEditor(null);
     };
-    styleCard.querySelector('#stbs-go-ai-style').onclick = () => navigateTo('ai', 'style');
+    styleCard.querySelector('#stbs-go-ai-style').onclick = () => {
+        const slot = styleCard.querySelector('#stbs-style-hub-slot');
+        if (slot.dataset.mode === 'ai' && slot.innerHTML) { slot.innerHTML = ''; slot.dataset.mode = ''; return; }
+        slot.dataset.mode = 'ai';
+        openInlineAiStyle?.(slot);
+    };
     styleCard.querySelector('#stbs-style-export').onclick = () => {
         const cur = getSettings();
         if (!cur.customStyles || cur.customStyles.length === 0) return notify('暂无自定义样式', 'warning');
@@ -217,7 +222,8 @@ export function renderVisualStylesSub(body, {
     };
     styleCard.querySelector('#stbs-open-style-hub').onclick = () => {
         const slot = styleCard.querySelector('#stbs-style-hub-slot');
-        if (slot.innerHTML) { slot.innerHTML = ''; return; }
+        if (slot.dataset.mode === 'hub' && slot.innerHTML) { slot.innerHTML = ''; slot.dataset.mode = ''; return; }
+        slot.dataset.mode = 'hub';
         renderRemoteStyleBrowser(slot, { notify, onRerenderAll, renderModalContent });
     };
 }

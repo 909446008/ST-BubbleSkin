@@ -19,7 +19,19 @@ export function applyFabPosition(fab) {
     const isMob = isMobileTouchViewport();
     const minTop = isMob ? 64 : 56;
     const maxTop = window.innerHeight - (isMob ? 96 : 60);
-    const topPx = Math.max(minTop, Math.min(maxTop, (window.innerHeight * (pos.topPercent || 68)) / 100));
+    let topPx = Math.max(minTop, Math.min(maxTop, (window.innerHeight * (pos.topPercent || 68)) / 100));
+    // 与 LifeLink 悬浮球同侧自动避让，避免窄屏叠球吃点击
+    const peer = document.getElementById('ll-fab');
+    if (peer && peer.style.display !== 'none') {
+        const peerLeft = peer.classList.contains('ll-fab-side-left');
+        const selfLeft = pos.side === 'left';
+        if (peerLeft === selfLeft) {
+            const peerTop = parseFloat(peer.style.top) || peer.getBoundingClientRect().top || 0;
+            if (peerTop > 0 && Math.abs(topPx - peerTop) < 54) {
+                topPx = (peerTop + 56 <= maxTop) ? (peerTop + 56) : Math.max(minTop, peerTop - 56);
+            }
+        }
+    }
     fab.style.top = `${Math.round(topPx)}px`;
     fab.classList.toggle('stbs-fab-mobile', isMob);
     fab.classList.toggle('stbs-fab-side-left', pos.side === 'left');
@@ -75,7 +87,7 @@ export function updateFabQueueVisual(snap) {
         clearFabDoneDot();
         if (liq) liq.style.setProperty('--stbs-fill', `${snap.fillPercent}%`);
         if (cnt) cnt.textContent = `${Math.min(snap.batchDone + 1, snap.batchTotal)}/${snap.batchTotal}`;
-        fab.title = `头像生成中 ${snap.batchDone}/${snap.batchTotal}（点击查看）`;
+        fab.title = `BubbleSkin · 头像生成中 ${snap.batchDone}/${snap.batchTotal}`;
     } else {
         if (liq) liq.style.setProperty('--stbs-fill', '0%');
         if (cnt) cnt.textContent = '';
@@ -154,10 +166,8 @@ export function mountFab({ onOpenSettings, onOpenQueue, onSyncVisibility }) {
             saveSettings();
             applyFabPosition(fab);
         } else {
-            const hadDot = Boolean(fab.querySelector('.stbs-fab-dot.is-ok, .stbs-fab-dot.is-warn'));
             clearFabDoneDot();
-            if ((fabBusy || hadDot) && typeof onOpenQueue === 'function') onOpenQueue();
-            else onOpenSettings?.();
+            onOpenSettings?.();
         }
         scheduleFabIdle(fab, 1500);
     };

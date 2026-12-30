@@ -1,0 +1,228 @@
+/**
+ * ST-BubbleSkin · 业务页内嵌 AI 创作工坊卡片（样式 / 配色 / 格式工坊，就近挂载在对应业务页）
+ */
+
+import { escapeHtml } from './utils.js';
+import { getSettings, saveSettings } from './settings.js';
+import { generateStyleWithAI, saveCustomStyleRecipe, injectCustomStylesCss } from './styles.js';
+import { generatePalettesWithAI } from './palettes.js';
+import { generateFormatAndRulesWithAI, applyFormatBundleRules, copyTextToClipboard } from './prompt-studio.js';
+import { testParseText, buildBubbleElement } from './parser.js';
+import { emitBridgeEvent } from './bridge.js';
+
+let aiStyleDraft = null;
+let aiPaletteDrafts = [];
+let aiFormatDraft = null;
+
+export function getAiStyleDraft() { return aiStyleDraft; }
+
+export function renderInlineAiStyleCard(slot, { createAiStatusBanner, onSwapPalette, onPreviewChanged, onSaved, onClose, notify }) {
+    const card = document.createElement('div');
+    card.className = 'stbs-card stbs-ai-inline-card';
+    card.innerHTML = `
+        <div class="stbs-card-title">
+            <span>AI 生成样式</span>
+            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-as-close">收起</button>
+        </div>
+        <div id="stbs-as-banner"></div>
+        <textarea class="stbs-textarea" id="stbs-as-req" style="min-height:68px;" placeholder="描述期望的风格，如：古风宣纸与朱砂角标、赛博荧光切角"></textarea>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-as-gen-req">生成</button>
+            <button type="button" class="stbs-btn" id="stbs-as-gen-rand">随机生成</button>
+        </div>
+        <div id="stbs-as-status" class="stbs-muted">${aiStyleDraft ? `${escapeHtml(aiStyleDraft.name)} · ${escapeHtml(aiStyleDraft.desc)}` : ''}</div>
+        <div id="stbs-as-actions" style="display:${aiStyleDraft ? 'flex' : 'none'}; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-as-save">保存样式</button>
+            <button type="button" class="stbs-btn" id="stbs-as-swap">换配色</button>
+            <button type="button" class="stbs-btn" id="stbs-as-clear">放弃</button>
+        </div>
+    `;
+    slot.innerHTML = '';
+    slot.appendChild(card);
+    card.querySelector('#stbs-as-banner').appendChild(createAiStatusBanner('style'));
+    const statusEl = card.querySelector('#stbs-as-status');
+    const actEl = card.querySelector('#stbs-as-actions');
+
+    const runGen = async (isRandom) => {
+        const req = isRandom ? '' : card.querySelector('#stbs-as-req').value;
+        statusEl.textContent = '生成中…';
+        try {
+            aiStyleDraft = await generateStyleWithAI({ requirement: req });
+            statusEl.textContent = `${aiStyleDraft.name} · ${aiStyleDraft.desc}`;
+            actEl.style.display = 'flex';
+            onPreviewChanged?.();
+        } catch (err) {
+            statusEl.textContent = `生成失败：${err.message}`;
+        }
+    };
+    card.querySelector('#stbs-as-close').onclick = () => onClose?.();
+    card.querySelector('#stbs-as-gen-req').onclick = () => runGen(false);
+    card.querySelector('#stbs-as-gen-rand').onclick = () => runGen(true);
+    card.querySelector('#stbs-as-swap').onclick = () => onSwapPalette?.();
+    card.querySelector('#stbs-as-clear').onclick = () => { aiStyleDraft = null; injectCustomStylesCss(); onPreviewChanged?.(); onClose?.(); };
+    card.querySelector('#stbs-as-save').onclick = () => {
+        if (!aiStyleDraft) return;
+        const saved = saveCustomStyleRecipe(aiStyleDraft);
+        aiStyleDraft = null;
+        emitBridgeEvent('palettes_changed', { styleId: saved.id });
+        onSaved?.(saved);
+        notify(`已保存样式：${saved.name}`, 'success');
+    };
+}
+
+export function renderInlineAiPaletteCard(slot, { effMode, createAiStatusBanner, onImported, onClose, notify }) {
+    const card = document.createElement('div');
+    card.className = 'stbs-card stbs-ai-inline-card';
+    card.innerHTML = `
+        <div class="stbs-card-title">
+            <span>AI 生成配色</span>
+            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ap-close">收起</button>
+        </div>
+        <div id="stbs-ap-banner"></div>
+        <textarea class="stbs-textarea" id="stbs-ap-req" style="min-height:64px;" placeholder="描述期望的主题色调，如：敦煌石青朱砂、冷雾青灰"></textarea>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-ap-gen-req">生成 3 套</button>
+            <button type="button" class="stbs-btn" id="stbs-ap-gen-rand">随机生成</button>
+        </div>
+        <div id="stbs-ap-status" class="stbs-muted"></div>
+        <div id="stbs-ap-results" style="display:none; flex-direction:column; gap:10px;">
+            <div class="stbs-row"><b>预览结果</b><button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-ap-save-sel">导入所选</button></div>
+            <div id="stbs-ap-preview-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+    `;
+    slot.innerHTML = '';
+    slot.appendChild(card);
+    card.querySelector('#stbs-ap-banner').appendChild(createAiStatusBanner('palette'));
+    const statusEl = card.querySelector('#stbs-ap-status');
+    const resWrap = card.querySelector('#stbs-ap-results');
+    const listEl = card.querySelector('#stbs-ap-preview-list');
+
+    const paintDrafts = () => {
+        if (!aiPaletteDrafts?.length) { resWrap.style.display = 'none'; return; }
+        listEl.innerHTML = '';
+        aiPaletteDrafts.forEach((p, idx) => {
+            const c = p[effMode] || p.dark;
+            const box = document.createElement('div');
+            box.className = 'stbs-preview-stage';
+            box.innerHTML = `<div class="stbs-row" style="margin-bottom:6px;"><label class="stbs-switch" style="font-weight:700;"><input type="checkbox" class="stbs-ap-chk" data-idx="${idx}" checked /><span>${escapeHtml(p.name)}</span></label><div class="stbs-swatches">${[c.bg, c.text, c.border, c.accent, c.avatarBg].map((h) => `<span class="stbs-swatch" style="background:${escapeHtml(h)}"></span>`).join('')}</div></div>`;
+            const sample = buildBubbleElement({ type: 'dialogue', rawName: p.name.slice(0, 4), rawMood: '温柔', bodyText: '窗外起风了，把灯再拨亮一点吧。', themeMode: effMode, isPreview: true });
+            sample.style.setProperty('--stbs-bg', c.bg); sample.style.setProperty('--stbs-bg2', c.bg2 || c.bg);
+            sample.style.setProperty('--stbs-text', c.text); sample.style.setProperty('--stbs-border', c.border);
+            sample.style.setProperty('--stbs-accent', c.accent); sample.style.setProperty('--stbs-av-bg', c.avatarBg);
+            sample.style.setProperty('--stbs-av-text', c.avatarText || '#1e1e2e');
+            box.appendChild(sample);
+            listEl.appendChild(box);
+        });
+        resWrap.style.display = 'flex';
+    };
+    paintDrafts();
+
+    const runGen = async (isRandom) => {
+        statusEl.textContent = '生成中…'; resWrap.style.display = 'none';
+        try {
+            aiPaletteDrafts = await generatePalettesWithAI({ requirement: isRandom ? '' : card.querySelector('#stbs-ap-req').value, count: 3 });
+            statusEl.textContent = `已生成 ${aiPaletteDrafts.length} 套配色`;
+            paintDrafts();
+        } catch (err) { statusEl.textContent = `生成失败：${err.message}`; }
+    };
+    card.querySelector('#stbs-ap-close').onclick = () => onClose?.();
+    card.querySelector('#stbs-ap-gen-req').onclick = () => runGen(false);
+    card.querySelector('#stbs-ap-gen-rand').onclick = () => runGen(true);
+    card.querySelector('#stbs-ap-save-sel').onclick = () => {
+        const picked = [];
+        listEl.querySelectorAll('.stbs-ap-chk:checked').forEach((chk) => { const p = aiPaletteDrafts[Number(chk.dataset.idx)]; if (p) picked.push(p); });
+        if (!picked.length) return notify('请至少选择一项', 'warning');
+        const cur = getSettings();
+        if (!Array.isArray(cur.customPalettes)) cur.customPalettes = [];
+        picked.forEach((p) => { const i = cur.customPalettes.findIndex((x) => x.id === p.id); if (i >= 0) cur.customPalettes[i] = p; else cur.customPalettes.push(p); });
+        aiPaletteDrafts = [];
+        saveSettings();
+        emitBridgeEvent('palettes_changed', { count: picked.length });
+        onImported?.(picked.length);
+        notify(`已导入 ${picked.length} 套配色`, 'success');
+    };
+}
+
+export function renderInlineAiFormatCard(slot, { effMode, createAiStatusBanner, onApplied, onClose, notify }) {
+    const card = document.createElement('div');
+    card.className = 'stbs-card stbs-ai-inline-card';
+    card.innerHTML = `
+        <div class="stbs-card-title">
+            <span>AI 生成格式规则</span>
+            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-fa-close">收起</button>
+        </div>
+        <div id="stbs-fa-banner"></div>
+        <textarea class="stbs-textarea" id="stbs-fa-req" style="min-height:74px;" placeholder="描述输出格式，或粘贴一段示例对话"></textarea>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="stbs-btn stbs-btn-primary" id="stbs-fa-gen">生成规则与提示词</button></div>
+        <div id="stbs-fa-status" class="stbs-muted"></div>
+        <div id="stbs-fa-result" style="display:none; flex-direction:column; gap:10px;">
+            <div class="stbs-row">
+                <b id="stbs-fa-title"></b>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-fa-apply-copy">应用并复制</button>
+                    <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-fa-copy-only">复制提示词</button>
+                </div>
+            </div>
+            <textarea class="stbs-textarea" id="stbs-fa-prompt" style="min-height:110px;"></textarea>
+            <div id="stbs-fa-rules-preview" style="display:flex; flex-direction:column; gap:5px;"></div>
+            <div class="stbs-preview-stage" id="stbs-fa-bubble-preview"></div>
+        </div>
+    `;
+    slot.innerHTML = '';
+    slot.appendChild(card);
+    card.querySelector('#stbs-fa-banner').appendChild(createAiStatusBanner('format'));
+    const statusEl = card.querySelector('#stbs-fa-status');
+    const resultWrap = card.querySelector('#stbs-fa-result');
+    const promptTa = card.querySelector('#stbs-fa-prompt');
+    const rulesPreview = card.querySelector('#stbs-fa-rules-preview');
+    const bubblePreview = card.querySelector('#stbs-fa-bubble-preview');
+
+    const paintDraft = () => {
+        if (!aiFormatDraft) { resultWrap.style.display = 'none'; return; }
+        card.querySelector('#stbs-fa-title').textContent = aiFormatDraft.title;
+        promptTa.value = aiFormatDraft.promptText;
+        rulesPreview.innerHTML = '';
+        const show = (tag, r) => {
+            const row = document.createElement('div');
+            row.className = 'stbs-code-line';
+            row.textContent = r.pattern ? `[${tag}] ${r.name} · ${r.pattern}` : `[${tag}] ${r.name} · ${r.openPattern} / ${r.closePattern}`;
+            rulesPreview.appendChild(row);
+        };
+        aiFormatDraft.blockRules.forEach((r) => show('块', r));
+        aiFormatDraft.dialogueRules.forEach((r) => show('对白', r));
+        aiFormatDraft.thoughtRules.forEach((r) => show('心声', r));
+        bubblePreview.innerHTML = '';
+        const parsed = testParseText(aiFormatDraft.sampleOutput, { blockRules: aiFormatDraft.blockRules, dialogueRules: aiFormatDraft.dialogueRules, thoughtRules: aiFormatDraft.thoughtRules });
+        let hits = 0;
+        parsed.forEach((item) => {
+            if (item.kind === 'narration') {
+                const p = document.createElement('div'); p.className = 'stbs-muted'; p.style.padding = '4px 6px'; p.textContent = item.body; bubblePreview.appendChild(p);
+            } else {
+                hits++;
+                bubblePreview.appendChild(buildBubbleElement({ type: item.type, rawName: item.name, rawMood: item.mood, bodyText: item.body, themeMode: effMode, isPreview: true }));
+            }
+        });
+        statusEl.textContent = hits > 0 ? `验证通过（命中 ${hits} 条气泡）` : '未命中示例，请调整描述后重试';
+        resultWrap.style.display = 'flex';
+    };
+    paintDraft();
+
+    card.querySelector('#stbs-fa-close').onclick = () => onClose?.();
+    card.querySelector('#stbs-fa-gen').onclick = async () => {
+        statusEl.textContent = '生成中…'; resultWrap.style.display = 'none';
+        try { aiFormatDraft = await generateFormatAndRulesWithAI({ requirement: card.querySelector('#stbs-fa-req').value }); paintDraft(); }
+        catch (err) { statusEl.textContent = `生成失败：${err.message}`; }
+    };
+    card.querySelector('#stbs-fa-copy-only').onclick = async () => {
+        const ok = await copyTextToClipboard(promptTa.value);
+        notify(ok ? '已复制' : '复制失败', ok ? 'success' : 'warning');
+    };
+    card.querySelector('#stbs-fa-apply-copy').onclick = async () => {
+        if (!aiFormatDraft) return;
+        const added = applyFormatBundleRules(aiFormatDraft);
+        const copied = await copyTextToClipboard(promptTa.value);
+        aiFormatDraft = null;
+        onApplied?.();
+        notify(copied ? `已添加 ${added} 条规则并复制提示词` : `已添加 ${added} 条规则`, 'success');
+    };
+}

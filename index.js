@@ -22,11 +22,15 @@ import { syncMotionRootClasses, resolveBubbleMotion } from './src/motion.js';
 import { createAlignTracker, resetSessionSpeakerSides } from './src/layout.js';
 import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
-import { installBubbleSkinBridge } from './src/bridge.js';
+import { installBubbleSkinBridge, emitBridgeEvent } from './src/bridge.js';
 import { getTtsConfig, speakNow, enqueueSpeak, stopSpeak } from './src/tts.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.30.5';
+const ASSET_VERSION = '2.31.0';
+let hostThemeObserver = null;
+let hostMediaQuery = null;
+let hostMediaListener = null;
+let ttsClickHandler = null;
 
 function syncDisplayRootClasses() {
     const s = getSettings();
@@ -624,14 +628,17 @@ function bindHostEvents() {
             if (cur !== lastDetectedTheme) {
                 lastDetectedTheme = cur;
                 renderAllVisibleMessages();
+                emitBridgeEvent('theme_changed', { effMode: cur });
             }
         }, 260);
     };
     if (window.matchMedia) {
-        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', checkHostThemeChange);
+        hostMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+        hostMediaListener = checkHostThemeChange;
+        hostMediaQuery.addEventListener('change', hostMediaListener);
     }
-    const themeObs = new MutationObserver(checkHostThemeChange);
-    themeObs.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+    hostThemeObserver = new MutationObserver(checkHostThemeChange);
+    hostThemeObserver.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
 }
 
 let activeTtsBtn = null;
@@ -648,7 +655,8 @@ function extractBubblePayloadForTts(bubbleEl) {
 }
 
 function bindBubbleTtsClicks() {
-    document.addEventListener('click', (e) => {
+    if (ttsClickHandler) document.removeEventListener('click', ttsClickHandler);
+    ttsClickHandler = (e) => {
         const btn = e.target.closest?.('.stbs-tts-btn');
         if (!btn) return;
         e.stopPropagation();
@@ -668,7 +676,8 @@ function bindBubbleTtsClicks() {
             onStart: () => btn.classList.add('is-playing'),
             onEnd: () => { btn.classList.remove('is-playing'); if (activeTtsBtn === btn) activeTtsBtn = null; },
         });
-    });
+    };
+    document.addEventListener('click', ttsClickHandler);
 }
 
 function autoPlayLatestFloorTts() {
@@ -694,6 +703,9 @@ function autoPlayLatestFloorTts() {
 }
 
 async function bootstrap() {
+    if (typeof window !== 'undefined' && typeof window.__stbsCleanup === 'function') {
+        try { window.__stbsCleanup(); } catch { /* ignore */ }
+    }
     if (isInitialized) return;
     isInitialized = true;
     try {
@@ -708,6 +720,14 @@ async function bootstrap() {
         installBubbleSkinBridge();
         bindBubbleTtsClicks();
         bindHostEvents();
+        if (typeof window !== 'undefined') {
+            window.__stbsCleanup = () => {
+                try { hostThemeObserver?.disconnect(); } catch {}
+                try { hostMediaQuery?.removeEventListener('change', hostMediaListener); } catch {}
+                if (ttsClickHandler) document.removeEventListener('click', ttsClickHandler);
+                isInitialized = false;
+            };
+        }
         setTimeout(() => {
             autoSyncSessionCharacters();
             renderAllVisibleMessages();
@@ -715,6 +735,7 @@ async function bootstrap() {
         console.log(MODULE_TAG, `已就绪 (v${ASSET_VERSION})`);
     } catch (err) {
         console.error(MODULE_TAG, '初始化失败:', err);
+        try { globalThis.toastr?.error?.(`初始化失败：${err?.message || err}`, 'BubbleSkin'); } catch {}
     }
 }
 

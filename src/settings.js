@@ -573,7 +573,13 @@ export function saveSettings() {
         }
     }
     try {
-        localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(settings));
+        // localStorage 兜底副本自动脱敏，绝不将 API Key 明文写入 localStorage
+        const safeCopy = deepClone(settings);
+        if (Array.isArray(safeCopy.aiProfiles)) safeCopy.aiProfiles.forEach((p) => { if (p) p.apiKey = ''; });
+        if (Array.isArray(safeCopy.imageProfiles)) safeCopy.imageProfiles.forEach((p) => { if (p) p.apiKey = ''; });
+        if (safeCopy.gender && typeof safeCopy.gender === 'object') safeCopy.gender.customApiKey = '';
+        if (safeCopy.tts && typeof safeCopy.tts === 'object') safeCopy.tts.apiKey = '';
+        localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(safeCopy));
     } catch { /* ignore quota */ }
 }
 
@@ -602,16 +608,29 @@ export function exportSettingsBundle({ includeSecrets = false } = {}) {
  * 导入完整配置包（导入脱敏包时自动保留本机同名模型/生图方案的已有密钥）
  */
 export function importSettingsBundle(obj) {
-    if (!obj || typeof obj !== 'object') {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
         throw new Error('JSON 格式无效');
     }
+    if (obj.format && obj.format !== 'ST-BubbleSkin-Config') {
+        throw new Error(`不是有效的 BubbleSkin 配置文件（检测到 ${obj.format}）`);
+    }
+    const incoming = obj.format === 'ST-BubbleSkin-Config' && obj.settings ? obj.settings : obj;
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+        throw new Error('配置主体缺失或格式损坏');
+    }
+    const knownKeys = ['enabled', 'themeMode', 'ruleGroups', 'profiles', 'aiProfiles', 'customStyles', 'customPalettes', 'density', 'alignMode'];
+    if (!knownKeys.some((k) => Object.prototype.hasOwnProperty.call(incoming, k))) {
+        throw new Error('未识别到有效的 BubbleSkin 配置字段');
+    }
     const prev = getSettings();
+    if (typeof window !== 'undefined') {
+        try { window.__stbsLastBackup = exportSettingsBundle({ includeSecrets: false }); } catch { /* ignore */ }
+    }
     const prevAiKeys = new Map((prev.aiProfiles || []).filter((p) => p?.id && p.apiKey).map((p) => [p.id, p.apiKey]));
     const prevImgKeys = new Map((prev.imageProfiles || []).filter((p) => p?.id && p.apiKey).map((p) => [p.id, p.apiKey]));
     const prevLegacyKey = prev.gender?.customApiKey || '';
     const prevTtsKey = prev.tts?.apiKey || '';
 
-    const incoming = obj.format === 'ST-BubbleSkin-Config' && obj.settings ? obj.settings : obj;
     const defaults = createDefaultSettings();
     const merged = mergeDefaultsInPlace(deepClone(incoming), defaults);
     if (Array.isArray(merged.aiProfiles)) {
