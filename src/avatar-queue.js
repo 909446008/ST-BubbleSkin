@@ -122,6 +122,8 @@ export function enqueueAvatarTasks(items = []) {
             customInfo: String(it.customInfo || ''),
             autoReadContext: it.autoReadContext !== false,
             moodName: String(it.moodName || it.slotLabel || '平静自然'),
+            // 重 Roll 时保留旧头像：归位不删除旧图，使其继续留在本地头像库可换回
+            keepOldImage: Boolean(it.keepOldImage),
             progressPct: null,
             progressText: '',
             resultRef: '',
@@ -208,7 +210,7 @@ async function processLoop() {
                 next.errorCode = '';
                 next.errorMessage = '';
                 if (next.autoPlace) {
-                    await applyGeneratedAvatarToTarget(next, ref);
+                    await applyGeneratedAvatarToTarget(next, ref, { keepOldImage: Boolean(next.keepOldImage) });
                     try { hooks.onAvatarApplied?.(next, ref); } catch { /* ignore */ }
                 }
                 batchDone += 1;
@@ -290,7 +292,7 @@ export function abortAllAvatarTasks() {
     return count;
 }
 
-export function retryAvatarTask(taskId) {
+export function retryAvatarTask(taskId, { keepImage = false } = {}) {
     const src = records.find((r) => r.id === taskId);
     if (!src) return null;
     const retried = enqueueAvatarTasks([{
@@ -310,6 +312,8 @@ export function retryAvatarTask(taskId) {
         customInfo: src.customInfo,
         autoReadContext: src.autoReadContext,
         moodName: src.moodName,
+        // 重 Roll 保留原图：归位时不删除旧头像，使其继续留在本地头像库中可随时换回
+        keepOldImage: keepImage,
     }])[0] || null;
     // 重试成功入队后，移除原失败/终止记录，避免同一条一直留在列表里被反复点击重试，
     // 导致同一情绪被重复生成多次。

@@ -83,7 +83,7 @@ async function safeDeleteUnusedAvatar(ref) {
 /**
  * 精准定位目标方案并写入新头像（兼容演示角色、用户映射、同名多方案角色与旧覆盖）
  */
-export async function applyGeneratedAvatarToTarget(task, ref) {
+export async function applyGeneratedAvatarToTarget(task, ref, { keepOldImage = false } = {}) {
     const s = getSettings();
     let target = null;
     if (task.targetNorm === DEMO_CHAR_KEY) {
@@ -123,6 +123,8 @@ export async function applyGeneratedAvatarToTarget(task, ref) {
         }
     }
     saveSettings();
+    // 重 Roll 保留原图：不删除被替换的旧头像，使其继续留在本地头像库中可随时换回
+    if (keepOldImage) return true;
     for (const oldRef of oldRefs) {
         if (oldRef && oldRef !== ref) await safeDeleteUnusedAvatar(oldRef);
     }

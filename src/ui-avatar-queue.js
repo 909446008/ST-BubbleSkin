@@ -18,6 +18,7 @@ import {
 
 const ICO_EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
 const ICO_RETRY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
+const ICO_DICE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/></svg>';
 const ICO_STOP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
 const ICO_DEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
@@ -106,7 +107,9 @@ export function renderAvatarQueueSub(body, { notify, renderModalContent }) {
                 </div>
                 <div class="stbs-aq-acts">
                     <button type="button" class="stbs-row-ico ${isOpen ? 'is-on' : ''} stbs-aq-eye" title="查看详情">${ICO_EYE}</button>
-                    ${!isActive ? `<button type="button" class="stbs-row-ico stbs-aq-retry" title="重新生成">${ICO_RETRY}</button>` : ''}
+                    ${it.status === 'success'
+                        ? `<button type="button" class="stbs-row-ico stbs-aq-reroll" title="重 Roll（替换本条，原图保留在头像库可换回）">${ICO_DICE}</button>`
+                        : (!isActive ? `<button type="button" class="stbs-row-ico stbs-aq-retry" title="重新生成">${ICO_RETRY}</button>` : '')}
                     ${isActive
                         ? `<button type="button" class="stbs-row-ico danger stbs-aq-cancel" title="${it.status === 'running' ? '终止当前张' : '取消排队'}">${ICO_STOP}</button>`
                         : `<button type="button" class="stbs-row-ico danger stbs-aq-del" title="移除记录">${ICO_DEL}</button>`}
@@ -145,6 +148,8 @@ export function renderAvatarQueueSub(body, { notify, renderModalContent }) {
         };
         const retryBtn = row.querySelector('.stbs-aq-retry');
         if (retryBtn) retryBtn.onclick = () => retryAvatarTask(it.id);
+        const rerollBtn = row.querySelector('.stbs-aq-reroll');
+        if (rerollBtn) rerollBtn.onclick = () => retryAvatarTask(it.id, { keepImage: true });
         const cancelBtn = row.querySelector('.stbs-aq-cancel');
         if (cancelBtn) cancelBtn.onclick = () => cancelAvatarTask(it.id);
         const delBtn = row.querySelector('.stbs-aq-del');
