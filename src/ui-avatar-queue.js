@@ -96,6 +96,7 @@ export function renderAvatarQueueSub(body, { notify, renderModalContent }) {
 
         const row = document.createElement('div');
         row.className = 'stbs-aq-row';
+        row.dataset.qid = it.id;
         row.innerHTML = `
             <div class="stbs-aq-head">
                 <div class="stbs-aq-thumb" title="${it.resultRef ? '点击查看大图' : ''}">${it.resultRef ? '' : escapeHtml(it.targetName.slice(0, 1))}</div>
@@ -152,4 +153,35 @@ export function renderAvatarQueueSub(body, { notify, renderModalContent }) {
         if (cpBtn) cpBtn.onclick = async () => { await copyTextToClipboard(it.prompt || ''); cpBtn.textContent = '已复制'; setTimeout(() => { cpBtn.textContent = '复制'; }, 1200); };
         listEl.appendChild(row);
     });
+}
+
+/**
+ * 原地更新已渲染队列行的进度文字与百分比（不重建 DOM）。
+ * 仅当每条记录的行元素都已存在时才生效；返回 false 表示需要回退到整体重绘。
+ * 这样生图过程中鼠标悬浮在「重新生成 / 查看详情」等按钮上时，按钮不会被反复销毁重建，从而消除图标闪烁。
+ */
+export function patchAvatarQueueRowsInPlace(snap) {
+    const listEl = document.getElementById('stbs-aq-list');
+    if (!listEl) return false;
+    const rows = listEl.querySelectorAll('.stbs-aq-row');
+    const records = snap?.records || [];
+    if (rows.length !== records.length) return false;
+    const byId = new Map();
+    rows.forEach((r) => { if (r.dataset.qid) byId.set(r.dataset.qid, r); });
+    for (const it of records) {
+        const row = byId.get(it.id);
+        if (!row) return false;
+        const pill = row.querySelector('.stbs-aq-pill');
+        if (!pill) return false;
+        const info = (it.status === 'running')
+            ? { cls: 'is-running', text: it.progressPct ? `${it.progressPct}%` : '生成中' }
+            : (it.status === 'queued' ? { cls: 'is-queued', text: '排队中' }
+                : (it.status === 'success' ? { cls: 'is-ok', text: '成功' }
+                    : (it.status === 'aborted' ? { cls: 'is-abort', text: it.errorCode || '已终止' }
+                        : { cls: 'is-err', text: it.errorCode || '异常' })));
+        // 状态与目标不一致（如排队 -> 运行中，按钮集合会变）时必须整体重绘
+        if (!pill.classList.contains(info.cls)) return false;
+        if (pill.textContent !== info.text) pill.textContent = info.text;
+    }
+    return true;
 }

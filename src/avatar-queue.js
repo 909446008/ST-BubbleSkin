@@ -35,6 +35,13 @@ function emit(eventType = 'update') {
     listeners.forEach((fn) => { try { fn(snap, eventType); } catch { /* ignore */ } });
 }
 
+/**
+ * 仅用于自动化测试：触发一次与真实进度完全相同的订阅通知，验证 UI 原地更新而不重建 DOM。
+ */
+export function __emitQueueForTest(eventType = 'progress') {
+    emit(eventType);
+}
+
 export function bindAvatarQueueHooks(next = {}) {
     hooks = { ...hooks, ...next };
 }

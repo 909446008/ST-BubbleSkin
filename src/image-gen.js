@@ -138,30 +138,61 @@ async function decodeMetheusImageBase64(b64, w = 512, h = 512) {
     if (isWebp) return new Blob([bytes], { type: 'image/webp' });
 
     // Metheus-Qing 原生返回裸 RGB24 (w*h*3) 或 RGBA32 (w*h*4) 像素数组，需经 Canvas 编码为标准图片
-    const width = Number(w) || 512;
-    const height = Number(h) || 512;
-    if (typeof document !== 'undefined' && (len === width * height * 3 || len === width * height * 4)) {
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        const imgData = ctx.createImageData(width, height);
-        const dst = imgData.data;
-        if (len === width * height * 3) {
-            for (let s = 0, d = 0; s < len; s += 3, d += 4) {
-                dst[d] = bytes[s];
-                dst[d + 1] = bytes[s + 1];
-                dst[d + 2] = bytes[s + 2];
-                dst[d + 3] = 255;
+    // 注意：不能只按"请求尺寸"判定，手机端实际返回的宽高常与请求值不同（例如请求 512 实返 768），
+    // 否则判定失败会把裸像素字节当成 PNG 包装，表现为整张白图。这里改为从数据长度反推真实宽高。
+    if (typeof document !== 'undefined' && len > 0) {
+        const dims = inferRawPixelSize(len, Number(w) || 0, Number(h) || 0);
+        if (dims) {
+            const { width, height, channels } = dims;
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            const imgData = ctx.createImageData(width, height);
+            const dst = imgData.data;
+            if (channels === 3) {
+                for (let s = 0, d = 0; s < len; s += 3, d += 4) {
+                    dst[d] = bytes[s];
+                    dst[d + 1] = bytes[s + 1];
+                    dst[d + 2] = bytes[s + 2];
+                    dst[d + 3] = 255;
+                }
+            } else {
+                dst.set(bytes.subarray(0, width * height * 4));
             }
-        } else {
-            dst.set(bytes);
+            ctx.putImageData(imgData, 0, 0);
+            const encoded = await new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/webp', 0.92));
+            if (encoded) return encoded;
         }
-        ctx.putImageData(imgData, 0, 0);
-        const encoded = await new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/webp', 0.92));
-        if (encoded) return encoded;
     }
     return new Blob([bytes], { type: 'image/png' });
+}
+
+/**
+ * 从裸像素字节长度推断真实宽高：依次尝试请求尺寸的正方形/长宽比、常见边长，再按平方根反推正方形。
+ * @returns {{width:number,height:number,channels:3|4}|null}
+ */
+function inferRawPixelSize(len, reqW = 0, reqH = 0) {
+    if (!len || len < 27) return null;
+    const candidates = [];
+    if (reqW > 0 && reqH > 0) candidates.push([reqW, reqH]);
+    if (reqW > 0) candidates.push([reqW, reqW]);
+    if (reqH > 0) candidates.push([reqH, reqH]);
+    for (const side of [512, 576, 640, 704, 768, 832, 896, 1024, 1088, 1152, 1216, 1280]) {
+        candidates.push([side, side]);
+        candidates.push([side, Math.round(side * 1.5)]);
+        candidates.push([Math.round(side * 1.5), side]);
+    }
+    for (const [cw, ch] of candidates) {
+        if (len === cw * ch * 3) return { width: cw, height: ch, channels: 3 };
+        if (len === cw * ch * 4) return { width: cw, height: ch, channels: 4 };
+    }
+    for (const channels of [3, 4]) {
+        const px = len / channels;
+        const side = Math.round(Math.sqrt(px));
+        if (side > 0 && side * side === px) return { width: side, height: side, channels };
+    }
+    return null;
 }
 
 async function runMetheusEngine(profile, fullPrompt, negPrompt, onProgress, signal) {

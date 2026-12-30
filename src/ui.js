@@ -50,6 +50,7 @@ import { renderCharsUnifiedSub, renderUsersUnifiedSub } from './ui-characters.js
 import { renderCharsMoodSub as renderCharsMoodPanel } from './ui-moods.js';
 import { renderAvatarQueueSub } from './ui-avatar-queue.js';
 import { bindAvatarQueueHooks, subscribeAvatarQueue, getAvatarQueueSnapshot } from './avatar-queue.js';
+import { patchAvatarQueueRowsInPlace } from './ui-avatar-queue.js';
 import { mountFab, updateFabQueueVisual, flashFabDoneDot } from './ui-fab.js';
 import { renderAiModelHubSub as renderAiModelPanel } from './ui-models.js';
 import { renderAiImageEngineSub } from './ui-image-gen.js';
@@ -65,7 +66,7 @@ import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTes
 import { renderTtsSettingsCard } from './ui-tts.js';
 import { getTtsConfig } from './tts.js';
 
-const APP_VERSION = 'v2.29.6';
+const APP_VERSION = 'v2.29.7';
 
 const MAIN_TABS = [
     {
@@ -219,6 +220,8 @@ export function initUI({ rerenderAll }) {
         updateFabQueueVisual(snap);
         syncHeaderQueuePill(snap);
         if (modalOverlay && activeMainTab === 'chars' && activeSubByMain.chars === 'queue') {
+            // 优先原地更新进度文字与百分比，避免整面板重绘导致悬浮按钮反复销毁重建（图标闪烁）
+            if (patchAvatarQueueRowsInPlace(snap)) return;
             if (queueUiSyncTimer) clearTimeout(queueUiSyncTimer);
             queueUiSyncTimer = setTimeout(() => {
                 queueUiSyncTimer = null;
