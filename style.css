@@ -4720,3 +4720,17 @@ html.stbs-ui-theme-light .stbs-aq-pill.is-err { color: #dc2626; }
     0%, 100% { transform: scale(1); }
     50% { transform: scale(1.14); }
 }
+
+/* v2.30.0 本地头像库按角色分组胶囊与历史上限控件 */
+.stbs-avlib-card .stbs-al-owners { display: flex; gap: 6px; flex-wrap: wrap; }
+.stbs-avlib-card .stbs-pill {
+    appearance: none; -webkit-appearance: none; border: 1px solid var(--stbs-ui-border);
+    background: var(--stbs-ui-sub); color: var(--stbs-ui-muted);
+    padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.stbs-avlib-card .stbs-pill:hover { color: var(--stbs-ui-title); background: var(--stbs-ui-btn); }
+.stbs-avlib-card .stbs-pill.active {
+    background: linear-gradient(135deg, var(--stbs-host-accent, #7c3aed), var(--stbs-host-accent-2, #6366f1));
+    border-color: transparent; color: #fff;
+}

@@ -25,7 +25,7 @@ import { installBubbleSkinBridge } from './src/bridge.js';
 import { getTtsConfig, speakNow, enqueueSpeak, stopSpeak } from './src/tts.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.29.10';
+const ASSET_VERSION = '2.30.0';
 
 function syncDisplayRootClasses() {
     const s = getSettings();

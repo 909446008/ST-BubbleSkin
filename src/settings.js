@@ -286,6 +286,8 @@ export function createDefaultSettings() {
         imageAutoReadContext: true,
         /** IndexedDB 头像库中锁定保护不被清理的 key 列表 */
         lockedAvatarKeys: [],
+        /** 头像库单角色历史保留上限（重 Roll 保留旧图时的自动轮换阈值，0 表示不限制） */
+        avatarHistoryLimitPerChar: 20,
         /** 右侧预览画布是否继承当前酒馆 UI 主题底色与字体 */
         previewFollowHostTheme: true,
         /** 独立隔离的双演示人物档案（不与真实聊天角色冲突，支持启用/停用、改名与重置） */

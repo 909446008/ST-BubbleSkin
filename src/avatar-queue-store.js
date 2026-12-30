@@ -7,7 +7,7 @@
 import { getSettings, saveSettings, DEMO_CHAR_KEY, DEMO_CHAR_2_KEY } from './settings.js';
 import { getProfilesList, createIdentityProfile } from './profiles.js';
 import { getCurrentChatKey } from './gender.js';
-import { deleteAvatarBlob, isIdbRef, idbRefToKey, collectUsedAvatarRefs } from './avatar-store.js';
+import { deleteAvatarBlob, isIdbRef, idbRefToKey, collectUsedAvatarRefs, pruneCharacterAvatarHistory } from './avatar-store.js';
 
 export const QUEUE_STORAGE_KEY = 'stbs_avatar_queue_v1';
 export const MAX_QUEUE_HISTORY = 80;
@@ -123,8 +123,14 @@ export async function applyGeneratedAvatarToTarget(task, ref, { keepOldImage = f
         }
     }
     saveSettings();
-    // 重 Roll 保留原图：不删除被替换的旧头像，使其继续留在本地头像库中可随时换回
-    if (keepOldImage) return true;
+    // 重 Roll 保留原图：不删除被替换的旧头像，但按用户自定义的单角色历史上限自动轮换最老的未加锁闲置图
+    if (keepOldImage) {
+        const lim = Number(s.avatarHistoryLimitPerChar ?? 20);
+        if (lim > 0) {
+            await pruneCharacterAvatarHistory(task.targetName || task.targetNorm, lim, s).catch(() => {});
+        }
+        return true;
+    }
     for (const oldRef of oldRefs) {
         if (oldRef && oldRef !== ref) await safeDeleteUnusedAvatar(oldRef);
     }

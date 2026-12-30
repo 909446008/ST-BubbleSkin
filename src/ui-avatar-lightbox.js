@@ -9,6 +9,7 @@ import {
     isIdbRef, idbRefToKey, resolveIdbAvatarUrl,
     listAllStoredAvatars, downloadAvatarByRef,
     collectUsedAvatarRefs, pruneUnusedAvatars,
+    inferAvatarOwner, pruneCharacterAvatarHistory,
 } from './avatar-store.js';
 
 function isKeyLocked(key) {
@@ -107,12 +108,26 @@ export async function openAvatarLibraryDialog({ onPick, notify } = {}) {
 
     const close = () => mask.remove();
     mask.onclick = (e) => { if (e.target === mask) close(); };
+    let activeOwner = '__all__';
 
     async function render() {
+        const s = getSettings();
         const items = await listAllStoredAvatars();
-        const usedSet = collectUsedAvatarRefs(getSettings());
+        const usedSet = collectUsedAvatarRefs(s);
         const totalKb = Math.round(items.reduce((acc, x) => acc + (x.size || 0), 0) / 1024);
         const unusedCount = items.filter((x) => !usedSet.has(x.ref) && !isKeyLocked(x.key)).length;
+        const limitVal = Number.isFinite(Number(s.avatarHistoryLimitPerChar)) ? Number(s.avatarHistoryLimitPerChar) : 20;
+
+        // 按角色分组统计
+        const ownerCounts = new Map();
+        const enriched = items.map((it) => {
+            const owner = inferAvatarOwner(it, s);
+            ownerCounts.set(owner, (ownerCounts.get(owner) || 0) + 1);
+            return { ...it, owner };
+        });
+        const owners = Array.from(ownerCounts.keys()).sort((a, b) => (a === '未归类' ? 1 : (b === '未归类' ? -1 : a.localeCompare(b, 'zh-CN'))));
+        if (activeOwner !== '__all__' && !ownerCounts.has(activeOwner)) activeOwner = '__all__';
+        const shownItems = activeOwner === '__all__' ? enriched : enriched.filter((x) => x.owner === activeOwner);
 
         card.innerHTML = `
             <div class="stbs-row">
@@ -120,14 +135,45 @@ export async function openAvatarLibraryDialog({ onPick, notify } = {}) {
                     <strong style="font-size:14px;">本地头像库</strong>
                     <span class="stbs-muted" style="margin-left:8px;">共 ${items.length} 张 · ${totalKb} KB</span>
                 </div>
-                <div style="display:flex; gap:6px;">
+                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                    <label style="display:inline-flex; align-items:center; gap:4px; font-size:11.5px; color:var(--stbs-ui-muted);" title="单角色重 Roll 保留历史上限，填 0 表示不限制">
+                        <span>单角色上限</span>
+                        <input type="number" min="0" max="500" class="stbs-input stbs-al-limit" value="${limitVal}" style="width:58px; padding:3px 6px; font-size:12px; text-align:center;" />
+                    </label>
                     <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-al-prune" ${unusedCount ? '' : 'disabled'}>清理未引用 (${unusedCount})</button>
                     <button type="button" class="stbs-btn stbs-btn-sm stbs-al-close">关闭</button>
                 </div>
             </div>
+            ${owners.length > 0 ? `
+                <div class="stbs-pills stbs-al-owners" style="flex-wrap:wrap;">
+                    <button type="button" class="stbs-pill ${activeOwner === '__all__' ? 'active' : ''}" data-ow="__all__">全部 (${items.length})</button>
+                    ${owners.map((ow) => `<button type="button" class="stbs-pill ${activeOwner === ow ? 'active' : ''}" data-ow="${escapeHtml(ow)}">${escapeHtml(ow)} (${ownerCounts.get(ow)})</button>`).join('')}
+                </div>
+            ` : ''}
             <div class="stbs-avlib-grid"></div>
         `;
         card.querySelector('.stbs-al-close').onclick = close;
+        const limInp = card.querySelector('.stbs-al-limit');
+        limInp.onchange = async () => {
+            const v = Math.max(0, Math.min(500, Math.floor(Number(limInp.value) || 0)));
+            limInp.value = String(v);
+            s.avatarHistoryLimitPerChar = v;
+            saveSettings();
+            if (v > 0) {
+                let totalRm = 0;
+                for (const ow of owners) {
+                    const r = await pruneCharacterAvatarHistory(ow, v, s);
+                    totalRm += r.removed;
+                }
+                if (notify) notify(totalRm > 0 ? `单角色上限已设为 ${v} 张，已轮换清理 ${totalRm} 张旧图` : `单角色历史上限已设为 ${v} 张`, 'success');
+                if (totalRm > 0) render();
+            } else if (notify) {
+                notify('单角色历史上限已设为不限制', 'success');
+            }
+        };
+        card.querySelectorAll('.stbs-al-owners [data-ow]').forEach((b) => {
+            b.onclick = () => { activeOwner = b.dataset.ow; render(); };
+        });
         bindSoftConfirm(card.querySelector('.stbs-al-prune'), async () => {
             const res = await pruneUnusedAvatars(collectUsedAvatarRefs(getSettings()), getSettings().lockedAvatarKeys || []);
             if (notify) notify(`已清理 ${res.removed} 张，释放 ${Math.round(res.freedBytes / 1024)} KB`, 'success');
@@ -135,11 +181,11 @@ export async function openAvatarLibraryDialog({ onPick, notify } = {}) {
         }, { confirmText: '确认清理？' });
 
         const grid = card.querySelector('.stbs-avlib-grid');
-        if (!items.length) {
+        if (!shownItems.length) {
             grid.innerHTML = '<div class="stbs-muted" style="padding:20px 4px;">暂无本地缓存头像</div>';
             return;
         }
-        items.forEach((it) => {
+        shownItems.forEach((it) => {
             const used = usedSet.has(it.ref);
             const locked = isKeyLocked(it.key);
             const cell = document.createElement('div');

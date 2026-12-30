@@ -323,3 +323,75 @@ export async function pruneUnusedAvatars(usedRefsSet, lockedKeysArr = []) {
     }
     return { removed, kept, freedBytes };
 }
+
+/**
+ * 从 IndexedDB key 与配置引用反推头像所属角色名与时间戳，用于头像库按角色分组与历史上限轮换
+ */
+export function inferAvatarOwner(item, settings) {
+    const ref = item?.ref || '';
+    const key = String(item?.key || '');
+    const allProfiles = [
+        ...(settings?.characterProfiles || []),
+        ...(settings?.userProfiles || []),
+    ];
+    for (const p of allProfiles) {
+        if (!p) continue;
+        if (p.avatarUrl === ref || Object.values(p.moodAvatars || {}).includes(ref)) {
+            return p.name || '未归类';
+        }
+    }
+    if (settings?.demoProfile && (settings.demoProfile.avatarUrl === ref || Object.values(settings.demoProfile.moodAvatars || {}).includes(ref))) {
+        return settings.demoProfile.displayName || '演示角色';
+    }
+    if (settings?.demoProfile2 && (settings.demoProfile2.avatarUrl === ref || Object.values(settings.demoProfile2.moodAvatars || {}).includes(ref))) {
+        return settings.demoProfile2.displayName || '演示角色2';
+    }
+    // 解析队列生成 key：main_<norm>_<ts36> 或 mood_<slotId>_<norm>_<ts36>
+    const mMain = key.match(/^main_(.+)_[a-z0-9]{6,10}$/i);
+    const mMood = key.match(/^mood_[^_]+_(.+)_[a-z0-9]{6,10}$/i);
+    const mCustom = key.match(/^(?:char|user)_(.+?)_(?:[a-z0-9]{6,10}|main|mood)$/i);
+    const rawNorm = (mMain?.[1] || mMood?.[1] || mCustom?.[1] || '').trim();
+    if (rawNorm) {
+        const hit = allProfiles.find((p) => p?.name && p.name.toLowerCase() === rawNorm.toLowerCase());
+        return hit ? hit.name : rawNorm;
+    }
+    return '未归类';
+}
+
+function parseKeyTimestamp(key) {
+    const m = String(key || '').match(/_([a-z0-9]{6,10})$/i);
+    if (!m) return 0;
+    const n = parseInt(m[1], 36);
+    return Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * 按自定义单角色上限轮换清理超出配额的未引用且未加锁旧图（0 表示不限制）
+ */
+export async function pruneCharacterAvatarHistory(ownerName, maxPerChar, settings) {
+    const limit = Number(maxPerChar);
+    if (!ownerName || !Number.isFinite(limit) || limit <= 0) return { removed: 0, freedBytes: 0 };
+    const all = await listAllStoredAvatars();
+    const used = collectUsedAvatarRefs(settings);
+    const locked = new Set(Array.isArray(settings?.lockedAvatarKeys) ? settings.lockedAvatarKeys : []);
+    const targetLow = String(ownerName).trim().toLowerCase();
+
+    const group = all.filter((it) => inferAvatarOwner(it, settings).toLowerCase() === targetLow);
+    if (group.length <= limit) return { removed: 0, freedBytes: 0 };
+
+    const removable = group
+        .filter((it) => !used.has(it.ref) && !locked.has(it.key))
+        .sort((a, b) => parseKeyTimestamp(a.key) - parseKeyTimestamp(b.key));
+
+    let excess = group.length - limit;
+    let removed = 0;
+    let freedBytes = 0;
+    for (const it of removable) {
+        if (excess <= 0) break;
+        await deleteAvatarBlob(it.ref);
+        removed += 1;
+        freedBytes += it.size || 0;
+        excess -= 1;
+    }
+    return { removed, freedBytes };
+}
