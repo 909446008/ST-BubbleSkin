@@ -7,6 +7,7 @@ import { getMoodBuckets } from './palettes.js';
 import { extractCharacterContext } from './image-gen.js';
 import { requestAiCompletion } from './ai-client.js';
 import { renderTaskMessages } from './ai-prompts.js';
+import { parseJsonLoose } from './utils.js';
 
 export const DEFAULT_PORTRAIT_STYLE = '1:1正方形单人近景头肩头像，精致日系二次元插画风格，干净清晰线条，面部居中特写，高质感赛璐璐上色，无文字无水印';
 export const DEFAULT_PORTRAIT_NEGATIVE = '文字，水印，签名，边框，模糊，低质量，多人，截断头部，畸形手指，畸形五官';
@@ -92,11 +93,10 @@ export async function fillAppearanceWithAI(norm, displayName, genderText = '') {
         task: 'avatarPrompt',
         messages: renderTaskMessages('appearance', { name: displayName, gender: genderText || '未知', context: ctxText.slice(0, 35000) }),
         temperature: 0.3,
-        timeoutMs: 45000,
+        timeoutMs: 120000,
     });
-    const m = String(raw || '').match(/\{[\s\S]*\}/);
-    if (!m) throw new Error('模型未返回有效外观 JSON');
-    const obj = JSON.parse(m[0]);
+    const obj = parseJsonLoose(raw);
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('模型未返回有效外观 JSON');
     const out = {};
     APPEARANCE_FIELDS.forEach((f) => { if (obj[f.key]) out[f.key] = String(obj[f.key]).trim(); });
     return out;

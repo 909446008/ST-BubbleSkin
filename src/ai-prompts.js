@@ -76,13 +76,13 @@ export const DEFAULT_AI_PROMPTS = {
             id: 'pal-sys-1',
             role: 'system',
             enabled: true,
-            content: 'You are a colorist for ST-BubbleSkin. Return ONLY a valid JSON object with {"characterPalettes":[...]}. Every palette must have dark and light 7-slot hex colors (bg,bg2,text,border,accent,avatarBg,avatarText) with WCAG contrast >= 7:1.',
+            content: 'You are a colorist for ST-BubbleSkin. Return ONLY a valid JSON object matching schema: {"characterPalettes":[{"id":"short-kebab-id","name":"4-8字优雅中文色组名","preferredStyles":["folded","glass"],"dark":{"bg":"#1e2236","bg2":"#141828","text":"#eef1fc","border":"#4f5fa8","accent":"#95a7ff","avatarBg":"#bec9ff","avatarText":"#18204a"},"light":{"bg":"#f0f2fc","bg2":"#e2e7fa","text":"#1b234a","border":"#a2b0e8","accent":"#3f52b0","avatarBg":"#c5cff7","avatarText":"#171e42"}}]}. Every color must be 6-digit hex with WCAG contrast >= 7:1. "name" MUST be concise Chinese.',
         },
         {
             id: 'pal-usr-1',
             role: 'user',
             enabled: true,
-            content: '请按以下主题创作 {{count}} 套风格统一且辨识度高的角色双模色组：{{requirement}}。只输出合法 JSON 对象。',
+            content: '请按以下主题创作 {{count}} 套风格统一且辨识度高的角色双模色组（每套使用优雅中文色组名）：{{requirement}}。只输出合法 JSON 对象。',
         },
     ],
     format: [
@@ -90,13 +90,13 @@ export const DEFAULT_AI_PROMPTS = {
             id: 'fmt-sys-1',
             role: 'system',
             enabled: true,
-            content: 'You are a prompt engineer and JS RegExp author for ST-BubbleSkin. Return ONLY a valid JSON object with {title,promptText,dialogueRules,thoughtRules,blockRules,sampleOutput}. Avoid raw HTML angle brackets in new formats; ensure every regex matches sampleOutput.',
+            content: 'You are a prompt engineer and JS RegExp author for ST-BubbleSkin. Return ONLY a single valid JSON object with exact schema:\n{"title":"2-12字方案名","promptText":"可直接粘贴给AI的格式规范提示词","dialogueRules":[{"name":"规则名","pattern":"单行JS正则字符串(无首尾斜杠)","nameGroup":1,"moodGroup":2,"bodyGroup":3,"desc":"简短说明"}],"thoughtRules":[{"name":"规则名","pattern":"单行JS正则字符串","nameGroup":1,"moodGroup":2,"bodyGroup":3,"desc":"简短说明"}],"blockRules":[{"name":"块规则名","openPattern":"起始行JS正则","closePattern":"结束行JS正则","desc":"说明"}],"sampleOutput":"包含旁白、对白与心声的4-6行示例"}\nHard rules: dialogueRules and thoughtRules (or blockRules) must contain valid JS RegExp patterns whose capturing groups (1-indexed; 0 if absent) match sampleOutput. Avoid raw HTML angle brackets in new formats.',
         },
         {
             id: 'fmt-usr-1',
             role: 'user',
             enabled: true,
-            content: '用户的格式要求或待兼容示例：\n{{requirement}}\n\n请输出配套格式提示词、正则映射规则与自检 sampleOutput 的单个合法 JSON 对象。',
+            content: '用户的格式要求或待兼容示例：\n{{requirement}}\n\n请严格按上述 JSON schema 输出配套格式提示词、至少 1 条有效正则规则与自检 sampleOutput：',
         },
     ],
     mood: [

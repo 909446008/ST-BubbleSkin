@@ -204,11 +204,12 @@ export async function requestAiCompletion({
     messages: customMessages = null,
     temperature = 0.7,
     maxTokens = DEFAULT_MAX_TOKENS,
-    timeoutMs = 60000,
+    timeoutMs = 120000,
     task = '',
     profileId = null,
 }) {
     const reqMaxTokens = Number(maxTokens) > 0 ? Number(maxTokens) : DEFAULT_MAX_TOKENS;
+    const effTimeoutMs = task === 'ping' ? Math.max(10000, Number(timeoutMs) || 20000) : Math.max(120000, Number(timeoutMs) || 120000);
     const p = profileId ? getProfileById(profileId) : getActiveProfileForTask(task);
     if (p.provider === 'custom_openai') {
         const { chatUrl } = resolveEndpoints(p.apiUrl || '');
@@ -228,7 +229,7 @@ export async function requestAiCompletion({
         const cacheKey = `${chatUrl}::${model}`;
         const doFetch = async (budget) => {
             const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            const timer = setTimeout(() => controller.abort(), effTimeoutMs);
             try {
                 const res = await fetch(chatUrl, {
                     method: 'POST',
@@ -248,6 +249,11 @@ export async function requestAiCompletion({
                 const rawC = ch?.message?.content;
                 const text = Array.isArray(rawC) ? rawC.map((x) => (typeof x === 'string' ? x : (x?.text || ''))).join('') : String(rawC || '');
                 return { text, finish: ch?.finish_reason || '', hasReasoning: Boolean(ch?.message?.reasoning_content) };
+            } catch (err) {
+                if (err?.name === 'AbortError' || /aborted/i.test(String(err?.message || ''))) {
+                    throw new Error(`请求超时（超过 ${Math.round(effTimeoutMs / 1000)} 秒），模型响应较慢，可重试或切换更快的模型`);
+                }
+                throw err;
             } finally {
                 clearTimeout(timer);
             }
@@ -307,6 +313,7 @@ export async function testAiConnection(profileId = null) {
         temperature: 0,
         maxTokens: 1024,
         timeoutMs: 20000,
+        task: 'ping',
         profileId: p.id,
     });
     return {

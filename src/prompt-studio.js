@@ -14,6 +14,7 @@
 import { getSettings, saveSettings } from './settings.js';
 import { requestAiCompletion } from './ai-client.js';
 import { renderTaskMessages } from './ai-prompts.js';
+import { parseJsonLoose } from './utils.js';
 
 export const DEFAULT_FORMAT_PROMPT = `【对话与心声输出格式规范】
 在正文叙事中，凡是角色的「开口对白」与「内心独白（心声）」，必须使用以下块标记包裹；其余环境描写、动作神态、旁白叙述一律保持普通文本，不要套用块标记。
@@ -63,15 +64,11 @@ export function getDynamicDefaultFormatPrompt() {
  * 从模型输出中稳健提取 JSON 对象
  */
 function extractJsonObject(text) {
-    const s = String(text || '').trim();
-    const fenced = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    const cand = fenced ? fenced[1].trim() : s;
-    const start = cand.indexOf('{');
-    const end = cand.lastIndexOf('}');
-    if (start === -1 || end <= start) {
+    const parsed = parseJsonLoose(text);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
         throw new Error('模型未返回有效 JSON 对象');
     }
-    return JSON.parse(cand.slice(start, end + 1));
+    return parsed;
 }
 
 /**
@@ -97,33 +94,42 @@ export function validateAndNormalizeFormatBundle(raw) {
     const checkSingle = (list, target, prefix) => {
         if (!Array.isArray(list)) return;
         list.forEach((r, idx) => {
-            if (!r || !r.pattern) return;
-            const pat = String(r.pattern).trim();
+            if (!r || typeof r !== 'object') return;
+            const rawPat = r.pattern || r.regex || r.regexp || r.rule || '';
+            if (!rawPat) return;
+            let pat = String(rawPat).trim();
+            if (pat.length >= 2 && pat.startsWith('/') && /\/[gimsuy]*$/.test(pat)) {
+                pat = pat.replace(/^\/|\/[gimsuy]*$/g, '');
+            }
             // 校验正则合法性
             try {
                 new RegExp(pat, 'u');
             } catch (err) {
                 throw new Error(`生成的${prefix}正则无效 (${pat}): ${err.message}`);
             }
+            const gObj = (r.groups && typeof r.groups === 'object') ? r.groups : {};
             target.push({
                 id: `ai-fmt-${prefix}-${stamp}-${idx}`,
                 name: String(r.name || `${title} · ${prefix === 'dlg' ? '对白' : '心声'}`).trim().slice(0, 40),
                 enabled: true,
                 builtin: false,
                 pattern: pat,
-                nameGroup: Math.max(0, Number(r.nameGroup) || 0),
-                moodGroup: Math.max(0, Number(r.moodGroup) || 0),
-                bodyGroup: Math.max(1, Number(r.bodyGroup) || 1),
+                nameGroup: Math.max(0, Number(r.nameGroup ?? gObj.name ?? 0) || 0),
+                moodGroup: Math.max(0, Number(r.moodGroup ?? gObj.mood ?? 0) || 0),
+                bodyGroup: Math.max(1, Number(r.bodyGroup ?? gObj.body ?? gObj.content ?? 1) || 1),
                 desc: String(r.desc || `由 AI 格式工坊生成（${title}）`).trim().slice(0, 80),
             });
         });
     };
 
-    checkSingle(raw.dialogueRules, dialogueRules, 'dlg');
-    checkSingle(raw.thoughtRules, thoughtRules, 'tht');
+    const rawDlg = raw.dialogueRules || raw.ruleGroups?.dialogue || raw.dialogue || [];
+    const rawTht = raw.thoughtRules || raw.ruleGroups?.thought || raw.thought || [];
+    const rawBlk = raw.blockRules || raw.ruleGroups?.blockRules || raw.blocks || [];
+    checkSingle(rawDlg, dialogueRules, 'dlg');
+    checkSingle(rawTht, thoughtRules, 'tht');
 
-    if (Array.isArray(raw.blockRules)) {
-        raw.blockRules.forEach((b, idx) => {
+    if (Array.isArray(rawBlk)) {
+        rawBlk.forEach((b, idx) => {
             if (!b || !b.openPattern || !b.closePattern) return;
             const op = String(b.openPattern).trim();
             const cp = String(b.closePattern).trim();

@@ -11,6 +11,7 @@ import { getSettings, saveSettings } from './settings.js';
 import { requestAiCompletion } from './ai-client.js';
 import { renderTaskMessages } from './ai-prompts.js';
 import { isValidMotionId } from './motion.js';
+import { parseJsonLoose } from './utils.js';
 
 const STYLE_TAG_ID = 'stbs-custom-styles-sheet';
 
@@ -172,15 +173,11 @@ export function exportCustomStylesJson() {
  * 从模型输出文本中稳健提取 JSON 对象
  */
 function extractJsonObject(text) {
-    const s = String(text || '').trim();
-    const fenced = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    const cand = fenced ? fenced[1].trim() : s;
-    const start = cand.indexOf('{');
-    const end = cand.lastIndexOf('}');
-    if (start === -1 || end <= start) {
+    const parsed = parseJsonLoose(text);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
         throw new Error('模型未返回有效 JSON 对象');
     }
-    return JSON.parse(cand.slice(start, end + 1));
+    return parsed;
 }
 
 const RANDOM_THEMES = [
@@ -200,31 +197,16 @@ const RANDOM_THEMES = [
  * @param {string} [options.requirement] 用户要求；为空则随机挑选灵感主题
  * @param {'st_quiet' | 'custom_openai'} [options.provider]
  */
-export async function generateStyleWithAI({ requirement = '', provider } = {}) {
-    const s = getSettings();
-    const aiCfg = s.ai || s.gender || {};
-    const useProvider = provider || aiCfg.aiProvider || 'st_quiet';
+export async function generateStyleWithAI({ requirement = '' } = {}) {
     const themeHint = requirement.trim()
         ? requirement.trim()
         : RANDOM_THEMES[Math.floor(Math.random() * RANDOM_THEMES.length)];
-
-    const systemMsg = [
-        'You are a senior CSS UI designer for a chat bubble theme plugin (ST-BubbleSkin).',
-        'Return ONLY a single valid JSON object (no markdown commentary outside JSON).',
-        'STRICT RULES:',
-        '1. Never hardcode fixed text/background colors; ALWAYS derive colors from CSS variables: var(--stbs-bg), var(--stbs-bg2), var(--stbs-text), var(--stbs-border), var(--stbs-accent), and color-mix(in srgb, ...).',
-        '2. Never use url(), @import, expression(), or curly braces inside CSS values.',
-        '3. Ensure mobile readability: keep padding >= 9px 13px and avoid cutting off text.',
-        '4. JSON schema:',
-        '{"id":"short-kebab-id","name":"2-6字中文样式名","badge":"AI","desc":"一句话风格说明","preferredMotion":"one of breathe|sheen|halo|float|undercurrent|mist|ripple","dialogueCss":"CSS declarations for .stbs-body","beforeCss":"optional ::before declarations or empty string","afterCss":"optional ::after declarations or empty string","thoughtCss":"optional small tweak for thought bubble or empty string"}',
-    ].join('\n');
-
-    const userMsg = `请设计一款独特好看的聊天气泡 CSS 样式配方，风格要求：${themeHint}。\n只输出符合上述 schema 的单个 JSON 对象，注意善用 var(--stbs-bg)、var(--stbs-bg2)、var(--stbs-border)、var(--stbs-accent) 与 color-mix()，保证日间和夜间模式都好看、不吃字。`;
 
     const rawText = await requestAiCompletion({
         task: 'style',
         messages: renderTaskMessages('style', { requirement: themeHint }),
         temperature: 0.9,
+        timeoutMs: 120000,
     });
 
     const parsed = extractJsonObject(rawText);

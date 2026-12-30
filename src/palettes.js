@@ -2,7 +2,7 @@
  * ST-BubbleSkin · 色卡池、样式与色组双维度分配、三层心情路由、导入对比度检查
  */
 
-import { hashString, normalizeName, contrastRatio, parseColor, deepClone, toHalfWidth } from './utils.js';
+import { hashString, normalizeName, contrastRatio, parseColor, deepClone, toHalfWidth, parseJsonLoose } from './utils.js';
 import { getSettings, saveSettings, getSettingsVersion } from './settings.js';
 import { requestAiCompletion } from './ai-client.js';
 import { renderTaskMessages } from './ai-prompts.js';
@@ -208,6 +208,7 @@ export function resetMoodBucketStyles() {
 
 export async function designMoodBucketsWithAI(requirement = '', iconSource = '') {
     const buckets = getMoodBuckets();
+    if (buckets.length === 0) throw new Error('情绪色系尚未加载完成，请稍后重试');
     const validShapes = new Set(MOOD_SHAPES.map((x) => x.id));
     const listStr = buckets.map((b) => `- ${b.id}: ${b.name}`).join('\n');
     const reqText = String(requirement || '').trim() || '高辨识度，不同情绪在色相与形态上有清晰视觉区分';
@@ -216,12 +217,11 @@ export async function designMoodBucketsWithAI(requirement = '', iconSource = '')
         task: 'moodDesign',
         messages: renderTaskMessages('moodDesign', { buckets: listStr, requirement: reqText }),
         temperature: 0.85,
-        timeoutMs: 60000,
+        timeoutMs: 120000,
     });
-    const m = raw.match(/\{[\s\S]*\}/);
-    if (!m) throw new Error('模型未返回有效设计 JSON');
-    const parsed = JSON.parse(m[0]);
-    const arr = Array.isArray(parsed.items) ? parsed.items : [];
+    const parsed = parseJsonLoose(raw);
+    if (!parsed || typeof parsed !== 'object') throw new Error('模型未返回有效设计 JSON');
+    const arr = Array.isArray(parsed.items) ? parsed.items : (Array.isArray(parsed) ? parsed : []);
     const validIds = new Set(buckets.map((b) => b.id));
     const matched = arr.filter((x) => x && validIds.has(x.id));
     const result = await Promise.all(matched.map(async (x) => {
@@ -287,21 +287,23 @@ export async function classifyMoodsWithAI(rawInput, iconSource = '') {
     ));
     if (words.length === 0) throw new Error('请输入至少一个心情词');
     const buckets = getMoodBuckets();
+    if (buckets.length === 0) throw new Error('情绪色系尚未加载完成，请稍后重试');
     const prefSource = iconSource || getSettings().moodAiIconSource || 'emoji';
     const bucketDesc = buckets.map((b) => `- ${b.id}: ${b.name}（${(b.keywords || []).slice(0, 6).join('、')}）`).join('\n');
     const raw = await requestAiCompletion({
         task: 'mood',
         messages: renderTaskMessages('mood', { buckets: bucketDesc, words: words.join('、') }),
         temperature: 0.15,
-        timeoutMs: 45000,
+        timeoutMs: 120000,
     });
-    const m = raw.match(/\[[\s\S]*\]/);
-    if (!m) throw new Error('模型未返回有效分类 JSON');
-    const arr = JSON.parse(m[0]);
+    const parsed = parseJsonLoose(raw);
+    const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : null);
+    if (!arr) throw new Error('模型未返回有效分类 JSON');
     const validIds = new Set(buckets.map((b) => b.id));
+    const fallbackBucketId = buckets[0]?.id || 'calm';
     return Promise.all(words.map(async (w) => {
         const hit = arr.find((x) => normalizeMood(x?.word) === w);
-        const bid = hit && validIds.has(hit.bucketId) ? hit.bucketId : (resolveMoodBucket(w)?.bucket?.id || buckets[0].id);
+        const bid = hit && validIds.has(hit.bucketId) ? hit.bucketId : (resolveMoodBucket(w)?.bucket?.id || fallbackBucketId);
         const icon = await resolveAiIconValue(hit?.icon || '', hit?.iconQuery || w, prefSource);
         return { word: w, bucketId: bid, icon };
     }));
@@ -565,43 +567,21 @@ const RANDOM_PALETTE_THEMES = [
 /**
  * 🤖 AI 色卡工坊：按用户要求或随机主题一次生成 1~3 套日/夜双模 6 槽位色组（自动对比度校准）
  */
-export async function generatePalettesWithAI({ requirement = '', count = 3, provider } = {}) {
-    const s = getSettings();
-    const g = s.gender || {};
-    const useProvider = provider || g.aiProvider || 'st_quiet';
+export async function generatePalettesWithAI({ requirement = '', count = 3 } = {}) {
     const num = Math.max(1, Math.min(4, Number(count) || 3));
     const themeHint = requirement.trim()
         ? requirement.trim()
         : RANDOM_PALETTE_THEMES[Math.floor(Math.random() * RANDOM_PALETTE_THEMES.length)];
 
-    const systemMsg = [
-        'You are a master colorist and UI palette designer for ST-BubbleSkin.',
-        'Return ONLY a single valid JSON object with NO commentary outside JSON.',
-        'REQUIREMENTS:',
-        `1. Generate exactly ${num} distinct, harmonious character color palettes matching the theme.`,
-        '2. Every color must be a valid 6-digit hex like "#1d2438".',
-        '3. Each palette MUST have both "dark" (deep rich bg, crisp light text, contrast >= 7:1) and "light" (soft pale tinted bg, deep dark text, contrast >= 7:1).',
-        '4. Optional "preferredStyles" can pick 2-3 from: ["pill","card","glass","double","gradient","stamp","folded","neon","scroll"].',
-        '5. JSON schema:',
-        '{"characterPalettes":[{"id":"short-kebab-id","name":"4-8字优雅中文色组名","preferredStyles":["folded","glass"],"dark":{"bg":"#1e2236","bg2":"#141828","text":"#eef1fc","border":"#4f5fa8","accent":"#95a7ff","avatarBg":"#bec9ff","avatarText":"#18204a"},"light":{"bg":"#f0f2fc","bg2":"#e2e7fa","text":"#1b234a","border":"#a2b0e8","accent":"#3f52b0","avatarBg":"#c5cff7","avatarText":"#171e42"}}]}',
-    ].join('\n');
-
-    const userMsg = `请按以下主题创作 ${num} 套风格统一又彼此区分度高的角色气泡双模色组（每套含日间和夜间高对比度 7 槽位色值）：\n主题：${themeHint}\n只输出合法 JSON 对象。`;
-
     const rawText = await requestAiCompletion({
         task: 'palette',
         messages: renderTaskMessages('palette', { requirement: themeHint, count: num }),
         temperature: 0.85,
-        timeoutMs: 65000,
+        timeoutMs: 120000,
     });
 
-    const sClean = String(rawText || '').trim();
-    const fenced = sClean.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    const cand = fenced ? fenced[1].trim() : sClean;
-    const start = cand.indexOf('{');
-    const end = cand.lastIndexOf('}');
-    if (start === -1 || end <= start) throw new Error('模型未返回有效色卡 JSON');
-    const parsed = JSON.parse(cand.slice(start, end + 1));
+    const parsed = parseJsonLoose(rawText);
+    if (!parsed || typeof parsed !== 'object') throw new Error('模型未返回有效色卡 JSON');
     const arr = Array.isArray(parsed.characterPalettes) ? parsed.characterPalettes : (Array.isArray(parsed) ? parsed : [parsed]);
 
     const stamp = Date.now().toString(36).slice(-4);
