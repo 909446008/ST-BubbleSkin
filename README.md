@@ -2,11 +2,11 @@
 
 面向 SillyTavern 与 Luker 的对话气泡扩展。模型按约定输出对白与心声标记，样式、配色、头像和情绪色标由前端渲染，原始聊天记录保持不变。
 
+![示例对话效果](docs/screenshots/example-bubbles.png)
+*示例对话效果*
+
 [![日间 · 对话气泡](docs/screenshots/chapter-day-preview.png)](docs/screenshots/chapter-day.png)
 *日间 · 左右交替的对话气泡（点图看完整章节）*
-
-[![夜间 · 对话气泡](docs/screenshots/chapter-night-preview.png)](docs/screenshots/chapter-night.png)
-*夜间 · 左右交替的对话气泡（点图看完整章节）*
 
 ## 快速安装
 
@@ -71,9 +71,6 @@ https://github.com/909446008/ST-BubbleSkin
 
 <details>
 <summary>展开外观配置、排版与交互</summary>
-
-![示例对话效果](docs/screenshots/example-bubbles.png)
-*示例对话效果 · 外观与情绪色标*
 
 ![外观 · 通用](docs/screenshots/panel-visual-base.png)
 *外观 · 通用*
