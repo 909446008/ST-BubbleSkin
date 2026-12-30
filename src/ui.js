@@ -54,11 +54,11 @@ import { buildDynamicDefaultSample, replaceActorInSampleText, generateAiPreviewS
 import { renderVisualStylesSub } from './ui-visual-styles.js';
 import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser } from './ui-remote-browsers.js';
-import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
+import { renderRulesPromptSub, renderRulesUnifiedSub } from './ui-rules.js';
 import { renderTtsSettingsCard } from './ui-tts.js';
 import { getTtsConfig } from './tts.js';
 
-const APP_VERSION = 'v2.31.0';
+const APP_VERSION = 'v2.31.1';
 
 const MAIN_TABS = [
     {
@@ -78,9 +78,7 @@ const MAIN_TABS = [
         label: '规则',
         subs: [
             { id: 'prompt', label: '提示词' },
-            { id: 'dlg', label: '对白' },
-            { id: 'tht', label: '心声' },
-            { id: 'block_test', label: '多行与格式' },
+            { id: 'rules', label: '解析规则' },
         ],
     },
     {
@@ -791,9 +789,7 @@ function renderModalContent({ resetScroll = false, animatePreview = false, skipP
             },
         };
         if (currentSub === 'prompt') renderRulesPromptSub(body, ruleDeps);
-        else if (currentSub === 'dlg') renderRulesSingleGroupSub(body, '对白规则', 'dialogueRules', '对白', ruleDeps);
-        else if (currentSub === 'tht') renderRulesSingleGroupSub(body, '心声规则', 'thoughtRules', '心声', ruleDeps);
-        else if (currentSub === 'block_test') renderRulesBlockAndTestSub(body, ruleDeps);
+        else renderRulesUnifiedSub(body, ruleDeps);
     } else if (activeMainTab === 'chars') {
         if (currentSub === 'mood') {
             renderCharsMoodPanel(body, { mode: eff, notify, onRerenderAll, renderModalContent });

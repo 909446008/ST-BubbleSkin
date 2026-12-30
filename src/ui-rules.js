@@ -1,7 +1,7 @@
 /**
- * ST-BubbleSkin · 规则大区（标准提示词 / 提示词缝合 / 对白 / 心声 / 多行块与测试）
- * - 全部删除统一走两段式轻打扰确认（bindSoftConfirm）
- * - 「恢复标准规则」仅补回或还原内置标准块规则，不复活其他预置规则，不动自定义规则
+ * ST-BubbleSkin · 规则大区（精简 2 子页：提示词 / 解析规则）
+ * - 提示词：标准提示词 / 提示词缝合，AI 定制就地展开格式工坊
+ * - 解析规则：一页统管「多行块 / 单行对白 / 单行心声」三组规则，空分组自动折叠，支持统一新建与 AI 生成
  */
 
 import { escapeHtml, bindSoftConfirm } from './utils.js';
@@ -11,6 +11,9 @@ import { compileHumanTemplateToRule } from './parser.js';
 import { renderPromptStitchPanel } from './ui-prompt-stitch.js';
 
 let promptSubMode = 'standard';
+let addPanelOpen = false;
+let addRuleKind = 'block'; // block | dialogueRules | thoughtRules
+const groupCollapsed = { block: false, dialogueRules: null, thoughtRules: null };
 
 function createBlockRuleItem(r, rg, { triggerRuleReparse, renderLiveCanvas, renderModalContent, notify }) {
     const dlgStr = r.dialogueTypes || DEFAULT_BLOCK_DIALOGUE_TYPES;
@@ -44,8 +47,8 @@ function createBlockRuleItem(r, rg, { triggerRuleReparse, renderLiveCanvas, rend
                 <input class="stbs-input be-open" placeholder="开始行正则" value="${escapeHtml(r.openPattern || '')}" />
                 <input class="stbs-input be-close" placeholder="结束行正则" value="${escapeHtml(r.closePattern || '')}" />
                 <div class="stbs-grid-2">
-                    <label class="stbs-st-field"><span class="stbs-st-lb">对白类型词（首词用于默认模板）</span><input class="stbs-input be-dlg-types" placeholder="如：对白, 对话, 说话" value="${escapeHtml(dlgStr)}" /></label>
-                    <label class="stbs-st-field"><span class="stbs-st-lb">心声类型词（首词用于默认模板）</span><input class="stbs-input be-tht-types" placeholder="如：心声, 思绪, 独白" value="${escapeHtml(thtStr)}" /></label>
+                    <label class="stbs-st-field"><span class="stbs-st-lb">对白类型词</span><input class="stbs-input be-dlg-types" value="${escapeHtml(dlgStr)}" /></label>
+                    <label class="stbs-st-field"><span class="stbs-st-lb">心声类型词</span><input class="stbs-input be-tht-types" value="${escapeHtml(thtStr)}" /></label>
                 </div>
                 <div style="display:flex; gap:6px;"><button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary be-save">保存</button><button type="button" class="stbs-btn stbs-btn-sm be-cancel">取消</button></div>
             </div>
@@ -61,6 +64,58 @@ function createBlockRuleItem(r, rg, { triggerRuleReparse, renderLiveCanvas, rend
             r.dialogueTypes = slot.querySelector('.be-dlg-types').value.trim() || DEFAULT_BLOCK_DIALOGUE_TYPES;
             r.thoughtTypes = slot.querySelector('.be-tht-types').value.trim() || DEFAULT_BLOCK_THOUGHT_TYPES;
             triggerRuleReparse(); renderModalContent();
+        };
+    };
+    return el;
+}
+
+function createSingleRuleItem(r, rg, groupKey, deps) {
+    const el = document.createElement('div');
+    el.className = 'stbs-rule-item';
+    el.innerHTML = `
+        <div class="stbs-row">
+            <label class="stbs-switch"><input type="checkbox" ${r.enabled ? 'checked' : ''} /> <b>${escapeHtml(r.name)}</b></label>
+            <div style="display:flex; gap:5px;">
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-edit-rule">编辑</button>
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-del-rule">删除</button>
+            </div>
+        </div>
+        ${r.desc ? `<div class="stbs-muted">${escapeHtml(r.desc)}</div>` : ''}
+        <div class="stbs-code-line">${escapeHtml(r.pattern)}</div>
+        <div class="stbs-muted">姓名 #${r.nameGroup || 0} · 心情 #${r.moodGroup || 0} · 正文 #${r.bodyGroup || 0}</div>
+        <div class="stbs-rule-edit-slot"></div>
+    `;
+    el.querySelector('input').onchange = (e) => { r.enabled = e.target.checked; deps.triggerRuleReparse(); deps.renderLiveCanvas(); };
+    bindSoftConfirm(el.querySelector('.stbs-del-rule'), () => {
+        rg[groupKey] = (rg[groupKey] || []).filter((x) => x.id !== r.id);
+        deps.triggerRuleReparse(); deps.renderModalContent();
+    });
+    el.querySelector('.stbs-edit-rule').onclick = () => {
+        const slot = el.querySelector('.stbs-rule-edit-slot');
+        if (slot.innerHTML) { slot.innerHTML = ''; return; }
+        slot.innerHTML = `
+            <div style="display:flex; flex-direction:column; gap:6px; padding-top:6px; border-top:1px solid var(--stbs-ui-border-soft);">
+                <input class="stbs-input re-name" placeholder="规则名称" value="${escapeHtml(r.name || '')}" />
+                <input class="stbs-input re-pat" placeholder="正则表达式" value="${escapeHtml(r.pattern || '')}" />
+                <div class="stbs-grid-3">
+                    <label>姓名组 <input type="number" min="0" class="stbs-input re-ng" value="${r.nameGroup || 0}" /></label>
+                    <label>心情组 <input type="number" min="0" class="stbs-input re-mg" value="${r.moodGroup || 0}" /></label>
+                    <label>正文组 <input type="number" min="1" class="stbs-input re-bg" value="${r.bodyGroup || 1}" /></label>
+                </div>
+                <div style="display:flex; gap:6px;"><button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary re-save">保存</button><button type="button" class="stbs-btn stbs-btn-sm re-cancel">取消</button></div>
+            </div>
+        `;
+        slot.querySelector('.re-cancel').onclick = () => { slot.innerHTML = ''; };
+        slot.querySelector('.re-save').onclick = () => {
+            const name = slot.querySelector('.re-name').value.trim();
+            const pat = slot.querySelector('.re-pat').value.trim();
+            if (!name || !pat) return deps.notify('请填写名称与正则表达式', 'error');
+            try { new RegExp(pat, 'u'); } catch (err) { return deps.notify(`正则无效：${err.message}`, 'error'); }
+            r.name = name; r.pattern = pat;
+            r.nameGroup = Number(slot.querySelector('.re-ng').value) || 0;
+            r.moodGroup = Number(slot.querySelector('.re-mg').value) || 0;
+            r.bodyGroup = Number(slot.querySelector('.re-bg').value) || 1;
+            deps.triggerRuleReparse(); deps.renderModalContent();
         };
     };
     return el;
@@ -88,6 +143,10 @@ export function renderRulesPromptSub(body, deps) {
         return;
     }
 
+    const aiSlot = document.createElement('div');
+    aiSlot.id = 'stbs-prompt-ai-format-slot';
+    body.appendChild(aiSlot);
+
     const promptTxt = getDynamicDefaultFormatPrompt();
     const card = document.createElement('div');
     card.className = 'stbs-card';
@@ -106,143 +165,27 @@ export function renderRulesPromptSub(body, deps) {
         const ok = await copyTextToClipboard(promptTxt);
         deps.notify(ok ? '已复制' : '复制失败，请手动复制', ok ? 'success' : 'warning');
     };
-    card.querySelector('#stbs-go-ai-format').onclick = () => deps.navigateTo('ai', 'format');
+    card.querySelector('#stbs-go-ai-format').onclick = () => {
+        if (aiSlot.innerHTML) { aiSlot.innerHTML = ''; return; }
+        deps.openInlineAiFormat?.(aiSlot);
+    };
 }
 
-export function renderRulesSingleGroupSub(body, title, groupKey, badge, deps) {
-    const rg = getSettings().ruleGroups;
-    const list = rg[groupKey] || [];
+function renderAddRuleInlineCard(slot, rg, deps) {
+    const isBlk = addRuleKind === 'block';
+    const badge = addRuleKind === 'thoughtRules' ? '心声' : '对白';
     const card = document.createElement('div');
-    card.className = 'stbs-card';
+    card.className = 'stbs-card stbs-ai-inline-card';
     card.innerHTML = `
         <div class="stbs-card-title">
-            <span>${title}</span>
-            <div style="display:flex; gap:6px;">
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary stbs-add-rule">+ 添加规则</button>
+            <span>添加规则</span>
+            <div class="stbs-seg-groove" id="stbs-ar-kind">
+                <button type="button" data-ak="block" class="${isBlk ? 'active' : ''}">多行块</button>
+                <button type="button" data-ak="dialogueRules" class="${addRuleKind === 'dialogueRules' ? 'active' : ''}">单行对白</button>
+                <button type="button" data-ak="thoughtRules" class="${addRuleKind === 'thoughtRules' ? 'active' : ''}">单行心声</button>
             </div>
         </div>
-    `;
-
-    list.forEach((r) => {
-        const el = document.createElement('div');
-        el.className = 'stbs-rule-item';
-        el.innerHTML = `
-            <div class="stbs-row">
-                <label class="stbs-switch"><input type="checkbox" ${r.enabled ? 'checked' : ''} /> <b>${escapeHtml(r.name)}</b></label>
-                <div style="display:flex; gap:5px;">
-                    <button type="button" class="stbs-btn stbs-btn-sm stbs-edit-rule">编辑</button>
-                    <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-del-rule">删除</button>
-                </div>
-            </div>
-            ${r.desc ? `<div class="stbs-muted">${escapeHtml(r.desc)}</div>` : ''}
-            <div class="stbs-code-line">${escapeHtml(r.pattern)}</div>
-            <div class="stbs-muted">姓名 #${r.nameGroup || 0} · 心情 #${r.moodGroup || 0} · 正文 #${r.bodyGroup || 0}</div>
-            <div class="stbs-rule-edit-slot"></div>
-        `;
-        el.querySelector('input').onchange = (e) => { r.enabled = e.target.checked; deps.triggerRuleReparse(); deps.renderLiveCanvas(); };
-        bindSoftConfirm(el.querySelector('.stbs-del-rule'), () => {
-            rg[groupKey] = list.filter((x) => x.id !== r.id);
-            deps.triggerRuleReparse(); deps.renderModalContent();
-        });
-        el.querySelector('.stbs-edit-rule').onclick = () => {
-            const slot = el.querySelector('.stbs-rule-edit-slot');
-            if (slot.innerHTML) { slot.innerHTML = ''; return; }
-            slot.innerHTML = `
-                <div style="display:flex; flex-direction:column; gap:6px; padding-top:6px; border-top:1px solid var(--stbs-ui-border-soft);">
-                    <input class="stbs-input re-name" placeholder="规则名称" value="${escapeHtml(r.name || '')}" />
-                    <input class="stbs-input re-pat" placeholder="正则表达式" value="${escapeHtml(r.pattern || '')}" />
-                    <div class="stbs-grid-3">
-                        <label>姓名组 <input type="number" min="0" class="stbs-input re-ng" value="${r.nameGroup || 0}" /></label>
-                        <label>心情组 <input type="number" min="0" class="stbs-input re-mg" value="${r.moodGroup || 0}" /></label>
-                        <label>正文组 <input type="number" min="1" class="stbs-input re-bg" value="${r.bodyGroup || 1}" /></label>
-                    </div>
-                    <div style="display:flex; gap:6px;"><button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary re-save">保存</button><button type="button" class="stbs-btn stbs-btn-sm re-cancel">取消</button></div>
-                </div>
-            `;
-            slot.querySelector('.re-cancel').onclick = () => { slot.innerHTML = ''; };
-            slot.querySelector('.re-save').onclick = () => {
-                const name = slot.querySelector('.re-name').value.trim();
-                const pat = slot.querySelector('.re-pat').value.trim();
-                if (!name || !pat) return deps.notify('请填写名称与正则表达式', 'error');
-                try { new RegExp(pat, 'u'); } catch (err) { return deps.notify(`正则无效：${err.message}`, 'error'); }
-                r.name = name; r.pattern = pat;
-                r.nameGroup = Number(slot.querySelector('.re-ng').value) || 0;
-                r.moodGroup = Number(slot.querySelector('.re-mg').value) || 0;
-                r.bodyGroup = Number(slot.querySelector('.re-bg').value) || 1;
-                deps.triggerRuleReparse(); deps.renderModalContent();
-            };
-        };
-        card.appendChild(el);
-    });
-
-    card.querySelector('.stbs-add-rule').onclick = () => {
-        if (card.querySelector('#stbs-add-rule-form')) return;
-        const form = document.createElement('div');
-        form.id = 'stbs-add-rule-form';
-        form.className = 'stbs-rule-item';
-        form.style.borderColor = '#8b5cf6';
-        form.innerHTML = `
-            <div class="stbs-row"><b>添加${badge}规则</b><select class="stbs-select" id="r-mode" style="width:auto; min-width:140px;"><option value="human">快捷模板</option><option value="regex">正则表达式</option></select></div>
-            <input class="stbs-input" id="r-name" placeholder="规则名称" />
-            <div id="r-human-box" style="display:flex; flex-direction:column; gap:6px;"><input class="stbs-input" id="r-tpl" placeholder="模板示例：【言|{name}|{mood}|{text}】" /><div class="stbs-muted">变量：{name} 姓名、{mood} 心情、{text} 正文</div></div>
-            <div id="r-regex-box" style="display:none; flex-direction:column; gap:6px;"><input class="stbs-input" id="r-pat" placeholder="正则表达式" /><div class="stbs-grid-3"><label>姓名组 <input type="number" min="0" class="stbs-input" id="r-ng" value="1" /></label><label>心情组 <input type="number" min="0" class="stbs-input" id="r-mg" value="0" /></label><label>正文组 <input type="number" min="1" class="stbs-input" id="r-bg" value="2" /></label></div></div>
-            <div style="display:flex; gap:8px;"><button type="button" class="stbs-btn stbs-btn-primary stbs-btn-sm" id="r-save">保存</button><button type="button" class="stbs-btn stbs-btn-sm" id="r-cancel">取消</button></div>
-        `;
-        card.insertBefore(form, card.children[1] || null);
-        const modeSel = form.querySelector('#r-mode');
-        modeSel.onchange = () => {
-            const isHuman = modeSel.value === 'human';
-            form.querySelector('#r-human-box').style.display = isHuman ? 'flex' : 'none';
-            form.querySelector('#r-regex-box').style.display = isHuman ? 'none' : 'flex';
-        };
-        form.querySelector('#r-cancel').onclick = () => form.remove();
-        form.querySelector('#r-save').onclick = () => {
-            const name = form.querySelector('#r-name').value.trim();
-            if (modeSel.value === 'human') {
-                const tpl = form.querySelector('#r-tpl').value.trim();
-                if (!tpl) return deps.notify('请填写模板', 'warning');
-                try { rg[groupKey].push(compileHumanTemplateToRule(tpl, name || `${badge}模板`)); saveSettings(); deps.onRerenderAll(); deps.renderModalContent(); deps.notify('已添加规则', 'success'); }
-                catch (err) { deps.notify(`模板无效：${err.message}`, 'error'); }
-                return;
-            }
-            const pattern = form.querySelector('#r-pat').value.trim();
-            if (!name || !pattern) return deps.notify('请填写名称与正则表达式', 'warning');
-            try { new RegExp(pattern, 'u'); } catch (err) { return deps.notify(`正则无效：${err.message}`, 'error'); }
-            rg[groupKey].push({ id: `custom-${Date.now().toString(36)}`, name, enabled: true, builtin: false, pattern, nameGroup: Number(form.querySelector('#r-ng').value) || 0, moodGroup: Number(form.querySelector('#r-mg').value) || 0, bodyGroup: Number(form.querySelector('#r-bg').value) || 1, desc: '自定义规则' });
-            saveSettings(); deps.onRerenderAll(); deps.renderModalContent(); deps.notify('已添加规则', 'success');
-        };
-    };
-    body.appendChild(card);
-}
-
-export function renderRulesBlockAndTestSub(body, deps) {
-    const rg = getSettings().ruleGroups;
-    const aiSlot = document.createElement('div');
-    aiSlot.id = 'stbs-rules-ai-format-slot';
-    body.appendChild(aiSlot);
-
-    const blockCard = document.createElement('div');
-    blockCard.className = 'stbs-card';
-    blockCard.innerHTML = `
-        <div class="stbs-card-title">
-            <span>多行块规则</span>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-add-block">+ 添加块规则</button>
-                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-rules-ai-fmt">AI 生成格式</button>
-                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-rules-restore-std">恢复标准规则</button>
-            </div>
-        </div>
-        <div class="stbs-muted">用于跨多行书写的对白或心声（由开始行与结束行包裹）。</div>
-    `;
-    (rg.blockRules || []).forEach((r) => blockCard.appendChild(createBlockRuleItem(r, rg, deps)));
-    blockCard.querySelector('#stbs-add-block').onclick = () => {
-        if (blockCard.querySelector('#stbs-add-blk-form')) return;
-        const form = document.createElement('div');
-        form.id = 'stbs-add-blk-form';
-        form.className = 'stbs-rule-item';
-        form.style.borderColor = '#8b5cf6';
-        form.innerHTML = `
-            <b>添加多行块规则</b>
+        ${isBlk ? `
             <input class="stbs-input" id="b-name" placeholder="规则名称" />
             <input class="stbs-input" id="b-open" placeholder="开始行正则，如：^\\s*\\[\\[SAY\\|([^\\]]+)\\]\\]\\s*$" />
             <input class="stbs-input" id="b-close" placeholder="结束行正则，如：^\\s*\\[\\[/SAY\\]\\]\\s*$" />
@@ -250,32 +193,168 @@ export function renderRulesBlockAndTestSub(body, deps) {
                 <input class="stbs-input" id="b-dlg-types" placeholder="对白类型词" value="${escapeHtml(DEFAULT_BLOCK_DIALOGUE_TYPES)}" />
                 <input class="stbs-input" id="b-tht-types" placeholder="心声类型词" value="${escapeHtml(DEFAULT_BLOCK_THOUGHT_TYPES)}" />
             </div>
-            <div style="display:flex; gap:8px;"><button type="button" class="stbs-btn stbs-btn-primary stbs-btn-sm" id="b-save">保存</button><button type="button" class="stbs-btn stbs-btn-sm" id="b-cancel">取消</button></div>
-        `;
-        blockCard.insertBefore(form, blockCard.children[2] || null);
-        form.querySelector('#b-cancel').onclick = () => form.remove();
-        form.querySelector('#b-save').onclick = () => {
-            const name = form.querySelector('#b-name').value.trim();
-            const openPattern = form.querySelector('#b-open').value.trim();
-            const closePattern = form.querySelector('#b-close').value.trim();
-            if (!name || !openPattern || !closePattern) return deps.notify('请填写完整名称与开始/结束正则', 'warning');
+        ` : `
+            <div class="stbs-row">
+                <input class="stbs-input" id="r-name" placeholder="规则名称" style="flex:1;" />
+                <select class="stbs-select" id="r-mode" style="width:128px;"><option value="human">快捷模板</option><option value="regex">正则表达式</option></select>
+            </div>
+            <div id="r-human-box" style="display:flex; flex-direction:column; gap:6px;">
+                <input class="stbs-input" id="r-tpl" placeholder="模板示例：【言|{name}|{mood}|{text}】" />
+                <div class="stbs-muted">变量：{name} 姓名、{mood} 心情、{text} 正文</div>
+            </div>
+            <div id="r-regex-box" style="display:none; flex-direction:column; gap:6px;">
+                <input class="stbs-input" id="r-pat" placeholder="正则表达式" />
+                <div class="stbs-grid-3">
+                    <label>姓名组 <input type="number" min="0" class="stbs-input" id="r-ng" value="1" /></label>
+                    <label>心情组 <input type="number" min="0" class="stbs-input" id="r-mg" value="0" /></label>
+                    <label>正文组 <input type="number" min="1" class="stbs-input" id="r-bg" value="2" /></label>
+                </div>
+            </div>
+        `}
+        <div style="display:flex; gap:8px;">
+            <button type="button" class="stbs-btn stbs-btn-primary stbs-btn-sm" id="stbs-ar-save">保存</button>
+            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ar-cancel">取消</button>
+        </div>
+    `;
+    slot.innerHTML = '';
+    slot.appendChild(card);
+
+    card.querySelectorAll('#stbs-ar-kind button').forEach((b) => {
+        b.onclick = () => { addRuleKind = b.dataset.ak; deps.renderModalContent(); };
+    });
+    card.querySelector('#stbs-ar-cancel').onclick = () => { addPanelOpen = false; deps.renderModalContent(); };
+    const modeSel = card.querySelector('#r-mode');
+    if (modeSel) {
+        modeSel.onchange = () => {
+            const isHuman = modeSel.value === 'human';
+            card.querySelector('#r-human-box').style.display = isHuman ? 'flex' : 'none';
+            card.querySelector('#r-regex-box').style.display = isHuman ? 'none' : 'flex';
+        };
+    }
+    card.querySelector('#stbs-ar-save').onclick = () => {
+        if (isBlk) {
+            const name = card.querySelector('#b-name').value.trim();
+            const openPattern = card.querySelector('#b-open').value.trim();
+            const closePattern = card.querySelector('#b-close').value.trim();
+            if (!name || !openPattern || !closePattern) return deps.notify('请填写名称与开始/结束正则', 'warning');
             try { new RegExp(openPattern, 'u'); new RegExp(closePattern, 'u'); } catch (err) { return deps.notify(`正则无效：${err.message}`, 'error'); }
             rg.blockRules.push({
                 id: `custom-blk-${Date.now().toString(36)}`, name, enabled: true, builtin: false, openPattern, closePattern,
-                dialogueTypes: form.querySelector('#b-dlg-types').value.trim() || DEFAULT_BLOCK_DIALOGUE_TYPES,
-                thoughtTypes: form.querySelector('#b-tht-types').value.trim() || DEFAULT_BLOCK_THOUGHT_TYPES,
+                dialogueTypes: card.querySelector('#b-dlg-types').value.trim() || DEFAULT_BLOCK_DIALOGUE_TYPES,
+                thoughtTypes: card.querySelector('#b-tht-types').value.trim() || DEFAULT_BLOCK_THOUGHT_TYPES,
                 desc: '自定义块规则',
             });
-            saveSettings(); deps.onRerenderAll(); deps.renderModalContent(); deps.notify('已添加块规则', 'success');
-        };
+            groupCollapsed.block = false;
+        } else {
+            const name = card.querySelector('#r-name').value.trim();
+            if (modeSel.value === 'human') {
+                const tpl = card.querySelector('#r-tpl').value.trim();
+                if (!tpl) return deps.notify('请填写模板', 'warning');
+                try { rg[addRuleKind].push(compileHumanTemplateToRule(tpl, name || `${badge}模板`)); }
+                catch (err) { return deps.notify(`模板无效：${err.message}`, 'error'); }
+            } else {
+                const pattern = card.querySelector('#r-pat').value.trim();
+                if (!name || !pattern) return deps.notify('请填写名称与正则表达式', 'warning');
+                try { new RegExp(pattern, 'u'); } catch (err) { return deps.notify(`正则无效：${err.message}`, 'error'); }
+                rg[addRuleKind].push({
+                    id: `custom-${Date.now().toString(36)}`, name, enabled: true, builtin: false, pattern,
+                    nameGroup: Number(card.querySelector('#r-ng').value) || 0,
+                    moodGroup: Number(card.querySelector('#r-mg').value) || 0,
+                    bodyGroup: Number(card.querySelector('#r-bg').value) || 1,
+                    desc: '自定义规则',
+                });
+            }
+            groupCollapsed[addRuleKind] = false;
+        }
+        addPanelOpen = false;
+        saveSettings(); deps.onRerenderAll(); deps.renderModalContent();
+        deps.notify('已添加规则', 'success');
     };
-    blockCard.querySelector('#stbs-rules-restore-std').onclick = () => {
-        restoreStandardRuleOnly();
-        deps.triggerRuleReparse(); deps.renderModalContent();
-    };
-    blockCard.querySelector('#stbs-rules-ai-fmt').onclick = () => {
+}
+
+export function renderRulesUnifiedSub(body, deps) {
+    const rg = getSettings().ruleGroups;
+    const blks = rg.blockRules || [];
+    const dlgs = rg.dialogueRules || [];
+    const thts = rg.thoughtRules || [];
+    const all = [...blks, ...dlgs, ...thts];
+    const enabledCnt = all.filter((r) => r && r.enabled).length;
+
+    const topBar = document.createElement('div');
+    topBar.className = 'stbs-rules-toolbar';
+    topBar.innerHTML = `
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-ru-add">${addPanelOpen ? '收起表单' : '+ 添加规则'}</button>
+            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ru-ai">AI 生成</button>
+            <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ru-restore">恢复标准</button>
+        </div>
+        <span class="stbs-ru-stat">${enabledCnt} / ${all.length} 启用</span>
+    `;
+    body.appendChild(topBar);
+
+    const aiSlot = document.createElement('div');
+    aiSlot.id = 'stbs-rules-ai-format-slot';
+    body.appendChild(aiSlot);
+
+    const addSlot = document.createElement('div');
+    body.appendChild(addSlot);
+    if (addPanelOpen) renderAddRuleInlineCard(addSlot, rg, deps);
+
+    topBar.querySelector('#stbs-ru-add').onclick = () => { addPanelOpen = !addPanelOpen; deps.renderModalContent(); };
+    topBar.querySelector('#stbs-ru-ai').onclick = () => {
         if (aiSlot.innerHTML) { aiSlot.innerHTML = ''; return; }
         deps.openInlineAiFormat?.(aiSlot);
     };
-    body.appendChild(blockCard);
+    topBar.querySelector('#stbs-ru-restore').onclick = () => {
+        restoreStandardRuleOnly();
+        groupCollapsed.block = false;
+        deps.triggerRuleReparse(); deps.renderModalContent();
+        deps.notify('已恢复标准规则');
+    };
+
+    const sections = [
+        { key: 'block', title: '多行块规则', sub: '对白与心声共用', items: blks, renderItem: (r) => createBlockRuleItem(r, rg, deps) },
+        { key: 'dialogueRules', title: '单行对白规则', sub: '单行正则', items: dlgs, renderItem: (r) => createSingleRuleItem(r, rg, 'dialogueRules', deps) },
+        { key: 'thoughtRules', title: '单行心声规则', sub: '单行正则', items: thts, renderItem: (r) => createSingleRuleItem(r, rg, 'thoughtRules', deps) },
+    ];
+
+    sections.forEach((sec) => {
+        const isCol = groupCollapsed[sec.key] === null ? sec.items.length === 0 : Boolean(groupCollapsed[sec.key]);
+        const grp = document.createElement('div');
+        grp.className = `stbs-card stbs-rule-group ${isCol ? 'is-collapsed' : ''}`;
+        grp.innerHTML = `
+            <div class="stbs-rg-head" role="button" tabindex="0">
+                <div class="stbs-rg-left">
+                    <span class="stbs-rg-chev">▾</span>
+                    <b>${sec.title}</b>
+                    <span class="stbs-rg-cnt">${sec.items.length}</span>
+                    <span class="stbs-muted" style="font-size:11.5px;">${sec.sub}</span>
+                </div>
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-rg-qadd">+ 添加</button>
+            </div>
+            <div class="stbs-rg-body"></div>
+        `;
+        const head = grp.querySelector('.stbs-rg-head');
+        head.onclick = (e) => {
+            if (e.target.closest('.stbs-rg-qadd')) return;
+            groupCollapsed[sec.key] = !isCol;
+            deps.renderModalContent();
+        };
+        grp.querySelector('.stbs-rg-qadd').onclick = (e) => {
+            e.stopPropagation();
+            addRuleKind = sec.key;
+            addPanelOpen = true;
+            groupCollapsed[sec.key] = false;
+            deps.renderModalContent();
+        };
+        const gBody = grp.querySelector('.stbs-rg-body');
+        if (!isCol) {
+            if (sec.items.length === 0) {
+                gBody.innerHTML = '<div class="stbs-muted" style="font-size:12px; padding:2px 0;">暂无规则</div>';
+            } else {
+                sec.items.forEach((r) => gBody.appendChild(sec.renderItem(r)));
+            }
+        }
+        body.appendChild(grp);
+    });
 }
