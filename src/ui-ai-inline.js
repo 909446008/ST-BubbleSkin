@@ -9,6 +9,7 @@ import { generatePalettesWithAI } from './palettes.js';
 import { generateFormatAndRulesWithAI, applyFormatBundleRules, copyTextToClipboard } from './prompt-studio.js';
 import { testParseText, buildBubbleElement } from './parser.js';
 import { emitBridgeEvent } from './bridge.js';
+import { injectFormatPromptToWorldInfo, injectFormatPromptToAuthorNote } from './format-inject.js';
 
 let aiStyleDraft = null;
 let aiPaletteDrafts = [];
@@ -143,7 +144,7 @@ export function renderInlineAiPaletteCard(slot, { effMode, createAiStatusBanner,
     };
 }
 
-export function renderInlineAiFormatCard(slot, { effMode, createAiStatusBanner, onApplied, onClose, notify }) {
+export function renderInlineAiFormatCard(slot, { effMode, createAiStatusBanner, onApplied, onClose, notify, onApplyPrompt }) {
     const card = document.createElement('div');
     card.className = 'stbs-card stbs-ai-inline-card';
     card.innerHTML = `
@@ -160,6 +161,7 @@ export function renderInlineAiFormatCard(slot, { effMode, createAiStatusBanner, 
                 <b id="stbs-fa-title"></b>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
                     <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-fa-apply-copy">应用并复制</button>
+                    <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-fa-inject">注入</button>
                     <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-fa-copy-only">复制提示词</button>
                 </div>
             </div>
@@ -221,8 +223,45 @@ export function renderInlineAiFormatCard(slot, { effMode, createAiStatusBanner, 
         if (!aiFormatDraft) return;
         const added = applyFormatBundleRules(aiFormatDraft);
         const copied = await copyTextToClipboard(promptTa.value);
+        onApplyPrompt?.(promptTa.value.trim());
         aiFormatDraft = null;
         onApplied?.();
         notify(copied ? `已添加 ${added} 条规则并复制提示词` : `已添加 ${added} 条规则`, 'success');
     };
+    const injectBtn = card.querySelector('#stbs-fa-inject');
+    if (injectBtn) {
+        injectBtn.onclick = () => {
+            if (document.getElementById('stbs-inject-menu')) { document.getElementById('stbs-inject-menu').remove(); return; }
+            const menu = document.createElement('div');
+            menu.id = 'stbs-inject-menu';
+            menu.className = 'stbs-inject-menu';
+            menu.innerHTML = `
+                <button type="button" data-inj="world"><b>世界书</b><span>常驻生效，所有角色</span></button>
+                <button type="button" data-inj="note"><b>作者注释</b><span>跟随深度，仅当前聊天</span></button>
+                <button type="button" data-inj="preset"><b>复制到预设</b><span>手动粘贴到提示词管理</span></button>
+            `;
+            const r = injectBtn.getBoundingClientRect();
+            menu.style.top = `${Math.min(window.innerHeight - 170, r.bottom + 6)}px`;
+            menu.style.left = `${Math.max(8, Math.min(window.innerWidth - 230, r.left))}px`;
+            document.body.appendChild(menu);
+            const close = (ev) => { if (!menu.contains(ev.target) && ev.target !== injectBtn) { menu.remove(); document.removeEventListener('pointerdown', close, true); } };
+            document.addEventListener('pointerdown', close, true);
+            menu.onclick = async (e) => {
+                const kind = e.target.closest('[data-inj]')?.dataset.inj;
+                if (!kind) return;
+                menu.remove();
+                const text = promptTa.value.trim();
+                if (kind === 'world') {
+                    const r2 = await injectFormatPromptToWorldInfo(text);
+                    notify(r2.ok ? (r2.action === 'created' ? '已写入世界书' : '已更新世界书') : `注入失败：${r2.message}`, r2.ok ? 'success' : 'error');
+                } else if (kind === 'note') {
+                    const r2 = await injectFormatPromptToAuthorNote(text);
+                    notify(r2.ok ? '已写入作者注释' : `注入失败：${r2.message}`, r2.ok ? 'success' : 'error');
+                } else if (kind === 'preset') {
+                    const ok = await copyTextToClipboard(text);
+                    notify(ok ? '已复制，请粘贴到提示词管理' : '复制失败', ok ? 'success' : 'warning');
+                }
+            };
+        };
+    }
 }

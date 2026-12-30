@@ -16,33 +16,43 @@ import { requestAiCompletion } from './ai-client.js';
 import { renderTaskMessages } from './ai-prompts.js';
 import { parseJsonLoose } from './utils.js';
 
-export const DEFAULT_FORMAT_PROMPT = `【对话与心声输出格式规范】
-在正文叙事中，凡是角色的「开口对白」与「内心独白（心声）」，必须使用以下块标记包裹；其余环境描写、动作神态、旁白叙述一律保持普通文本，不要套用块标记。
+export const DEFAULT_FORMAT_PROMPT = `【对话与心声输出规范】
 
-格式模板：
-[[BUBBLE|type=类型|name=角色姓名|mood=心情短词]]
-正文内容（支持多行，可正常使用斜体、加粗等 Markdown 排版）
+从这条消息开始，你的每次回复都必须用下面的格式输出对白和心声。环境、动作、神态、旁白保持普通段落，不加任何标记。
+
+对白（角色说出口的话）：
+[[BUBBLE|type=对白|name=角色姓名|mood=心情]]
+台词
 [[END]]
 
-严格约束：
-1. type 只能填写「对白」或「心声」，不得自创其他类型。
-2. name 只写纯角色姓名（如 林晚、沈砚、Alice），不要在姓名后附带括号动作或修饰语；尚不知姓名的陌生人可填 未知、路人 或 ???。
-3. mood 填写 1–6 个汉字的情绪或神态短词（如 温柔、冷淡、警觉、口是心非、委屈），无需固定词表，贴合当下语境即可。
-4. 不要输出任何颜色代码、样式名称、头像、性别标签或 HTML/CSS。
-5. [[BUBBLE|...]] 与 [[END]] 各自独占一行；若同一角色连续说出不同段落或先说话再接心声，请分别使用独立块，不要合并。
-6. 生图标签（如 <local_img>...</local_img>）等其他指令放在块外的旁白区域，不要写进气泡块内部。
+心声（角色没说出口的想法）：
+[[BUBBLE|type=心声|name=角色姓名|mood=心情]]
+内心想法
+[[END]]
 
-输出示例：
-酒馆的木门被推开，风铃响了一声。湿漉漉的身影停在门口。
+必须遵守：
+1. type 只能填「对白」或「心声」，不要自创类型。
+2. name 只写姓名，不带动作或括号；不知道名字的人写「路人」。
+3. mood 用 1–4 个字，如：温柔、警惕、口是心非。
+4. [[BUBBLE|...]] 与 [[END]] 各占一行，正文写在中间。
+5. 同一角色说几段话、或先说后想，分成多个块，不要合并。
+6. 只有角色真的有内心活动时才写心声，不必每轮都有。
+7. 旁白不要复述台词，也不要写成「角色名：台词」。
+8. 不要输出颜色、样式、HTML 或其他标记。
+9. 历史消息里若出现过其他格式，本次回复仍以上面的格式为准。
+
+示例：
+雨声敲着窗梗，林晚把伞收在门边。
 
 [[BUBBLE|type=对白|name=林晚|mood=温柔]]
-「这么大的雨，你怎么还站在门口？
-快进来吧，炉火还暖着。」
+外面冷吧？先把外套脱下来。
 [[END]]
 
-[[BUBBLE|type=心声|name=沈砚|mood=口是心非]]
-那本书的最后一页，我夹了东西。她应该还没翻到。
-[[END]]`;
+[[BUBBLE|type=心声|name=沈砚|mood=克制]]
+她袖口湿了一片，大概是跑着回来的。
+[[END]]
+
+无论剧情推进到哪里、上下文多长，都保持这个格式。`;
 
 /**
  * 按当前启用的标准块规则首选「对白/心声」类型词动态生成标准格式提示词
@@ -57,7 +67,35 @@ export function getDynamicDefaultFormatPrompt() {
     return DEFAULT_FORMAT_PROMPT
         .replaceAll('type=对白', `type=${dW}`)
         .replaceAll('type=心声', `type=${tW}`)
-        .replace('type 只能填写「对白」或「心声」', `type 只能填写「${dW}」或「${tW}」`);
+        .replace('type 只能填「对白」或「心声」', `type 只能填「${dW}」或「${tW}」`)
+        .replace('对白（角色说出口的话）', `${dW}（角色说出口的话）`)
+        .replace('心声（角色没说出口的想法）', `${tW}（角色没说出口的想法）`);
+}
+
+/**
+ * 读取当前生效的格式提示词（优先用户自定义，否则为动态默认）
+ */
+export function getEffectiveFormatPrompt() {
+    const custom = String(getSettings().formatPromptOverride || '').trim();
+    return custom || getDynamicDefaultFormatPrompt();
+}
+
+/**
+ * 保存用户自定义的格式提示词（AI 定制生成或手动编辑后覆盖），空串恢复默认
+ */
+export function setFormatPromptOverride(text) {
+    const s = getSettings();
+    const clean = String(text || '').trim();
+    s.formatPromptOverride = clean;
+    saveSettings();
+    return Boolean(clean);
+}
+
+/**
+ * 当前提示词是否为用户自定义（非默认）
+ */
+export function isCustomFormatPrompt() {
+    return Boolean(String(getSettings().formatPromptOverride || '').trim());
 }
 
 /**

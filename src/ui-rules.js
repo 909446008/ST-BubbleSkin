@@ -6,9 +6,10 @@
 
 import { escapeHtml, bindSoftConfirm } from './utils.js';
 import { getSettings, saveSettings, restoreStandardRuleOnly, DEFAULT_BLOCK_DIALOGUE_TYPES, DEFAULT_BLOCK_THOUGHT_TYPES } from './settings.js';
-import { getDynamicDefaultFormatPrompt, copyTextToClipboard } from './prompt-studio.js';
+import { getDynamicDefaultFormatPrompt, getEffectiveFormatPrompt, setFormatPromptOverride, isCustomFormatPrompt, copyTextToClipboard } from './prompt-studio.js';
 import { compileHumanTemplateToRule } from './parser.js';
 import { renderPromptStitchPanel } from './ui-prompt-stitch.js';
+import { injectFormatPromptToWorldInfo, injectFormatPromptToAuthorNote, removeFormatPromptFromWorldInfo, removeFormatPromptFromAuthorNote, getFormatInjectStatus } from './format-inject.js';
 
 let promptSubMode = 'standard';
 let addPanelOpen = false;
@@ -147,27 +148,121 @@ export function renderRulesPromptSub(body, deps) {
     aiSlot.id = 'stbs-prompt-ai-format-slot';
     body.appendChild(aiSlot);
 
-    const promptTxt = getDynamicDefaultFormatPrompt();
     const card = document.createElement('div');
     card.className = 'stbs-card';
     card.innerHTML = `
         <div class="stbs-card-title">
             <span>格式提示词</span>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-copy-def-prompt">复制</button>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-prompt-restore" title="恢复为默认提示词">恢复默认</button>
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-go-ai-format">AI 定制</button>
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-prompt-inject">注入 ▾</button>
             </div>
         </div>
-        <textarea class="stbs-textarea" readonly style="min-height:240px;">${escapeHtml(promptTxt)}</textarea>
+        <textarea class="stbs-textarea" id="stbs-prompt-text" style="min-height:240px;"></textarea>
+        <div id="stbs-prompt-inject-status" class="stbs-inject-status"></div>
     `;
     body.appendChild(card);
-    card.querySelector('#stbs-copy-def-prompt').onclick = async () => {
-        const ok = await copyTextToClipboard(promptTxt);
-        deps.notify(ok ? '已复制' : '复制失败，请手动复制', ok ? 'success' : 'warning');
+    const ta = card.querySelector('#stbs-prompt-text');
+    ta.value = getEffectiveFormatPrompt();
+
+    let saveTimer = null;
+    ta.addEventListener('input', () => {
+        if (saveTimer) clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+            saveTimer = null;
+            setFormatPromptOverride(ta.value.trim() === getDynamicDefaultFormatPrompt().trim() ? '' : ta.value);
+            paintStatus();
+        }, 350);
+    });
+
+    const statusEl = card.querySelector('#stbs-prompt-inject-status');
+    const paintStatus = () => {
+        const cur = ta.value.trim();
+        const stt = getFormatInjectStatus(cur);
+        const isDefault = !isCustomFormatPrompt();
+        const rBtn = card.querySelector('#stbs-prompt-restore');
+        if (rBtn) rBtn.style.display = isDefault ? 'none' : '';
+        const chips = [];
+        if (stt.world) chips.push(`<span class="stbs-inject-chip ${stt.worldOutdated ? 'is-outdated' : 'is-on'}"><i></i>世界书${stt.worldOutdated ? ' · 有更新' : ''}<button type="button" data-inj-act="update-world">更新</button><button type="button" data-inj-act="remove-world">移除</button></span>`);
+        if (stt.note) chips.push(`<span class="stbs-inject-chip ${stt.noteOutdated ? 'is-outdated' : 'is-on'}"><i></i>作者注释${stt.noteOutdated ? ' · 有更新' : ''}<button type="button" data-inj-act="update-note">更新</button><button type="button" data-inj-act="remove-note">移除</button></span>`);
+        statusEl.innerHTML = chips.join('');
+        statusEl.style.display = chips.length ? 'flex' : 'none';
     };
+    paintStatus();
+
+    statusEl.onclick = async (e) => {
+        const act = e.target.closest('[data-inj-act]')?.dataset.injAct;
+        if (!act) return;
+        const text = ta.value.trim();
+        if (act === 'update-world') {
+            const r = await injectFormatPromptToWorldInfo(text);
+            deps.notify(r.ok ? '已更新世界书' : `更新失败：${r.message}`, r.ok ? 'success' : 'error');
+        } else if (act === 'remove-world') {
+            const r = await removeFormatPromptFromWorldInfo();
+            deps.notify(r.ok ? '已移除世界书' : `移除失败：${r.message}`, r.ok ? 'success' : 'error');
+        } else if (act === 'update-note') {
+            const r = await injectFormatPromptToAuthorNote(text);
+            deps.notify(r.ok ? '已更新作者注释' : `更新失败：${r.message}`, r.ok ? 'success' : 'error');
+        } else if (act === 'remove-note') {
+            await removeFormatPromptFromAuthorNote();
+            deps.notify('已移除作者注释', 'success');
+        }
+        paintStatus();
+    };
+
+    card.querySelector('#stbs-prompt-restore').onclick = () => {
+        setFormatPromptOverride('');
+        ta.value = getDynamicDefaultFormatPrompt();
+        paintStatus();
+        deps.notify('已恢复默认提示词');
+    };
+
+    const injectBtn = card.querySelector('#stbs-prompt-inject');
+    injectBtn.onclick = () => {
+        if (document.getElementById('stbs-inject-menu')) { document.getElementById('stbs-inject-menu').remove(); return; }
+        const menu = document.createElement('div');
+        menu.id = 'stbs-inject-menu';
+        menu.className = 'stbs-inject-menu';
+        menu.innerHTML = `
+            <button type="button" data-inj="world"><b>世界书</b><span>常驻生效，所有角色</span></button>
+            <button type="button" data-inj="note"><b>作者注释</b><span>跟随深度，仅当前聊天</span></button>
+            <button type="button" data-inj="preset"><b>复制到预设</b><span>手动粘贴到提示词管理</span></button>
+        `;
+        const r = injectBtn.getBoundingClientRect();
+        menu.style.top = `${Math.min(window.innerHeight - 170, r.bottom + 6)}px`;
+        menu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
+        document.body.appendChild(menu);
+        const close = (ev) => { if (!menu.contains(ev.target) && ev.target !== injectBtn) { menu.remove(); document.removeEventListener('pointerdown', close, true); } };
+        document.addEventListener('pointerdown', close, true);
+        menu.onclick = async (e) => {
+            const kind = e.target.closest('[data-inj]')?.dataset.inj;
+            if (!kind) return;
+            menu.remove();
+            const text = ta.value.trim();
+            if (kind === 'world') {
+                const r2 = await injectFormatPromptToWorldInfo(text);
+                deps.notify(r2.ok ? (r2.action === 'created' ? '已写入世界书' : '已更新世界书') : `注入失败：${r2.message}`, r2.ok ? 'success' : 'error');
+            } else if (kind === 'note') {
+                const r2 = await injectFormatPromptToAuthorNote(text);
+                deps.notify(r2.ok ? '已写入作者注释' : `注入失败：${r2.message}`, r2.ok ? 'success' : 'error');
+            } else if (kind === 'preset') {
+                const ok = await copyTextToClipboard(text);
+                deps.notify(ok ? '已复制，请粘贴到提示词管理' : '复制失败', ok ? 'success' : 'warning');
+            }
+            paintStatus();
+        };
+    };
+
     card.querySelector('#stbs-go-ai-format').onclick = () => {
         if (aiSlot.innerHTML) { aiSlot.innerHTML = ''; return; }
-        deps.openInlineAiFormat?.(aiSlot);
+        deps.openInlineAiFormat?.(aiSlot, {
+            onApplyPrompt: (promptText) => {
+                setFormatPromptOverride(promptText);
+                ta.value = getEffectiveFormatPrompt();
+                paintStatus();
+            },
+        });
     };
 }
 

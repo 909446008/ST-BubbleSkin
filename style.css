@@ -4889,3 +4889,34 @@ html.stbs-ui-theme-light .stbs-aq-pill.is-err { color: #dc2626; }
 }
 .stbs-rg-body { display: flex; flex-direction: column; gap: 8px; }
 .stbs-rule-group.is-collapsed .stbs-rg-body { display: none; }
+
+/* v2.32.0 一键注入菜单与状态胶囊 */
+.stbs-inject-status { display: none; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.stbs-inject-chip {
+    display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px 2px 8px;
+    border-radius: 999px; font-size: 11.5px; font-weight: 600;
+    border: 1px solid var(--stbs-ui-border); background: var(--stbs-ui-sub); color: var(--stbs-ui-text);
+}
+.stbs-inject-chip > i { width: 6px; height: 6px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.2); }
+.stbs-inject-chip.is-outdated > i { background: #f59e0b; box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.2); }
+.stbs-inject-chip button {
+    appearance: none; -webkit-appearance: none; border: none; background: transparent;
+    color: var(--stbs-ui-muted); font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 999px; cursor: pointer;
+}
+.stbs-inject-chip button:hover { color: var(--stbs-ui-title); background: var(--stbs-ui-btn); }
+.stbs-inject-menu {
+    position: fixed; z-index: 100097; width: 220px; padding: 5px;
+    border-radius: 12px; display: flex; flex-direction: column; gap: 2px;
+    background: var(--stbs-ui-bg, #181c28); color: var(--stbs-ui-text, #e2e8f0);
+    border: 1px solid var(--stbs-ui-border, rgba(255, 255, 255, 0.14));
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.44);
+}
+html.stbs-ui-theme-light .stbs-inject-menu { background: #ffffff; color: #1e293b; border-color: rgba(15, 23, 42, 0.14); }
+.stbs-inject-menu button {
+    appearance: none; -webkit-appearance: none; border: none; background: transparent; color: inherit;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+    padding: 7px 10px; border-radius: 8px; text-align: left; cursor: pointer;
+}
+.stbs-inject-menu button:hover { background: rgba(139, 92, 246, 0.14); }
+.stbs-inject-menu button b { font-size: 12.5px; font-weight: 600; }
+.stbs-inject-menu button span { font-size: 11px; opacity: 0.68; }

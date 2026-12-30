@@ -1,5 +1,5 @@
 /**
- * ST-BubbleSkin v2.29.0 · 界面交互层
+ * ST-BubbleSkin v2.32.0 · 界面交互层
  */
 
 import { escapeHtml, detectHostThemeMode, sampleHostChatSurface, invalidateHostSurfaceCache, bindSoftConfirm } from './utils.js';
@@ -58,7 +58,7 @@ import { renderRulesPromptSub, renderRulesUnifiedSub } from './ui-rules.js';
 import { renderTtsSettingsCard } from './ui-tts.js';
 import { getTtsConfig } from './tts.js';
 
-const APP_VERSION = 'v2.31.1';
+const APP_VERSION = 'v2.32.0';
 
 const MAIN_TABS = [
     {
@@ -752,10 +752,11 @@ function renderModalContent({ resetScroll = false, animatePreview = false, skipP
             notify,
             navigateTo,
             createAiStatusBanner,
-            openInlineAiFormat: (slot) => renderInlineAiFormatCard(slot, {
+            openInlineAiFormat: (slot, extra = {}) => renderInlineAiFormatCard(slot, {
                 effMode: getEffectiveThemeMode(),
                 createAiStatusBanner,
                 onApplied: () => { onRerenderAll(); renderModalContent(); },
+                onApplyPrompt: extra.onApplyPrompt,
                 onClose: () => { slot.innerHTML = ''; },
                 notify,
             }),
