@@ -64,7 +64,7 @@ import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remot
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 import { renderTtsSettingsCard } from './ui-tts.js';
 
-const APP_VERSION = 'v2.29.3';
+const APP_VERSION = 'v2.29.4';
 
 const MAIN_TABS = [
     {
@@ -348,6 +348,33 @@ function getFabToggleSvg(visible) {
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7" stroke-dasharray="3 2.5"/><path d="M4.5 4.5l15 15"/></svg>';
 }
 
+function getPanelSkinSvg(isHost) {
+    if (isHost) {
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h4.5A4.5 4.5 0 0 0 12 3Z"/><circle cx="8.5" cy="9.5" r="1" fill="currentColor"/><circle cx="7.5" cy="13.5" r="1" fill="currentColor"/><circle cx="12.5" cy="7.5" r="1" fill="currentColor"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M4 9.5h16"/><path d="M9.5 9.5V20"/></svg>';
+}
+
+function syncHeaderSkinAndFab() {
+    if (!modalOverlay) return;
+    const s = getSettings();
+    const fabBtn = modalOverlay.querySelector('#stbs-fab-toggle');
+    if (fabBtn) {
+        fabBtn.innerHTML = getFabToggleSvg(s.fabVisible !== false);
+        fabBtn.classList.toggle('is-dim', s.fabVisible === false);
+        fabBtn.title = s.fabVisible !== false ? '隐藏悬浮入口' : '显示悬浮入口';
+    }
+    const optFab = modalOverlay.querySelector('#stbs-opt-fab');
+    if (optFab) optFab.checked = s.fabVisible !== false;
+    const pskinBtn = modalOverlay.querySelector('#stbs-pskin-toggle');
+    if (pskinBtn) {
+        const isHost = (s.panelSkinMode || 'host') !== 'builtin';
+        pskinBtn.innerHTML = getPanelSkinSvg(isHost);
+        pskinBtn.classList.toggle('is-active', isHost);
+        pskinBtn.title = isHost ? '面板皮肤：跟随酒馆（点击切至内置）' : '面板皮肤：内置皮肤（点击跟随酒馆）';
+    }
+}
+
 export function openSettingsModal() {
     closeQuickPopover();
     invalidateHostSurfaceCache();
@@ -370,6 +397,7 @@ export function openSettingsModal() {
                 <div style="display:flex; align-items:center; gap:6px;">
                     <button type="button" class="stbs-hdr-qpill" id="stbs-hdr-qpill" style="display:none;" title="查看头像生成队列"></button>
                     <button type="button" class="stbs-icon-btn" id="stbs-fab-toggle" title="显示或隐藏悬浮入口"></button>
+                    <button type="button" class="stbs-icon-btn" id="stbs-pskin-toggle" title="切换面板皮肤"></button>
                     <div class="stbs-theme-group" role="group" aria-label="外观模式">
                         <button type="button" class="stbs-auto-btn" id="stbs-theme-auto" title="跟随系统外观">自动</button>
                         <button type="button" class="stbs-theme-cycle" id="stbs-theme-manual" title="切换浅色与深色"></button>
@@ -453,8 +481,18 @@ export function openSettingsModal() {
         s.fabVisible = !s.fabVisible;
         saveSettings();
         syncFabVisibility();
-        renderModalContent();
+        syncHeaderSkinAndFab();
         notify(s.fabVisible ? '已显示悬浮入口' : '已隐藏悬浮入口');
+    };
+
+    modalOverlay.querySelector('#stbs-pskin-toggle').onclick = () => {
+        const s = getSettings();
+        const isHost = (s.panelSkinMode || 'host') !== 'builtin';
+        s.panelSkinMode = isHost ? 'builtin' : 'host';
+        saveSettings();
+        syncUITheme({ forceHost: true });
+        syncHeaderSkinAndFab();
+        notify(s.panelSkinMode === 'host' ? '面板皮肤：跟随酒馆' : '面板皮肤：内置皮肤');
     };
 
     modalOverlay.querySelector('#stbs-theme-auto').onclick = () => {
@@ -636,7 +674,7 @@ export function closeSettingsModal() {
     }
 }
 
-function renderModalContent({ resetScroll = false } = {}) {
+function renderModalContent({ resetScroll = false, animatePreview = false, skipPreview = false } = {}) {
     if (!modalOverlay) return;
     syncUITheme();
     syncFabVisibility();
@@ -644,13 +682,7 @@ function renderModalContent({ resetScroll = false } = {}) {
     const s = getSettings();
     const isAuto = (s.themeMode || 'auto') === 'auto';
     const eff = getEffectiveThemeMode();
-
-    const fabBtn = modalOverlay.querySelector('#stbs-fab-toggle');
-    if (fabBtn) {
-        fabBtn.innerHTML = getFabToggleSvg(s.fabVisible !== false);
-        fabBtn.classList.toggle('is-dim', s.fabVisible === false);
-        fabBtn.title = s.fabVisible !== false ? '隐藏悬浮入口' : '显示悬浮入口';
-    }
+    syncHeaderSkinAndFab();
 
     const autoBtn = modalOverlay.querySelector('#stbs-theme-auto');
     if (autoBtn) {
@@ -791,7 +823,12 @@ function renderModalContent({ resetScroll = false } = {}) {
     }
 
     body.scrollTop = prevScroll;
-    renderLiveCanvas();
+    const isQuietAdminSub = (activeMainTab === 'ai' && ['model', 'image', 'prompts', 'format'].includes(currentSub))
+        || (activeMainTab === 'chars' && currentSub === 'queue');
+    const canvasBody = modalOverlay.querySelector('#stbs-canvas-body');
+    if (!skipPreview && !(isQuietAdminSub && canvasBody && canvasBody.childElementCount > 0)) {
+        renderLiveCanvas({ animate: animatePreview });
+    }
 }
 
 /* ==========================================================================
@@ -818,13 +855,14 @@ function applyPreviewOverrides(el, { styleId = '', palette = null, motionId = ''
     }
 }
 
-function renderLiveCanvas() {
+function renderLiveCanvas({ animate = false } = {}) {
     if (!modalOverlay) return;
     const body = modalOverlay.querySelector('#stbs-canvas-body');
     const titleEl = modalOverlay.querySelector('#stbs-canvas-title');
     const swapBtn = modalOverlay.querySelector('#stbs-canvas-swap-pal');
     const resetBtn = modalOverlay.querySelector('#stbs-canvas-reset-focus');
     if (!body) return;
+    body.classList.toggle('stbs-canvas-static', !animate && !previewStreamDemo);
 
     modalOverlay.querySelectorAll('#stbs-canvas-filter .stbs-pill').forEach((b) => {
         b.classList.toggle('active', b.dataset.f === previewFilter);
@@ -976,14 +1014,7 @@ function renderVisualBaseSub(body) {
         <div class="stbs-base-switches">
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-enabled" ${s.enabled ? 'checked' : ''} /> 启用气泡渲染</label>
             <label class="stbs-switch"><input type="checkbox" id="stbs-opt-fab" ${s.fabVisible ? 'checked' : ''} /> 显示悬浮入口</label>
-            <label class="stbs-switch"><input type="checkbox" id="stbs-opt-user-right" ${s.alignUserRight ? 'checked' : ''} /> 自己靠右对齐</label>
-        </div>
-        <div class="stbs-row">
-            <span style="font-size:12px; color:var(--stbs-ui-muted);">面板皮肤</span>
-            <div class="stbs-pills">
-                <button type="button" class="stbs-pill stbs-pskin-pill ${(s.panelSkinMode || 'host') !== 'builtin' ? 'active' : ''}" data-sk="host">跟随酒馆</button>
-                <button type="button" class="stbs-pill stbs-pskin-pill ${s.panelSkinMode === 'builtin' ? 'active' : ''}" data-sk="builtin">内置皮肤</button>
-            </div>
+            <label class="stbs-switch"><input type="checkbox" id="stbs-opt-user-right" ${s.alignUserRight ? 'checked' : ''} /> 用户消息靠右</label>
         </div>
     `;
     renderThoughtAvatarPicker(baseCard, {
@@ -1003,18 +1034,12 @@ function renderVisualBaseSub(body) {
     };
     baseCard.querySelector('#stbs-opt-fab').onchange = (e) => {
         getSettings().fabVisible = e.target.checked;
-        saveSettings(); syncFabVisibility();
+        saveSettings(); syncFabVisibility(); syncHeaderSkinAndFab();
     };
     baseCard.querySelector('#stbs-opt-user-right').onchange = (e) => {
         getSettings().alignUserRight = e.target.checked;
         saveSettings(); onRerenderAll(); renderModalContent();
     };
-    baseCard.querySelectorAll('.stbs-pskin-pill').forEach((btn) => {
-        btn.onclick = () => {
-            getSettings().panelSkinMode = btn.dataset.sk;
-            saveSettings(); syncUITheme({ forceHost: true }); renderModalContent();
-        };
-    });
     baseCard.querySelector('#stbs-cfg-export').onclick = () => {
         downloadJson('BubbleSkin-config.json', exportSettingsBundle());
         notify('已导出配置');
@@ -1292,7 +1317,7 @@ function renderVisualMotionSub(body) {
             if (previewFocusMotionId && item.dataset.grp === 'thought' && previewFilter === 'dialogue') {
                 previewFilter = 'all';
             }
-            renderModalContent();
+            renderModalContent({ animatePreview: Boolean(previewFocusMotionId) });
         };
     });
 }
