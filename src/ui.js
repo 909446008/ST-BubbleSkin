@@ -63,8 +63,9 @@ import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 import { renderTtsSettingsCard } from './ui-tts.js';
+import { getTtsConfig } from './tts.js';
 
-const APP_VERSION = 'v2.29.5';
+const APP_VERSION = 'v2.29.6';
 
 const MAIN_TABS = [
     {
@@ -356,14 +357,29 @@ function getPanelSkinSvg(isHost) {
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M4 9.5h16"/><path d="M9.5 9.5V20"/></svg>';
 }
 
+function getTtsAutoSvg(on) {
+    if (on) return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6"/></svg>';
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>';
+}
+
 function syncHeaderSkinAndFab() {
     if (!modalOverlay) return;
     const s = getSettings();
+    const tts = getTtsConfig();
+    const ttsBtn = modalOverlay.querySelector('#stbs-tts-auto-toggle');
+    if (ttsBtn) {
+        const autoOn = Boolean(tts.enabled && tts.autoPlayNewFloor);
+        ttsBtn.innerHTML = getTtsAutoSvg(autoOn);
+        ttsBtn.classList.toggle('is-active', autoOn);
+        ttsBtn.title = autoOn ? '新楼层自动朗读：已开启（点击关闭）' : '新楼层自动朗读：已关闭（点击开启）';
+    }
     const fabBtn = modalOverlay.querySelector('#stbs-fab-toggle');
     if (fabBtn) {
-        fabBtn.innerHTML = getFabToggleSvg(s.fabVisible !== false);
-        fabBtn.classList.toggle('is-dim', s.fabVisible === false);
-        fabBtn.title = s.fabVisible !== false ? '隐藏悬浮入口' : '显示悬浮入口';
+        const fabOn = s.fabVisible !== false;
+        fabBtn.innerHTML = getFabToggleSvg(fabOn);
+        fabBtn.classList.toggle('is-active', fabOn);
+        fabBtn.classList.toggle('is-dim', !fabOn);
+        fabBtn.title = fabOn ? '悬浮入口：已显示（点击隐藏）' : '悬浮入口：已隐藏（点击显示）';
     }
     const optFab = modalOverlay.querySelector('#stbs-opt-fab');
     if (optFab) optFab.checked = s.fabVisible !== false;
@@ -397,6 +413,7 @@ export function openSettingsModal() {
                 </div>
                 <div style="display:flex; align-items:center; gap:6px;">
                     <button type="button" class="stbs-hdr-qpill" id="stbs-hdr-qpill" style="display:none;" title="查看头像生成队列"></button>
+                    <button type="button" class="stbs-icon-btn" id="stbs-tts-auto-toggle" title="开关新楼层自动朗读"></button>
                     <button type="button" class="stbs-icon-btn" id="stbs-fab-toggle" title="显示或隐藏悬浮入口"></button>
                     <button type="button" class="stbs-icon-btn" id="stbs-pskin-toggle" title="切换面板皮肤"></button>
                     <div class="stbs-theme-group" role="group" aria-label="外观模式">
@@ -476,6 +493,18 @@ export function openSettingsModal() {
     modalOverlay.querySelector('#stbs-m-close').onclick = closeSettingsModal;
     modalOverlay.querySelector('#stbs-hdr-qpill').onclick = () => navigateTo('chars', 'queue');
     syncHeaderQueuePill(getAvatarQueueSnapshot());
+
+    modalOverlay.querySelector('#stbs-tts-auto-toggle').onclick = () => {
+        const t = getTtsConfig();
+        const next = !(t.enabled && t.autoPlayNewFloor);
+        if (next) t.enabled = true;
+        t.autoPlayNewFloor = next;
+        saveSettings();
+        syncHeaderSkinAndFab();
+        const chk = modalOverlay.querySelector('#stbs-tts-auto');
+        if (chk) chk.checked = next;
+        notify(next ? '已开启新楼层自动朗读' : '已关闭自动朗读');
+    };
 
     modalOverlay.querySelector('#stbs-fab-toggle').onclick = () => {
         const s = getSettings();

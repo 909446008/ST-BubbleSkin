@@ -6,6 +6,20 @@
 
 import { hashString, normalizeName } from './utils.js';
 import { getSettings } from './settings.js';
+import { getProfilesList } from './profiles.js';
+
+function findSpeakerProfile(name) {
+    const norm = normalizeName(name);
+    if (!norm) return null;
+    for (const kind of ['character', 'user']) {
+        const list = getProfilesList(kind) || [];
+        const hit = list.find((p) => p && p.enabled !== false && (
+            normalizeName(p.name) === norm || (p.aliases || []).some((a) => normalizeName(a) === norm)
+        ));
+        if (hit) return hit;
+    }
+    return null;
+}
 
 export const FEMALE_VOICES = [
     { id: 'zh-CN-XiaoxiaoNeural', label: '晓晓（温润自然）', gender: 'female' },
@@ -53,6 +67,7 @@ export function getTtsConfig() {
     if (typeof t.unknownMode !== 'string') t.unknownMode = 'fallback'; // fallback | hash
     if (typeof t.unknownVoice !== 'string') t.unknownVoice = 'zh-CN-XiaoxiaoNeural';
     if (typeof t.speed !== 'number') t.speed = 1.0;
+    if (typeof t.pitch !== 'number') t.pitch = 0;
     if (typeof t.moodModulation !== 'boolean') t.moodModulation = true;
     if (typeof t.autoPlayNewFloor !== 'boolean') t.autoPlayNewFloor = false;
     if (typeof t.readThoughts !== 'boolean') t.readThoughts = false;
@@ -61,13 +76,16 @@ export function getTtsConfig() {
 
 export function resolveVoiceForSpeaker({ name = '', gender = 'unknown', voiceOverride = '' } = {}) {
     if (voiceOverride) return voiceOverride;
+    const prof = findSpeakerProfile(name);
+    if (prof?.ttsVoice) return prof.ttsVoice;
     const t = getTtsConfig();
+    const effGender = (prof?.gender === 'female' || prof?.gender === 'male') ? prof.gender : gender;
     const norm = normalizeName(name) || 'anon';
-    if (gender === 'female') {
+    if (effGender === 'female') {
         if (t.voiceMode === 'pool') return FEMALE_VOICES[hashString(`tts:f:${norm}`) % FEMALE_VOICES.length].id;
         return t.femaleVoice || FEMALE_VOICES[0].id;
     }
-    if (gender === 'male') {
+    if (effGender === 'male') {
         if (t.voiceMode === 'pool') return MALE_VOICES[hashString(`tts:m:${norm}`) % MALE_VOICES.length].id;
         return t.maleVoice || MALE_VOICES[0].id;
     }
@@ -77,17 +95,25 @@ export function resolveVoiceForSpeaker({ name = '', gender = 'unknown', voiceOve
     return t.unknownVoice || t.femaleVoice || FEMALE_VOICES[0].id;
 }
 
-function calcProsody({ isThought = false, moodBucket = '' } = {}) {
+function calcProsody({ name = '', isThought = false, moodBucket = '', speedOverride = null, pitchOverride = null } = {}) {
     const t = getTtsConfig();
-    let speed = Math.max(0.6, Math.min(1.6, Number(t.speed) || 1.0));
-    let pitchHz = 0;
+    const prof = findSpeakerProfile(name);
+    const baseSpd = Number.isFinite(Number(speedOverride)) && Number(speedOverride) > 0
+        ? Number(speedOverride)
+        : (Number.isFinite(Number(prof?.ttsSpeed)) && Number(prof.ttsSpeed) > 0 ? Number(prof.ttsSpeed) : (Number(t.speed) || 1.0));
+    const basePitch = Number.isFinite(Number(pitchOverride))
+        ? Number(pitchOverride)
+        : (Number.isFinite(Number(prof?.ttsPitch)) ? Number(prof.ttsPitch) : (Number(t.pitch) || 0));
+    let speed = Math.max(0.6, Math.min(1.6, baseSpd));
+    let pitchHz = Math.max(-12, Math.min(12, Math.round(basePitch)));
     let volume = 1.0;
     if (t.moodModulation) {
         if (isThought) { speed *= 0.92; volume = 0.80; }
-        if (moodBucket === 'anger-fierce') { speed *= 1.07; pitchHz = 3; }
-        else if (moodBucket === 'bright-joy') { speed *= 1.04; pitchHz = 2; }
-        else if (moodBucket === 'melancholy-grief' || moodBucket === 'dread-despair') { speed *= 0.90; pitchHz = -3; }
+        if (moodBucket === 'anger-fierce') { speed *= 1.07; pitchHz += 3; }
+        else if (moodBucket === 'bright-joy') { speed *= 1.04; pitchHz += 2; }
+        else if (moodBucket === 'melancholy-grief' || moodBucket === 'dread-despair') { speed *= 0.90; pitchHz -= 3; }
     }
+    pitchHz = Math.max(-15, Math.min(15, pitchHz));
     const pct = Math.max(-40, Math.min(60, Math.round((speed - 1.0) * 100)));
     return { speed: Number(speed.toFixed(2)), rateStr: `${pct >= 0 ? '+' : ''}${pct}%`, pitchStr: `${pitchHz >= 0 ? '+' : ''}${pitchHz}Hz`, volume };
 }

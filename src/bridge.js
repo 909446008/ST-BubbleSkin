@@ -7,8 +7,8 @@
  * - 支持外部扩展将正文提炼的角色外貌/性格/身份反向回写至当前会话角色信息（绝不覆盖手填内容）
  */
 
-import { normalizeName, detectHostThemeMode, sampleHostChatSurface } from './utils.js';
-import { getSettings, saveSettings } from './settings.js';
+import { getAvatarGlyph, normalizeName, detectHostThemeMode, sampleHostChatSurface } from './utils.js';
+import { getSettings, saveSettings, getSTContext } from './settings.js';
 import { getProfilesList, resolveProfileForBubble } from './profiles.js';
 import { getMoodBuckets, resolveMoodBucket, resolveCharacterVisual } from './palettes.js';
 import { getAiProfiles, requestAiCompletion } from './ai-client.js';
@@ -17,6 +17,7 @@ import { generateAvatarImage } from './image-gen.js';
 import { isIdbRef, resolveIdbAvatarUrl } from './avatar-store.js';
 import { getChatCharacterInfo, getActiveChatIdStrict } from './external-memory.js';
 import { resolveGender, setSessionGender, getCurrentChatKey } from './gender.js';
+import { resolveAvatarImageUrl } from './aliases.js';
 import { getTtsConfig, ALL_TTS_VOICES, resolveVoiceForSpeaker, speakNow, enqueueSpeak, stopSpeak } from './tts.js';
 
 const BRIDGE_VERSION = '2.29.0';
@@ -39,6 +40,11 @@ function serializeProfile(p, kind = 'character') {
     if (!p) return null;
     const norm = normalizeName(p.name);
     const info = getChatCharacterInfo(norm);
+    const resolvedAv = resolveAvatarImageUrl(norm, p.name, '', { profileOverride: p, isUser: kind === 'user' }) || p.avatarUrl || '';
+    const s = getSettings();
+    const effMode = (s.themeMode === 'light' || s.themeMode === 'dark') ? s.themeMode : detectHostThemeMode();
+    const { palette } = resolveCharacterVisual({ rawName: norm || p.name, isUnknown: !norm, profileOverride: p });
+    const palCols = palette ? (effMode === 'light' ? palette.light : palette.dark) : null;
     return {
         id: p.id,
         kind,
@@ -48,14 +54,60 @@ function serializeProfile(p, kind = 'character') {
         isGlobal: Boolean(p.isGlobal),
         aliases: Array.isArray(p.aliases) ? [...p.aliases] : [],
         gender: p.gender || resolveGender(p.name, false, p).gender || 'unknown',
-        avatarUrl: p.avatarUrl || '',
+        avatarUrl: resolvedAv,
+        avatarGlyph: getAvatarGlyph(p.name),
+        avatarBg: palCols?.avatarBg || '',
+        avatarText: palCols?.avatarText || '',
         moodAvatars: p.moodAvatars && typeof p.moodAvatars === 'object' ? { ...p.moodAvatars } : {},
         paletteId: p.paletteId || '',
         styleId: p.styleId || '',
+        ttsVoice: p.ttsVoice || '',
+        ttsSpeed: Number.isFinite(Number(p.ttsSpeed)) ? Number(p.ttsSpeed) : null,
+        ttsPitch: Number.isFinite(Number(p.ttsPitch)) ? Number(p.ttsPitch) : null,
         manualNote: info?.manualNote || '',
         syncedText: info?.syncedText || '',
         sourceLabel: info?.sourceLabel || '',
     };
+}
+
+function listAllKnownCharacters() {
+    const out = [];
+    const seen = new Set();
+    const chatKey = getEffectiveChatKey();
+    for (const p of getProfilesList('character')) {
+        if (!p) continue;
+        // 严格按会话隔离：仅同步全局角色、无归属旧角色、或当前会话角色，不把别的会话私有角色串过来
+        if (chatKey && !p.isGlobal && p.chatKey && p.chatKey !== chatKey) continue;
+        const ser = serializeProfile(p, 'character');
+        if (ser && !seen.has(ser.norm)) { seen.add(ser.norm); out.push(ser); }
+    }
+    const s = getSettings();
+    const chatMap = (chatKey && s.chatCharacterInfo?.[chatKey]) ? s.chatCharacterInfo[chatKey] : {};
+    for (const [norm, info] of Object.entries(chatMap)) {
+        if (!norm || seen.has(norm)) continue;
+        const name = String(info?.displayName || norm).trim();
+        const ser = serializeProfile({ id: `chat_${norm}`, name, enabled: true }, 'character');
+        if (ser) { seen.add(norm); out.push(ser); }
+    }
+    if (typeof document !== 'undefined') {
+        document.querySelectorAll('#chat .stbs-bubble:not(.stbs-user) .stbs-name').forEach((el) => {
+            const name = String(el.textContent || '').trim();
+            const n = normalizeName(name);
+            if (!n || seen.has(n)) return;
+            const ser = serializeProfile({ id: `dom_${n}`, name, enabled: true }, 'character');
+            if (ser) { seen.add(n); out.push(ser); }
+        });
+    }
+    const ctx = getSTContext();
+    const activeChar = ctx?.characters?.[ctx?.characterId];
+    if (activeChar?.name) {
+        const n = normalizeName(activeChar.name);
+        if (n && !seen.has(n)) {
+            const ser = serializeProfile({ id: `st_${n}`, name: activeChar.name, enabled: true }, 'character');
+            if (ser) { seen.add(n); out.push(ser); }
+        }
+    }
+    return out;
 }
 
 function findProfile(nameOrId, kind = 'character') {
@@ -113,10 +165,12 @@ function getCharacterAvatars(nameOrId, kind = 'character') {
             moodItems.push({ bucketId: bid, moodName: b?.name || bid, ref });
         }
     }
+    const resolvedMain = resolveAvatarImageUrl(normalizeName(p?.name || nameOrId), p?.name || nameOrId, '', { profileOverride: p, isUser: kind === 'user' }) || p?.avatarUrl || '';
     return {
         profileId: p?.id || '',
         name: p?.name || String(nameOrId || ''),
-        mainRef: p?.avatarUrl || '',
+        mainRef: resolvedMain,
+        avatarGlyph: getAvatarGlyph(p?.name || nameOrId),
         moodAvatars: moodItems,
     };
 }
@@ -145,7 +199,7 @@ export function createBubbleSkinBridge() {
     return Object.freeze({
         version: BRIDGE_VERSION,
         ready: true,
-        listCharacters: () => getProfilesList('character').map((p) => serializeProfile(p, 'character')).filter(Boolean),
+        listCharacters: () => listAllKnownCharacters(),
         listUsers: () => getProfilesList('user').map((p) => serializeProfile(p, 'user')).filter(Boolean),
         getProfile: (nameOrId, kind = 'character') => serializeProfile(findProfile(nameOrId, kind), kind),
         getCharacterAvatars,

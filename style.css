@@ -1424,6 +1424,7 @@ html.stbs-panel-host-skin .stbs-av-lightbox-mask.stbs-ui-light {
     --stbs-ui-muted: var(--stbs-host-muted);
     --stbs-ui-border: var(--stbs-host-border);
     --stbs-ui-border-soft: var(--stbs-host-border-soft);
+    --stbs-ui-preview-bg: var(--stbs-host-sub, var(--stbs-host-bg));
     --stbs-ui-tab-active: var(--stbs-host-accent-text, var(--stbs-host-accent, #c4b5fd));
 }
 html.stbs-panel-host-skin #stbs-modal,
@@ -4390,9 +4391,30 @@ html.stbs-ui-theme-light .stbs-dup-badge {
     color: var(--stbs-ui-muted, #9aa4bc);
 }
 .stbs-icon-btn.is-active {
-    background: var(--stbs-ui-accent-soft, rgba(139, 92, 246, 0.18));
-    color: var(--stbs-ui-accent, #a78bfa);
-    border-color: rgba(139, 92, 246, 0.35);
+    background: var(--stbs-ui-accent, #7c3aed);
+    color: #ffffff;
+    border-color: transparent;
+    box-shadow: 0 2px 8px rgba(124, 58, 237, 0.34);
+}
+html.stbs-panel-host-skin .stbs-icon-btn.is-active,
+html.stbs-panel-host-skin .stbs-auto-btn.active,
+html.stbs-panel-host-skin .stbs-theme-cycle:not(.is-auto-following),
+html.stbs-panel-host-skin #stbs-canvas-host-bg.stbs-btn-primary {
+    background: linear-gradient(135deg, var(--stbs-host-accent, #7c3aed), var(--stbs-host-accent-2, #6366f1)) !important;
+    color: #ffffff !important;
+    border-color: transparent !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+}
+html.stbs-panel-host-skin .stbs-btn-primary {
+    color: #ffffff !important;
+}
+.stbs-auto-btn.active,
+.stbs-theme-cycle:not(.is-auto-following) {
+    background: var(--stbs-ui-accent, #7c3aed);
+    color: #ffffff;
+}
+.stbs-mood {
+    font-weight: 600;
 }
 .stbs-canvas-static .stbs-bubble,
 .stbs-canvas-static .stbs-bubble * {
