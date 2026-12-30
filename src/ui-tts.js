@@ -86,8 +86,8 @@ export function renderTtsSettingsCard(container, { rerenderAll, notify }) {
         if (t.engine === 'openai_edge') {
             engCfg.innerHTML = `
                 <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
-                    <button type="button" class="stbs-btn stbs-btn-sm stbs-tts-pre" data-u="/_edgetts/v1/audio/speech">云酒馆同源</button>
-                    <button type="button" class="stbs-btn stbs-btn-sm stbs-tts-pre" data-u="https://tts.apizy.icu/v1/audio/speech">私有域名 (APK推荐)</button>
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-tts-pre" data-u="/_edgetts/v1/audio/speech">同源代理</button>
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-tts-pre" data-u="https://api.openai.com/v1/audio/speech">OpenAI 标准</button>
                 </div>
                 <div class="stbs-grid-2" style="gap:8px;">
                     <label class="stbs-field"><span>接口地址</span><input class="stbs-input" id="stbs-tts-url" placeholder="/_edgetts/v1/audio/speech" value="${escapeHtml(t.apiUrl)}" /></label>
