@@ -594,8 +594,8 @@ export async function generatePalettesWithAI({ requirement = '', count = 3, prov
         task: 'palette',
         messages: renderTaskMessages('palette', { requirement: themeHint, count: num }),
         temperature: 0.85,
-        maxTokens: 2800,
-        timeoutMs: 60000,
+        maxTokens: 4096,
+        timeoutMs: 65000,
     });
 
     const sClean = String(rawText || '').trim();
