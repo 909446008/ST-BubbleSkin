@@ -6,6 +6,7 @@ import { escapeHtml } from './utils.js';
 import { saveSettings } from './settings.js';
 import {
     getTtsConfig,
+    getEffectiveTtsChannel,
     FEMALE_VOICES,
     MALE_VOICES,
     ALL_TTS_VOICES,
@@ -22,9 +23,13 @@ export function renderTtsSettingsCard(container, { rerenderAll, notify }) {
         `<option value="${escapeHtml(v.id)}" ${v.id === cur ? 'selected' : ''}>${escapeHtml(v.label)}</option>`,
     ).join('');
 
+    const ch = getEffectiveTtsChannel();
     card.innerHTML = `
         <div class="stbs-card-h">
-            <span>语音朗读</span>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span>语音朗读</span>
+                <span class="stbs-muted" style="font-size:11.5px; font-weight:500;">当前通道：${escapeHtml(ch.label)}</span>
+            </div>
             <div style="display:flex; gap:6px;">
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-tts-test-f">试听女声</button>
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-tts-test-m">试听男声</button>

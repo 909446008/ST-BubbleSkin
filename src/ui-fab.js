@@ -93,7 +93,7 @@ export function mountFab({ onOpenSettings, onOpenQueue, onSyncVisibility }) {
     fab.title = 'BubbleSkin 设置';
     fab.innerHTML = `
         <span class="stbs-fab-liquid" style="--stbs-fill:0%;"><i class="stbs-fab-wave"></i><i class="stbs-fab-wave stbs-fab-wave-b"></i></span>
-        <span class="stbs-fab-icon">💬</span>
+        <span class="stbs-fab-glyph">B</span>
         <span class="stbs-fab-count"></span>
         <span class="stbs-fab-dot"></span>
     `;

@@ -246,15 +246,72 @@ async function playAudioUrl(url, volume, reqId) {
     });
 }
 
+export function getLifeLinkTtsBridge() {
+    if (typeof window !== 'undefined' && window.STLifeLinkBridge?.ready && window.STLifeLinkBridge?.tts) {
+        return window.STLifeLinkBridge.tts;
+    }
+    if (typeof globalThis !== 'undefined' && globalThis.STLifeLinkBridge?.ready && globalThis.STLifeLinkBridge?.tts) {
+        return globalThis.STLifeLinkBridge.tts;
+    }
+    return null;
+}
+
+export function isSelfTtsReady() {
+    const t = getTtsConfig();
+    if (!t.enabled) return false;
+    if (t.engine === 'browser') return true;
+    if (t.engine === 'http_template') return Boolean(String(t.httpTemplateUrl || '').trim());
+    return Boolean(String(t.apiUrl || '').trim());
+}
+
+export function getEffectiveTtsChannel() {
+    const t = getTtsConfig();
+    const ll = getLifeLinkTtsBridge();
+    const llReady = Boolean(ll && typeof ll.isConfigured === 'function' && ll.isConfigured());
+    if (isSelfTtsReady()) {
+        const engName = t.engine === 'browser' ? '浏览器语音' : (t.engine === 'http_template' ? '自定义站点' : 'Edge / OpenAI');
+        return { source: 'self', label: `BubbleSkin · ${engName}${llReady ? '（失败自动借道 LifeLink）' : ''}` };
+    }
+    if (llReady) return { source: 'lifelink', label: '自动借用 LifeLink 语音' };
+    return { source: 'none', label: t.fallbackToBrowser ? '浏览器语音兜底' : '未配置语音通道' };
+}
+
+function speakViaLifeLinkFallback(item, cleanText) {
+    return new Promise((resolve, reject) => {
+        const ll = getLifeLinkTtsBridge();
+        if (!ll || typeof ll.speak !== 'function' || !ll.isConfigured?.()) {
+            reject(new Error('LifeLink 语音未配置'));
+            return;
+        }
+        ll.speak({
+            name: item.name || '',
+            gender: item.gender || 'unknown',
+            text: cleanText,
+            onEnd: () => resolve(),
+            onError: (err) => reject(err || new Error('LifeLink 语音播报失败')),
+        });
+    });
+}
+
 async function executeOne(item, reqId) {
     const cleanText = String(item.text || '').replace(/\s+/g, ' ').trim().slice(0, 800);
     if (!cleanText) return;
     const t = getTtsConfig();
     const voice = resolveVoiceForSpeaker(item);
     const prosody = calcProsody(item);
+    const ll = getLifeLinkTtsBridge();
+    const llReady = Boolean(ll && ll.isConfigured?.());
+
+    // 互斥防叠音：开播前先停掉 LifeLink 本地正在播的语音
+    try { ll?.stop?.(); } catch { /* ignore */ }
 
     if (typeof item.onStart === 'function') item.onStart();
     try {
+        // 若 BubbleSkin 自身未配好远程地址，但 LifeLink 已配好，则直接借道 LifeLink 播放
+        if (!isSelfTtsReady() && llReady) {
+            await speakViaLifeLinkFallback(item, cleanText);
+            return;
+        }
         if (t.engine === 'browser') {
             await playBrowserSpeech(cleanText, voice, item.gender, prosody);
             return;
@@ -266,6 +323,13 @@ async function executeOne(item, reqId) {
         await playAudioUrl(url, prosody.volume, reqId);
     } catch (err) {
         if (reqId !== currentReqId) return;
+        // BubbleSkin 通道失败时优先无缝借道 LifeLink 独立语音，其次才降级浏览器语音
+        if (llReady) {
+            try {
+                await speakViaLifeLinkFallback(item, cleanText);
+                return;
+            } catch { /* fall through */ }
+        }
         if (t.fallbackToBrowser) {
             try {
                 await playBrowserSpeech(cleanText, voice, item.gender, prosody);
@@ -294,7 +358,7 @@ async function drainQueue() {
     }
 }
 
-export function stopSpeak() {
+export function stopLocalTtsOnly() {
     currentReqId++;
     queue = [];
     playing = false;
@@ -305,6 +369,11 @@ export function stopSpeak() {
     if (typeof window !== 'undefined' && window.speechSynthesis) {
         try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
     }
+}
+
+export function stopSpeak() {
+    stopLocalTtsOnly();
+    try { getLifeLinkTtsBridge()?.stop?.(); } catch { /* ignore */ }
 }
 
 export function speakNow(item) {

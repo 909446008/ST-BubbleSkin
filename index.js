@@ -14,6 +14,7 @@ import { resolveGender } from './src/gender.js';
 import { resolveCanonicalName, resolveAvatarImageUrl } from './src/aliases.js';
 import { resolveProfileForBubble } from './src/profiles.js';
 import { initExternalMemoryBridge, scheduleAutoMemorySync } from './src/external-memory.js';
+import { autoSyncSessionCharacters } from './src/session-char-sync.js';
 import { isIdbRef, resolveIdbAvatarUrl } from './src/avatar-store.js';
 import { resolveMoodIcon, createMoodIconElement } from './src/mood-icons.js';
 import { injectCustomStylesCss } from './src/styles.js';
@@ -25,7 +26,7 @@ import { installBubbleSkinBridge } from './src/bridge.js';
 import { getTtsConfig, speakNow, enqueueSpeak, stopSpeak } from './src/tts.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.30.2';
+const ASSET_VERSION = '2.30.3';
 
 function syncDisplayRootClasses() {
     const s = getSettings();
@@ -592,7 +593,10 @@ function bindHostEvents() {
     }
     if (eventTypes.CHAT_CHANGED) {
         eventSource.on(eventTypes.CHAT_CHANGED, () => {
-            setTimeout(() => renderAllVisibleMessages(), 160);
+            setTimeout(() => {
+                autoSyncSessionCharacters();
+                renderAllVisibleMessages();
+            }, 180);
             scheduleAutoMemorySync({ onSynced: (r) => { if (r.genderChanged) renderAllVisibleMessages(); }, delayMs: 450 });
         });
     }
@@ -703,7 +707,10 @@ async function bootstrap() {
         installBubbleSkinBridge();
         bindBubbleTtsClicks();
         bindHostEvents();
-        setTimeout(() => renderAllVisibleMessages(), 350);
+        setTimeout(() => {
+            autoSyncSessionCharacters();
+            renderAllVisibleMessages();
+        }, 350);
         console.log(MODULE_TAG, `已就绪 (v${ASSET_VERSION})`);
     } catch (err) {
         console.error(MODULE_TAG, '初始化失败:', err);

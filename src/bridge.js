@@ -18,7 +18,7 @@ import { isIdbRef, resolveIdbAvatarUrl } from './avatar-store.js';
 import { getChatCharacterInfo, getActiveChatIdStrict } from './external-memory.js';
 import { resolveGender, setSessionGender, getCurrentChatKey } from './gender.js';
 import { resolveAvatarImageUrl } from './aliases.js';
-import { getTtsConfig, ALL_TTS_VOICES, resolveVoiceForSpeaker, speakNow, enqueueSpeak, stopSpeak } from './tts.js';
+import { getTtsConfig, isSelfTtsReady, getEffectiveTtsChannel, ALL_TTS_VOICES, resolveVoiceForSpeaker, speakNow, enqueueSpeak, stopSpeak, stopLocalTtsOnly } from './tts.js';
 
 const BRIDGE_VERSION = '2.29.0';
 const listeners = new Set();
@@ -220,11 +220,14 @@ export function createBubbleSkinBridge() {
         generateImage: (opts) => generateAvatarImage(opts || {}),
         tts: Object.freeze({
             isEnabled: () => Boolean(getTtsConfig().enabled),
+            isReady: () => isSelfTtsReady(),
+            getChannelSummary: () => getEffectiveTtsChannel(),
             listVoices: () => ALL_TTS_VOICES.map((v) => ({ ...v })),
             resolveVoice: (opts) => resolveVoiceForSpeaker(opts || {}),
             speak: (item) => speakNow(item || {}),
             enqueue: (item, opts) => enqueueSpeak(item || {}, opts || {}),
             stop: () => stopSpeak(),
+            stopLocalOnly: () => stopLocalTtsOnly(),
         }),
         getThemeState: () => {
             const s = getSettings();

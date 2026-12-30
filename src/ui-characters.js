@@ -8,6 +8,7 @@ import { getCurrentChatKey } from './gender.js';
 import { getProfilesList, createIdentityProfile } from './profiles.js';
 import { createProfileCard } from './ui-profile-card.js';
 import { renderMemorySyncBar } from './ui-memory-sync.js';
+import { autoSyncSessionCharacters } from './session-char-sync.js';
 
 let charScope = 'chat'; // chat | global | all
 let userScope = 'all';  // chat | global | all
@@ -25,6 +26,7 @@ function countActiveByName(list) {
 }
 
 export function renderCharsUnifiedSub(body, { mode = 'dark', previewFocusChar, setPreviewChar, notify, onRerenderAll, renderModalContent, onOpenQueueTab }) {
+    autoSyncSessionCharacters();
     const s = getSettings();
     const g = s.gender;
     const chatKey = getCurrentChatKey();
