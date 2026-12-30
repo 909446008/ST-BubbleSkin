@@ -13,6 +13,7 @@ import { enqueueAvatarTasks } from './avatar-queue.js';
 import {
     PRESET_STYLE_TAGS,
     listAvatarSets,
+    listAvatarSetsFor,
     getAvatarSet,
     saveAsAvatarSet,
     renameAvatarSet,
@@ -21,7 +22,9 @@ import {
     deleteAvatarSet,
     setAvatarSetEntry,
     applyAvatarSet,
-    getActiveAvatarSetId,
+    getActiveAvatarSetIds,
+    getActiveAvatarSetIdFor,
+    detachAvatarSetFor,
     getAvatarSetCoverage,
     getAvatarSetCoverRef,
     exportAvatarSetBundle,
@@ -55,7 +58,7 @@ function downloadJson(filename, obj) {
     setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-function openNameDialog({ title = '保存套系', defaultName = '', tags = [], allowScope = true, scope = 'card', onSubmit }) {
+export function openNameDialog({ title = '保存套系', defaultName = '', tags = [], allowScope = true, scope = 'card', onSubmit }) {
     const mask = document.createElement('div');
     mask.className = 'stbs-avset-dlg-mask';
     mask.innerHTML = `
@@ -111,7 +114,7 @@ export function renderAvatarSetsSub(body, { notify, onRerenderAll, renderModalCo
     body.innerHTML = '';
     if (editingId) { renderEditor(body, { notify, onRerenderAll, renderModalContent }); return; }
 
-    const ckActive = getActiveAvatarSetId();
+    const activeIds = getActiveAvatarSetIds();
     const sets = listAvatarSets({ scope: filterScope, style: filterStyle, keyword });
     const allTags = Array.from(new Set([...PRESET_STYLE_TAGS, ...getSettings().avatarSets?.flatMap((s) => s.tags || []) || []]));
     const card = document.createElement('div');
@@ -121,7 +124,7 @@ export function renderAvatarSetsSub(body, { notify, onRerenderAll, renderModalCo
             <span>头像套系</span>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-as-import">导入</button>
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-as-save">保存当前为套系</button>
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-as-save">存为套系</button>
             </div>
         </div>
         <div class="stbs-avset-toolbar">
@@ -134,13 +137,13 @@ export function renderAvatarSetsSub(body, { notify, onRerenderAll, renderModalCo
             </select>
             <input class="stbs-input" id="stbs-as-search" placeholder="搜索" value="${escapeHtml(keyword)}" style="flex:1; min-width:100px;" />
         </div>
-        ${focusName ? `<div class="stbs-avset-focusbar">只看 <b>${escapeHtml(focusName)}</b> 相关的套系 <button type="button" id="stbs-as-clearfocus">显示全部</button></div>` : ''}
+        ${focusName ? `<div class="stbs-avset-focusbar"><span>只看 <b>${escapeHtml(focusName)}</b></span><button type="button" id="stbs-as-clearfocus" title="清除">×</button></div>` : ''}
         <div class="stbs-avset-grid" id="stbs-as-grid"></div>
         <div class="stbs-avset-empty" id="stbs-as-empty" style="display:none;">
             <div>还没有套系</div>
             <div class="stbs-muted">把当前头像保存为一套，换画风时一键切换</div>
         </div>
-        <div class="stbs-avset-onlinebar"><button type="button" class="stbs-btn stbs-btn-sm" id="stbs-as-online">在线套系</button><span class="stbs-muted" id="stbs-as-online-status"></span></div>
+        <div class="stbs-avset-onlinebar"><button type="button" class="stbs-btn stbs-btn-sm" id="stbs-as-online" style="display:none;">在线套系</button><span class="stbs-muted" id="stbs-as-online-status"></span></div>
         <div id="stbs-as-online-slot"></div>
     `;
     body.appendChild(card);
@@ -151,7 +154,7 @@ export function renderAvatarSetsSub(body, { notify, onRerenderAll, renderModalCo
         : sets;
     visible.forEach((set) => {
         const cov = getAvatarSetCoverage(set);
-        const isActive = set.id === ckActive;
+        const isActive = activeIds.has(set.id);
         const missing = cov.missingChars.length;
         const el = document.createElement('div');
         el.className = `stbs-avset-item ${isActive ? 'is-active' : ''}`;
@@ -164,7 +167,7 @@ export function renderAvatarSetsSub(body, { notify, onRerenderAll, renderModalCo
             </div>
             <div class="stbs-avset-actions">
                 <button type="button" class="stbs-btn stbs-btn-sm ${isActive ? '' : 'stbs-btn-primary'} stbs-as-use" ${isActive ? 'disabled' : ''}>${isActive ? '使用中' : '使用'}</button>
-                <button type="button" class="stbs-avset-more" title="更多">⋯</button>
+                <button type="button" class="stbs-avset-more" title="更多操作">⋯</button>
             </div>
         `;
         setCoverThumb(el.querySelector('.stbs-avset-cover'), getAvatarSetCoverRef(set));
@@ -178,6 +181,8 @@ export function renderAvatarSetsSub(body, { notify, onRerenderAll, renderModalCo
             e.stopPropagation();
             openItemMenu(e.currentTarget, set, { notify, onRerenderAll, renderModalContent });
         };
+        el.querySelector('.stbs-avset-cover').onclick = () => { editingId = set.id; editingExpanded = new Set(); renderModalContent(); };
+        el.querySelector('.stbs-avset-name').onclick = () => { editingId = set.id; editingExpanded = new Set(); renderModalContent(); };
         grid.appendChild(el);
     });
     card.querySelector('#stbs-as-empty').style.display = visible.length ? 'none' : 'flex';
@@ -192,7 +197,7 @@ export function renderAvatarSetsSub(body, { notify, onRerenderAll, renderModalCo
     card.querySelector('#stbs-as-save').onclick = () => {
         const d = new Date();
         openNameDialog({
-            title: '保存当前为套系',
+            title: '存为套系',
             defaultName: `套系 · ${d.getMonth() + 1}-${d.getDate()}`,
             onSubmit: ({ name, tags, scope }) => {
                 try {
@@ -234,7 +239,7 @@ function openItemMenu(anchor, set, deps) {
     menu.innerHTML = `
         <button type="button" data-act="rename"><b>重命名</b></button>
         <button type="button" data-act="edit"><b>编辑</b></button>
-        <button type="button" data-act="dup"><b>复制一份</b></button>
+        <button type="button" data-act="dup"><b>复制</b></button>
         <button type="button" data-act="export"><b>导出</b></button>
         <button type="button" data-act="del" class="is-danger"><b>删除</b></button>
     `;
@@ -342,8 +347,9 @@ function renderEditor(body, { notify, onRerenderAll, renderModalContent }) {
                 <b>${escapeHtml(name)}</b>
                 <span class="stbs-muted">${slotDefs.length - missing} / ${slotDefs.length} 槽位</span>
                 <div style="flex:1;"></div>
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-ae-redo">全部重做</button>
-                ${missing ? `<button type="button" class="stbs-btn stbs-btn-sm stbs-ae-fill">补齐 ${missing}</button>` : ''}
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-ae-auto" title="清除该角色来自套系的头像，回到自动外观">恢复自动</button>
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-ae-redo">重新生成</button>
+                ${missing ? `<button type="button" class="stbs-btn stbs-btn-sm stbs-ae-fill">补齐槽位</button>` : ''}
             </div>
             <div class="stbs-avset-slots" style="display:${isExp ? 'flex' : 'none'};"></div>
         `;
@@ -384,6 +390,7 @@ function renderEditor(body, { notify, onRerenderAll, renderModalContent }) {
             notify(`已加入生图队列（${slotIds.length} 张），完成后自动同步到套系`);
         };
         block.querySelector('.stbs-ae-redo').onclick = (e) => { e.stopPropagation(); enqueueSlots(slotDefs.map((s) => s.id)); };
+        block.querySelector('.stbs-ae-auto').onclick = (e) => { e.stopPropagation(); detachAvatarSetFor(name); notify('已恢复自动外观'); renderModalContent(); };
         const fillBtn = block.querySelector('.stbs-ae-fill');
         if (fillBtn) fillBtn.onclick = (e) => { e.stopPropagation(); enqueueSlots(slotDefs.filter((s) => !refs.has(s.id)).map((s) => s.id)); };
         list.appendChild(block);
@@ -430,61 +437,52 @@ function openSlotActions(anchor, { set, name, slotId, slotName, ref, notify, onR
 
 /* ======================= 正文快捷浮层（供 ui-quick-pop 调用） ======================= */
 
-export function renderQuickSetList(container, { norm, displayName, notify, onRerenderAll, onOpenSetsTab }) {
-    const sets = listAvatarSets();
-    const active = getActiveAvatarSetId();
-    const mine = sets.filter((s) => (s.entries || []).some((e) => normalizeName(e.name) === normalizeName(displayName)));
-    const others = sets.filter((s) => !mine.includes(s));
-    const render = (list, title) => list.length ? `
-        <div class="stbs-qs-group">${title}</div>
-        ${list.map((s) => `
+export function renderQuickSetList(container, { norm, displayName, kind = 'character', notify, onRerenderAll, onOpenSetsTab }) {
+    const sets = listAvatarSetsFor(displayName);
+    const active = getActiveAvatarSetIdFor(displayName);
+    container.innerHTML = `
+        <div class="stbs-qs-head">头像套系</div>
+        ${sets.length ? sets.map((s) => `
             <button type="button" class="stbs-qs-item ${s.id === active ? 'is-active' : ''}" data-sid="${escapeHtml(s.id)}">
                 <span class="stbs-qs-cover"></span>
                 <span class="stbs-qs-name">${escapeHtml(s.name)}</span>
                 ${s.id === active ? '<span class="stbs-qs-cur">使用中</span>' : ''}
-            </button>`).join('')}
-    ` : '';
-    container.innerHTML = `
-        <div class="stbs-qs-head">头像套系</div>
-        ${render(mine, '这个角色') || ''}
-        ${render(others, '其他套系') || ''}
-        ${(!mine.length && !others.length) ? '<div class="stbs-muted" style="padding:6px 2px; font-size:12px;">还没有套系</div>' : ''}
+            </button>`).join('') : '<div class="stbs-muted" style="padding:6px 2px; font-size:12px;">这个角色还没有套系</div>'}
         <div class="stbs-qs-foot">
-            <button type="button" class="stbs-qs-act" data-act="save">保存当前为套系</button>
+            ${active ? '<button type="button" class="stbs-qs-act" data-act="detach">恢复自动</button>' : ''}
+            <button type="button" class="stbs-qs-act" data-act="save">存为套系</button>
             <button type="button" class="stbs-qs-act" data-act="manage">管理套系</button>
         </div>
     `;
-    container.querySelectorAll('.stbs-qs-cover').forEach((el, i) => {});
-    const items = container.querySelectorAll('.stbs-qs-item');
-    const allShown = [...mine, ...others];
-    items.forEach((el, idx) => {
-        const s = allShown[idx];
+    const refresh = () => renderQuickSetList(container, { norm, displayName, kind, notify, onRerenderAll, onOpenSetsTab });
+    container.querySelectorAll('.stbs-qs-item').forEach((el) => {
+        const s = sets.find((x) => x.id === el.dataset.sid);
+        if (!s) return;
         setCoverThumb(el.querySelector('.stbs-qs-cover'), getAvatarSetCoverRef(s));
         el.onclick = (ev) => {
-            // 先阻止冒泡：重绘后原按钮节点脱离 DOM，全局 click 监听会误判为外部点击而关闭浮层
+            // 阻止冒泡：重绘后原按钮脱离 DOM，全局 click 监听会误判为外部点击而关闭浮层
             ev.stopPropagation();
-            const r = applyAvatarSet(s.id, { onlyName: displayName });
+            const r = applyAvatarSet(s.id, { onlyName: displayName, onlyKind: kind });
             onRerenderAll();
             notify(r.applied ? `已切换到「${s.name}」` : '这套里没有这个角色', r.applied ? 'success' : 'warning');
-            renderQuickSetList(container, { norm, displayName, notify, onRerenderAll, onOpenSetsTab });
+            refresh();
         };
     });
     container.querySelector('[data-act="save"]').onclick = (ev) => {
         ev.stopPropagation();
         openNameDialog({
-            title: '保存为套系',
+            title: '存为套系',
             defaultName: `${displayName} · 套系`,
             onSubmit: ({ name, tags, scope }) => {
                 try {
                     const set = saveAsAvatarSet({ name, tags, scope, names: [displayName] });
                     notify(`已保存「${set.name}」`, 'success');
-                    renderQuickSetList(container, { norm, displayName, notify, onRerenderAll, onOpenSetsTab });
+                    refresh();
                 } catch (err) { notify(err.message, 'error'); return false; }
             },
         });
     };
-    container.querySelector('[data-act="manage"]').onclick = (ev) => {
-        ev.stopPropagation();
-        onOpenSetsTab?.();
-    };
+    const detachBtn = container.querySelector('[data-act="detach"]');
+    if (detachBtn) detachBtn.onclick = (ev) => { ev.stopPropagation(); detachAvatarSetFor(displayName); onRerenderAll(); notify('已恢复自动外观'); refresh(); };
+    container.querySelector('[data-act="manage"]').onclick = (ev) => { ev.stopPropagation(); onOpenSetsTab?.(); };
 }

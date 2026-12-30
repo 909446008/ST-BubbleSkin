@@ -59,7 +59,7 @@ import { renderTtsSettingsCard } from './ui-tts.js';
 import { getTtsConfig } from './tts.js';
 import { renderAvatarSetsSub, openAvatarSetsTab } from './ui-avatar-sets.js';
 
-const APP_VERSION = 'v2.33.0';
+const APP_VERSION = 'v2.33.1';
 
 const MAIN_TABS = [
     {
@@ -211,7 +211,11 @@ export function initUI({ rerenderAll }) {
     mountWandMenu();
     mountDrawerEntry();
     bindAvatarQueueHooks({
-        onAvatarApplied: () => {
+        onAvatarApplied: (task, ref) => {
+            // 套系编辑器发起的生图：生成完成后写回套系条目，兑现「完成后自动同步到套系」
+            if (task?.avatarSetId && ref) {
+                import('./avatar-sets.js').then((m) => m.setAvatarSetEntry(task.avatarSetId, task.targetName || task.targetNorm, task.slotId || '__main__', ref)).catch(() => {});
+            }
             onRerenderAll();
             if (modalOverlay && activeMainTab === 'chars') {
                 const activeEl = document.activeElement;

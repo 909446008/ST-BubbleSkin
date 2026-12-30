@@ -124,6 +124,8 @@ export function enqueueAvatarTasks(items = []) {
             moodName: String(it.moodName || it.slotLabel || '平静自然'),
             // 重 Roll 时保留旧头像：归位不删除旧图，使其继续留在本地头像库可换回
             keepOldImage: Boolean(it.keepOldImage),
+            // 套系编辑器发起的任务：生成完成后写回套系条目
+            avatarSetId: String(it.avatarSetId || ''),
             progressPct: null,
             progressText: '',
             resultRef: '',

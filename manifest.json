@@ -1,4 +1,4 @@
-{
+﻿{
   "display_name": "ST-BubbleSkin",
   "loading_order": 50,
   "requires": [],
@@ -6,7 +6,7 @@
   "js": "index.js",
   "css": "style.css",
   "author": "Amanda",
-  "version": "2.33.0",
+  "version": "2.33.1",
   "homePage": "https://github.com/909446008/ST-BubbleSkin",
   "auto_update": true
 }

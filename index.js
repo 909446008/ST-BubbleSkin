@@ -1,10 +1,10 @@
-/**
- * ST-BubbleSkin · SillyTavern / Luker UI Extension 主入口
+﻿/**
+ * ST-BubbleSkin 路 SillyTavern / Luker UI Extension 涓诲叆鍙?
  *
- * 特性：
- * - 零构建原生 ES Module，直接通过 GitHub URL 安装到 SillyTavern / Luker
- * - 不劫持原生 Markdown 渲染，不修改原始消息文本，与生图脚本 100% 共存
- * - 流式渲染节流 + 整楼定稿 + 主题自适应实时更新
+ * 鐗规€э細
+ * - 闆舵瀯寤哄師鐢?ES Module锛岀洿鎺ラ€氳繃 GitHub URL 瀹夎鍒?SillyTavern / Luker
+ * - 涓嶅姭鎸佸師鐢?Markdown 娓叉煋锛屼笉淇敼鍘熷娑堟伅鏂囨湰锛屼笌鐢熷浘鑴氭湰 100% 鍏卞瓨
+ * - 娴佸紡娓叉煋鑺傛祦 + 鏁存ゼ瀹氱 + 涓婚鑷€傚簲瀹炴椂鏇存柊
  */
 
 import { detectHostThemeMode, isUnknownName, normalizeName } from './src/utils.js';
@@ -26,7 +26,7 @@ import { installBubbleSkinBridge, emitBridgeEvent } from './src/bridge.js';
 import { getTtsConfig, speakNow, enqueueSpeak, stopSpeak } from './src/tts.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.33.0';
+const ASSET_VERSION = '2.33.1';
 let hostThemeObserver = null;
 let hostMediaQuery = null;
 let hostMediaListener = null;
@@ -50,7 +50,7 @@ function syncDisplayRootClasses() {
     if (s.narrationStyle === 'line') html.classList.add('stbs-narr-line');
     else if (s.narrationStyle === 'paper') html.classList.add('stbs-narr-paper');
 
-    // 正文字号（跟随酒馆 / 自定义 px）与气泡横向最大宽度（40%–100%）
+    // 姝ｆ枃瀛楀彿锛堣窡闅忛厭棣?/ 鑷畾涔?px锛変笌姘旀场妯悜鏈€澶у搴︼紙40%鈥?00%锛?
     if (s.customFontSizeEnabled) {
         const fs = Math.max(11, Math.min(24, Number(s.customFontSize) || 15));
         html.style.setProperty('--stbs-font-size', `${fs}px`);
@@ -100,7 +100,7 @@ function syncSingleFloorAlignments(mesEl) {
 }
 
 /**
- * 统一校准当前聊天全部楼层的气泡左右站位（支持全部居左 / 交替左右 / 按人定边 + 自己永远靠右 + 单人锁边）
+ * 缁熶竴鏍″噯褰撳墠鑱婂ぉ鍏ㄩ儴妤煎眰鐨勬皵娉″乏鍙崇珯浣嶏紙鏀寔鍏ㄩ儴灞呭乏 / 浜ゆ浛宸﹀彸 / 鎸変汉瀹氳竟 + 鑷繁姘歌繙闈犲彸 + 鍗曚汉閿佽竟锛?
  */
 function syncChatBubbleAlignments() {
     resetSessionSpeakerSides();
@@ -125,7 +125,7 @@ function syncChatBubbleAlignments() {
 }
 
 /**
- * 强制加载带版本号的 style.css，彻底绕过 Safari / 浏览器对无 query 样式表的陈旧缓存
+ * 寮哄埗鍔犺浇甯︾増鏈彿鐨?style.css锛屽交搴曠粫杩?Safari / 娴忚鍣ㄥ鏃?query 鏍峰紡琛ㄧ殑闄堟棫缂撳瓨
  */
 function ensureFreshStylesheet() {
     try {
@@ -164,7 +164,7 @@ function canRenderMessageNow(mesKey) {
     if (now < st.cooldownUntil) return false;
     if (now - st.winStart > 1000) { st.winStart = now; st.count = 0; }
     st.count += 1;
-    // 防第三方扩展/MVU 事件风暴死循环熔断：1 秒内超过 8 次强制进入 900ms 冷却
+    // 闃茬涓夋柟鎵╁睍/MVU 浜嬩欢椋庢毚姝诲惊鐜啍鏂細1 绉掑唴瓒呰繃 8 娆″己鍒惰繘鍏?900ms 鍐峰嵈
     if (st.count > 8) {
         st.cooldownUntil = now + 900;
         return false;
@@ -173,7 +173,7 @@ function canRenderMessageNow(mesKey) {
 }
 
 /**
- * 离屏楼层动效自动挂起观察器（离开可视区暂停 GPU 动画，滚回立即恢复）
+ * 绂诲睆妤煎眰鍔ㄦ晥鑷姩鎸傝捣瑙傚療鍣紙绂诲紑鍙鍖烘殏鍋?GPU 鍔ㄧ敾锛屾粴鍥炵珛鍗虫仮澶嶏級
  */
 function ensureViewportObserver() {
     if (viewportObserver || typeof IntersectionObserver === 'undefined') return viewportObserver;
@@ -194,7 +194,7 @@ function observeMessageFloor(mesEl) {
 }
 
 /**
- * 计算单楼层渲染级别：full（完整） | lite（轻渲染） | skip（不渲染）
+ * 璁＄畻鍗曟ゼ灞傛覆鏌撶骇鍒細full锛堝畬鏁达級 | lite锛堣交娓叉煋锛?| skip锛堜笉娓叉煋锛?
  */
 function getFloorRenderTier(indexFromEnd, settings) {
     const limit = Number(settings.renderLimit);
@@ -210,7 +210,7 @@ function applyFloorTierClasses(mesText, tier) {
 }
 
 /**
- * 解析当前生效的明暗模式
+ * 瑙ｆ瀽褰撳墠鐢熸晥鐨勬槑鏆楁ā寮?
  */
 function getEffectiveThemeMode() {
     const mode = getSettings().themeMode || 'auto';
@@ -219,7 +219,7 @@ function getEffectiveThemeMode() {
 }
 
 /**
- * 更新当前页面已渲染气泡中某角色的性别角标（异步补全回写后零闪动更新）
+ * 鏇存柊褰撳墠椤甸潰宸叉覆鏌撴皵娉′腑鏌愯鑹茬殑鎬у埆瑙掓爣锛堝紓姝ヨˉ鍏ㄥ洖鍐欏悗闆堕棯鍔ㄦ洿鏂帮級
  */
 function applyGenderUpdateToDom(normName, gender) {
     const nodes = document.querySelectorAll(`.stbs-bubble[data-stbs-norm="${CSS.escape(normName)}"]`);
@@ -232,13 +232,13 @@ function applyGenderUpdateToDom(normName, gender) {
         const av = bbl.querySelector('.stbs-avatar');
         if (av) {
             const dn = bbl.dataset.stbsName || normName;
-            av.title = `${dn}${gender === 'female' ? ' · 女' : gender === 'male' ? ' · 男' : ' · 未知'}`;
+            av.title = `${dn}${gender === 'female' ? ' 路 濂? : gender === 'male' ? ' 路 鐢? : ' 路 鏈煡'}`;
         }
     });
 }
 
 /**
- * 提取某楼层 DOM 的默认发言角色名（用于纯双引号 /「」老聊天无姓名时自动归属）
+ * 鎻愬彇鏌愭ゼ灞?DOM 鐨勯粯璁ゅ彂瑷€瑙掕壊鍚嶏紙鐢ㄤ簬绾弻寮曞彿 /銆屻€嶈€佽亰澶╂棤濮撳悕鏃惰嚜鍔ㄥ綊灞烇級
  */
 function getMessageSpeakerName(mesEl) {
     if (!mesEl) return '';
@@ -250,7 +250,7 @@ function getMessageSpeakerName(mesEl) {
 }
 
 /**
- * 渲染指定楼层 ID 的消息
+ * 娓叉煋鎸囧畾妤煎眰 ID 鐨勬秷鎭?
  */
 function renderMessageById(mesId, { streaming = false } = {}) {
     if (mesId === undefined || mesId === null) return;
@@ -275,7 +275,7 @@ function renderMessageById(mesId, { streaming = false } = {}) {
         onGenderUpdated: applyGenderUpdateToDom,
     });
     if (count > 0) syncChatBubbleAlignments();
-    // 新楼层落盘后顺带将超出最近 N 层的旧楼降级为轻渲染/跳过
+    // 鏂版ゼ灞傝惤鐩樺悗椤哄甫灏嗚秴鍑烘渶杩?N 灞傜殑鏃фゼ闄嶇骇涓鸿交娓叉煋/璺宠繃
     if (!streaming && Number(settings.renderLimit) > 0 && messages.length > Number(settings.renderLimit)) {
         syncAllFloorTiers(messages, settings);
     }
@@ -294,7 +294,7 @@ function syncAllFloorTiers(messages, settings) {
 }
 
 /**
- * 渲染当前聊天中最后一条消息（供流式输出调用）
+ * 娓叉煋褰撳墠鑱婂ぉ涓渶鍚庝竴鏉℃秷鎭紙渚涙祦寮忚緭鍑鸿皟鐢級
  */
 function renderLastMessageStreaming() {
     const messages = document.querySelectorAll('#chat .mes');
@@ -314,7 +314,7 @@ function renderLastMessageStreaming() {
 }
 
 /**
- * 全量扫描并渲染当前聊天可见楼层
+ * 鍏ㄩ噺鎵弿骞舵覆鏌撳綋鍓嶈亰澶╁彲瑙佹ゼ灞?
  */
 function renderAllVisibleMessages() {
     const settings = getSettings();
@@ -325,7 +325,7 @@ function renderAllVisibleMessages() {
     document.documentElement.classList.toggle('stbs-paused', !settings.enabled);
     if (!settings.enabled) return;
 
-    // 按楼层位置决定完整渲染 / 轻渲染 / 跳过，原地切换不跳滚动条
+    // 鎸夋ゼ灞備綅缃喅瀹氬畬鏁存覆鏌?/ 杞绘覆鏌?/ 璺宠繃锛屽師鍦板垏鎹笉璺虫粴鍔ㄦ潯
     const messages = Array.from(document.querySelectorAll('#chat .mes'));
     const total = messages.length;
     messages.forEach((mesEl, idx) => {
@@ -355,8 +355,8 @@ function renderAllVisibleMessages() {
 }
 
 /**
- * 当用户调整色卡、重摇、切换日夜模式或切换对齐方式时，原地热更新所有现有气泡的视觉样式
- * （绝不破坏气泡内部的原生 Markdown 节点或生图插件 <img>！）
+ * 褰撶敤鎴疯皟鏁磋壊鍗°€侀噸鎽囥€佸垏鎹㈡棩澶滄ā寮忔垨鍒囨崲瀵归綈鏂瑰紡鏃讹紝鍘熷湴鐑洿鏂版墍鏈夌幇鏈夋皵娉＄殑瑙嗚鏍峰紡
+ * 锛堢粷涓嶇牬鍧忔皵娉″唴閮ㄧ殑鍘熺敓 Markdown 鑺傜偣鎴栫敓鍥炬彃浠?<img>锛侊級
  */
 function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
     const settings = getSettings();
@@ -452,12 +452,12 @@ function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
             const moodEl = bbl.querySelector('.stbs-mood');
             if (moodEl) {
                 moodEl.className = `stbs-mood stbs-ms-${getEffectiveMoodShape(moodResult.bucket)}`;
-                moodEl.title = `情绪色系：${moodResult.bucket.name}`;
+                moodEl.title = `鎯呯华鑹茬郴锛?{moodResult.bucket.name}`;
             }
             const nextIcoVal = resolveMoodIcon(rawMood, moodResult.bucket.id);
             const oldIco = bbl.querySelector('.stbs-mood-ico');
             const metaEl = bbl.querySelector('.stbs-meta');
-            const icoTitle = `${rawMood} · ${moodResult.bucket.name}`;
+            const icoTitle = `${rawMood} 路 ${moodResult.bucket.name}`;
             if (oldIco) {
                 if (oldIco.dataset.stbsIconVal !== nextIcoVal) {
                     const freshIco = createMoodIconElement(nextIcoVal, icoTitle);
@@ -511,14 +511,14 @@ function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
 }
 
 /**
- * 如果用户开关了插件或修改了规则分组，即时切换停用态或全量重绘
+ * 濡傛灉鐢ㄦ埛寮€鍏充簡鎻掍欢鎴栦慨鏀逛簡瑙勫垯鍒嗙粍锛屽嵆鏃跺垏鎹㈠仠鐢ㄦ€佹垨鍏ㄩ噺閲嶇粯
  */
 function triggerFullRefresh() {
     const ctx = getSTContext();
     const settings = getSettings();
     document.documentElement.classList.toggle('stbs-paused', !settings.enabled);
     if (!settings.enabled) {
-        // 有酒馆重载能力时直接还原原生消息，同时 .stbs-paused 兜底确保零延迟变回纯文本
+        // 鏈夐厭棣嗛噸杞借兘鍔涙椂鐩存帴杩樺師鍘熺敓娑堟伅锛屽悓鏃?.stbs-paused 鍏滃簳纭繚闆跺欢杩熷彉鍥炵函鏂囨湰
         if (ctx && typeof ctx.reloadCurrentChat === 'function') {
             ctx.reloadCurrentChat();
         }
@@ -528,7 +528,7 @@ function triggerFullRefresh() {
 }
 
 /**
- * 流式节流调度（约 140ms，防止高频 token 与 MVU 刷新引起闪烁掉帧）
+ * 娴佸紡鑺傛祦璋冨害锛堢害 140ms锛岄槻姝㈤珮棰?token 涓?MVU 鍒锋柊寮曡捣闂儊鎺夊抚锛?
  */
 function scheduleStreamRender() {
     if (streamTimer) return;
@@ -539,7 +539,7 @@ function scheduleStreamRender() {
 }
 
 /**
- * 绑定 SillyTavern / Luker 事件总线
+ * 缁戝畾 SillyTavern / Luker 浜嬩欢鎬荤嚎
  */
 function bindHostEvents() {
     const ctx = getSTContext();
@@ -547,11 +547,11 @@ function bindHostEvents() {
     const eventTypes = ctx?.eventTypes || ctx?.event_types || globalThis.event_types;
 
     if (!eventSource || !eventTypes) {
-        console.warn(MODULE_TAG, '未检测到 SillyTavern eventSource，启用兜底观察器');
+        console.warn(MODULE_TAG, '鏈娴嬪埌 SillyTavern eventSource锛屽惎鐢ㄥ厹搴曡瀵熷櫒');
         return;
     }
 
-    // 按楼层防抖合批 + 防风暴熔断：兼容 MVU 与第三方前端脚本高频更新 DOM，杜绝死循环与闪烁
+    // 鎸夋ゼ灞傞槻鎶栧悎鎵?+ 闃查鏆寸啍鏂細鍏煎 MVU 涓庣涓夋柟鍓嶇鑴氭湰楂橀鏇存柊 DOM锛屾潨缁濇寰幆涓庨棯鐑?
     const onRendered = (mesId, delayMs = 90) => {
         const key = String(mesId ?? '');
         if (!key) return;
@@ -615,7 +615,7 @@ function bindHostEvents() {
         });
     }
 
-    // 监听系统深浅色与酒馆主题变化（防抖 + 仅在明暗真变时重绘，消灭无效风暴）
+    // 鐩戝惉绯荤粺娣辨祬鑹蹭笌閰掗涓婚鍙樺寲锛堥槻鎶?+ 浠呭湪鏄庢殫鐪熷彉鏃堕噸缁橈紝娑堢伃鏃犳晥椋庢毚锛?
     let lastDetectedTheme = detectHostThemeMode();
     let themeDebounce = null;
     const checkHostThemeChange = () => {
@@ -732,10 +732,10 @@ async function bootstrap() {
             autoSyncSessionCharacters();
             renderAllVisibleMessages();
         }, 350);
-        console.log(MODULE_TAG, `已就绪 (v${ASSET_VERSION})`);
+        console.log(MODULE_TAG, `宸插氨缁?(v${ASSET_VERSION})`);
     } catch (err) {
-        console.error(MODULE_TAG, '初始化失败:', err);
-        try { globalThis.toastr?.error?.(`初始化失败：${err?.message || err}`, 'BubbleSkin'); } catch {}
+        console.error(MODULE_TAG, '鍒濆鍖栧け璐?', err);
+        try { globalThis.toastr?.error?.(`鍒濆鍖栧け璐ワ細${err?.message || err}`, 'BubbleSkin'); } catch {}
     }
 }
 

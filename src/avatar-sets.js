@@ -6,10 +6,17 @@
  */
 
 import { getSettings, saveSettings } from './settings.js';
-import { normalizeName } from './utils.js';
+import { normalizeName as baseNormalizeName } from './utils.js';
+
+/** 套系内部名字键：去空白 + 小写，用于角色名/别名/带空格写法的宽松匹配 */
+function normalizeName(raw) {
+    return baseNormalizeName(raw).replace(/\s+/g, '').toLowerCase();
+}
 import { getProfilesList } from './profiles.js';
 import { getMoodBuckets } from './palettes.js';
 import { getCurrentChatKey } from './gender.js';
+
+export { normalizeName };
 
 export const PRESET_STYLE_TAGS = ['现代', '古风', '民国', '二次元', '写实', '赛博', '奇幻', '可爱'];
 const MAIN_SLOT = '__main__';
@@ -17,8 +24,13 @@ const MAIN_SLOT = '__main__';
 function store() {
     const s = getSettings();
     if (!Array.isArray(s.avatarSets)) s.avatarSets = [];
-    if (!s.avatarSetMeta || typeof s.avatarSetMeta !== 'object') s.avatarSetMeta = { activeByChat: {}, filter: 'all', style: '' };
+    if (!s.avatarSetMeta || typeof s.avatarSetMeta !== 'object') s.avatarSetMeta = { activeByName: {} };
     return s.avatarSets;
+}
+
+function meta() {
+    store();
+    return getSettings().avatarSetMeta;
 }
 
 function uid36() {
@@ -48,6 +60,13 @@ export function listAvatarSets({ scope = 'all', style = '', keyword = '' } = {})
     }).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 }
 
+/** 含有某个角色的套系（名字归一化比对） */
+export function listAvatarSetsFor(name) {
+    const nm = normalizeName(name);
+    if (!nm) return [];
+    return listAvatarSets().filter((s) => (s.entries || []).some((e) => normalizeName(e?.name) === nm));
+}
+
 export function getAvatarSet(id) {
     return store().find((x) => x && x.id === id) || null;
 }
@@ -56,10 +75,10 @@ function readCurrentSnapshot(names, { includeMain = true } = {}) {
     const buckets = getMoodBuckets();
     const slotIds = buckets.map((b) => b.id);
     const entries = [];
-    const list = [...getProfilesList('character'), ...getProfilesList('user')];
-    const targets = names && names.length
-        ? list.filter((p) => p && names.some((n) => normalizeName(n) === normalizeName(p.name)))
-        : list.filter((p) => p && p.enabled !== false);
+    // 默认只收角色档案；用户头像属于「全局层」，不混入角色套系
+    const list = getProfilesList('character');
+    const wanted = names && names.length ? names.map(normalizeName) : null;
+    const targets = list.filter((p) => p && (wanted ? wanted.includes(normalizeName(p.name)) : p.enabled !== false));
     for (const p of targets) {
         if (!p?.name) continue;
         if (includeMain && p.avatarUrl) entries.push({ name: p.name, slotId: MAIN_SLOT, ref: p.avatarUrl });
@@ -170,16 +189,18 @@ export function setAvatarSetEntry(id, name, slotId, ref) {
  * @param {string} [opts.onlyName] 只应用这一个角色
  * @returns {{applied:number, skipped:string[]}}
  */
-export function applyAvatarSet(id, { onlyName = '' } = {}) {
+export function applyAvatarSet(id, { onlyName = '', onlyKind = '' } = {}) {
     const set = getAvatarSet(id);
     if (!set) return { applied: 0, skipped: [] };
-    const list = [...getProfilesList('character'), ...getProfilesList('user')];
+    let list = [...getProfilesList('character'), ...getProfilesList('user')];
+    if (onlyName && onlyKind === 'character') list = getProfilesList('character');
+    if (onlyName && onlyKind === 'user') list = getProfilesList('user');
     const byNorm = new Map();
     for (const p of list) if (p?.name) byNorm.set(normalizeName(p.name), p);
     const only = onlyName ? normalizeName(onlyName) : '';
     const wanted = new Set();
-    let applied = 0;
     const covered = new Set();
+    let applied = 0;
     for (const e of set.entries || []) {
         if (!e?.name || !e.ref) continue;
         const nm = normalizeName(e.name);
@@ -195,26 +216,49 @@ export function applyAvatarSet(id, { onlyName = '' } = {}) {
         covered.add(nm);
         applied += 1;
     }
-    const s = getSettings();
-    s.avatarSetMeta.activeByChat[cardKey()] = set.id;
+    // 「使用中」按角色记：同一张卡里不同角色可各用一套
+    const m = meta();
+    for (const nm of covered) m.activeByName[nm] = set.id;
     saveSettings();
     return { applied, skipped: Array.from(wanted).filter((n) => !covered.has(n)) };
 }
 
-export function getActiveAvatarSetId() {
-    return getSettings().avatarSetMeta?.activeByChat?.[cardKey()] || '';
+/** 某个角色当前使用的套系 id */
+export function getActiveAvatarSetIdFor(name) {
+    if (!name) return '';
+    return meta().activeByName?.[normalizeName(name)] || '';
 }
 
-/** 套系对当前卡的覆盖情况：缺哪些角色、缺哪些槽位 */
+/** 让一个角色脱离套系，回到自动外观 */
+export function detachAvatarSetFor(name) {
+    const nm = normalizeName(name);
+    if (!nm) return false;
+    const m = meta();
+    if (!(nm in m.activeByName)) return false;
+    delete m.activeByName[nm];
+    saveSettings();
+    return true;
+}
+
+/** 兼容旧调用：使用状态改为按角色记，此函数不再返回有效值 */
+export function getActiveAvatarSetId() {
+    return '';
+}
+
+/** 当前卡里所有角色在用的套系 id 集合，供列表页标记 */
+export function getActiveAvatarSetIds() {
+    return new Set(Object.values(meta().activeByName || {}));
+}
+/** 套系对当前卡的覆盖情况：缺哪些角色、缺哪些槽位（名字归一化比对） */
 export function getAvatarSetCoverage(set) {
     const buckets = getMoodBuckets();
     const slotCount = buckets.length + 1;
-    const names = new Set((set?.entries || []).map((e) => e.name));
+    const names = new Set((set?.entries || []).map((e) => normalizeName(e?.name)).filter(Boolean));
     const current = [...getProfilesList('character'), ...getProfilesList('user')].filter((p) => p && p.enabled !== false).map((p) => p.name);
-    const missingChars = current.filter((n) => !names.has(n));
+    const missingChars = current.filter((n) => !names.has(normalizeName(n)));
     const missingSlots = {};
     for (const n of names) {
-        const got = new Set((set.entries || []).filter((e) => e.name === n).map((e) => e.slotId));
+        const got = new Set((set.entries || []).filter((e) => normalizeName(e.name) === normalizeName(n)).map((e) => e.slotId));
         const miss = [MAIN_SLOT, ...buckets.map((b) => b.id)].filter((sid) => !got.has(sid)).length;
         if (miss > 0) missingSlots[n] = miss;
     }
@@ -239,7 +283,11 @@ function blobToB64(blob) {
 }
 
 function b64ToBlob(b64, type = 'image/webp') {
-    const bin = atob(String(b64 || ''));
+    const clean = String(b64 || '').replace(/\s+/g, '');
+    if (!/^[A-Za-z0-9+/=]+$/.test(clean)) throw new Error('图片数据格式无效');
+    let bin;
+    try { bin = atob(clean); } catch { throw new Error('图片数据解码失败'); }
+    if (bin.length > 2 * 1024 * 1024) throw new Error('单张图片超过 2 MB');
     const arr = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
     return new Blob([arr], { type });
@@ -255,11 +303,14 @@ export async function exportAvatarSetBundle(id, { withImages = true } = {}) {
     const store = await import('./avatar-store.js');
     const refs = Array.from(new Set((set.entries || []).map((e) => e.ref).filter(Boolean)));
     const images = {};
+    let skippedRemote = 0;
+    let missingLocal = 0;
     if (withImages) {
         for (const ref of refs) {
-            if (!store.isIdbRef(ref)) continue;
+            if (!store.isIdbRef(ref)) { skippedRemote += 1; continue; }
             const blob = await store.getAvatarBlob(ref).catch(() => null);
-            if (blob) images[store.idbRefToKey(ref)] = { type: blob.type || 'image/webp', data: await blobToB64(blob) };
+            if (!blob) { missingLocal += 1; continue; }
+            images[store.idbRefToKey(ref)] = { type: blob.type || 'image/webp', data: await blobToB64(blob) };
         }
     }
     return {
@@ -271,6 +322,8 @@ export async function exportAvatarSetBundle(id, { withImages = true } = {}) {
         author: set.author || '',
         entries: set.entries || [],
         images,
+        skippedRemote,
+        missingLocal,
     };
 }
 
@@ -283,27 +336,47 @@ export async function importAvatarSetBundle(raw, { scope = 'global' } = {}) {
         throw new Error('不是有效的头像套系文件');
     }
     if (!Array.isArray(raw.entries) || raw.entries.length === 0) throw new Error('套系内没有头像');
+    if (raw.entries.length > 2000) throw new Error('套系条目过多');
+    const images = raw.images && typeof raw.images === 'object' ? raw.images : {};
+    // 先全部校验并解码，任何一步失败都不触碰存储，避免留下孤儿图片
+    let total = 0;
+    const decoded = [];
+    for (const [key, img] of Object.entries(images)) {
+        if (!img?.data) continue;
+        const blob = b64ToBlob(img.data, img.type || 'image/webp');
+        total += blob.size;
+        if (total > 30 * 1024 * 1024) throw new Error('图片总量超过 30 MB');
+        decoded.push([key, blob]);
+    }
     const store = await import('./avatar-store.js');
     const mirror = await import('./cloud-mirror.js');
     const keyMap = {};
-    const images = raw.images && typeof raw.images === 'object' ? raw.images : {};
-    for (const [key, img] of Object.entries(images)) {
-        if (!img?.data) continue;
-        const newKey = `${key}_imp_${Date.now().toString(36)}`;
-        const blob = b64ToBlob(img.data, img.type || 'image/webp');
-        await store.saveAvatarBlob(newKey, blob).catch(() => {});
-        mirror.mirrorToCloud(newKey, blob).catch(() => {});
-        keyMap[key] = `idb://${newKey}`;
+    const written = [];
+    try {
+        for (const [key, blob] of decoded) {
+            const newKey = `${key}_imp_${Date.now().toString(36)}`;
+            await store.saveAvatarBlob(newKey, blob);
+            written.push(newKey);
+            mirror.mirrorToCloud(newKey, blob).catch(() => {});
+            keyMap[key] = `idb://${newKey}`;
+        }
+    } catch (err) {
+        for (const k of written) await store.deleteAvatarBlob(`idb://${k}`).catch(() => {});
+        throw new Error(`写入图片失败：${err?.message || err}`);
     }
     const entries = raw.entries.map((e) => {
         let ref = e.ref || '';
         if (store.isIdbRef(ref)) {
             const k = store.idbRefToKey(ref);
             if (keyMap[k]) ref = keyMap[k];
+            else return null;
         }
-        return { name: e.name, slotId: e.slotId, ref };
+        return { name: String(e.name || '').trim(), slotId: String(e.slotId || ''), ref };
     }).filter((e) => e.name && e.ref);
-    const set = {
+    if (entries.length === 0) {
+        for (const k of written) await store.deleteAvatarBlob(`idb://${k}`).catch(() => {});
+        throw new Error('套系内没有可用的头像');
+    }    const set = {
         id: `set_${uid36()}`,
         name: String(raw.name || '导入套系').slice(0, 24),
         tags: (Array.isArray(raw.tags) ? raw.tags : []).map((t) => String(t)).slice(0, 6),

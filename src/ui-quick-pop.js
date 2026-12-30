@@ -189,12 +189,11 @@ function openQuickPopover(bubble, rect, displayName, norm, { getEffectiveThemeMo
     const setsPanel = pop.querySelector('#stbs-qp-sets-panel');
     const setsCur = pop.querySelector('#stbs-qp-sets-cur');
     const paintSetsCur = () => {
-        import('./avatar-sets.js').then(({ getActiveAvatarSetId, getAvatarSet, listAvatarSets }) => {
-            const id = getActiveAvatarSetId();
-            const mine = listAvatarSets().filter((s) => (s.entries || []).some((e) => e.name === displayName));
-            const cur = id && getAvatarSet(id);
+        import('./avatar-sets.js').then(({ getActiveAvatarSetIdFor, listAvatarSetsFor }) => {
+            const mine = listAvatarSetsFor(displayName);
+            const cur = mine.find((s) => s.id === getActiveAvatarSetIdFor(displayName));
             setsCur.textContent = mine.length ? `${mine.length} 套` : '暂无';
-            if (cur && (cur.entries || []).some((e) => e.name === displayName)) setsCur.textContent += ` · ${cur.name}`;
+            if (cur) setsCur.textContent += ` · ${cur.name}`;
         });
     };
     paintSetsCur();
@@ -203,7 +202,7 @@ function openQuickPopover(bubble, rect, displayName, norm, { getEffectiveThemeMo
         if (open) { setsPanel.style.display = 'none'; return; }
         setsPanel.style.display = 'block';
         import('./ui-avatar-sets.js').then(({ renderQuickSetList }) => {
-            renderQuickSetList(setsPanel, { norm, displayName, notify, onRerenderAll, onOpenSetsTab: () => { closeQuickPopover(); openSetsTab?.(displayName); } });
+            renderQuickSetList(setsPanel, { norm, displayName, kind, notify, onRerenderAll, onOpenSetsTab: () => { closeQuickPopover(); openSetsTab?.(displayName); } });
         });
     };
 }

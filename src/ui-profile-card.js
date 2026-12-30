@@ -12,6 +12,7 @@ import { resolveCharacterVisual } from './palettes.js';
 import { getAllMotions, resolveBubbleMotion } from './motion.js';
 import { resolveGender } from './gender.js';
 import { resolveAvatarImageUrl, suggestAliasesWithAI } from './aliases.js';
+import { openCharSetsPopover } from './ui-char-sets-pop.js';
 import { splitAliasInput, renameIdentityProfile, deleteIdentityProfile } from './profiles.js';
 import { getChatCharacterInfo, saveManualCharacterNote, syncExternalCharacterInfo, getActiveChatIdStrict } from './external-memory.js';
 import { renderCharacterAvatarSection, mountThumbImg } from './ui-char-avatars.js';
@@ -99,7 +100,7 @@ export function createProfileCard({
             <button type="button" class="stbs-attr-chip ${ov.gender ? 'is-locked' : ''} stbs-ac-gen"><span>${genderTxt}</span></button>
             <button type="button" class="stbs-attr-chip ${ov.alignSide ? 'is-locked' : ''} stbs-ac-side" title="点击循环切换站位（自动 / 靠左 / 靠右）"><span>${ov.alignSide === 'left' ? '靠左' : (ov.alignSide === 'right' ? '靠右' : '站位')}</span></button>
             <button type="button" class="stbs-attr-chip ${myAliases.length > 0 ? 'is-locked' : ''} stbs-ac-alias"><span>别称${myAliases.length > 0 ? ` (${myAliases.length})` : ''}</span></button>
-            <button type="button" class="stbs-attr-chip stbs-ac-sets" title="查看这个角色的头像套系"><span>套系</span></button>
+            <button type="button" class="stbs-attr-chip stbs-ac-sets" title="切换或保存这个角色的头像套系"><span>套系</span></button>
         </div>
         <div class="stbs-char-detail" style="display:${isExpanded ? 'flex' : 'none'};"></div>
     `;
@@ -144,7 +145,7 @@ export function createProfileCard({
     row.querySelector('.stbs-ac-side').onclick = (e) => { e.stopPropagation(); const t = ensureProfile(); t.alignSide = t.alignSide === '' ? 'left' : (t.alignSide === 'left' ? 'right' : ''); applyChange(); };
     row.querySelector('.stbs-ac-alias').onclick = (e) => { e.stopPropagation(); expandedSet.add(cardKey); activeTabMap.set(cardKey, 'alias'); onSelectPreview(previewTarget()); };
     const setsBtn = row.querySelector('.stbs-ac-sets');
-    if (setsBtn) setsBtn.onclick = (e) => { e.stopPropagation(); if (onOpenSetsTab) onOpenSetsTab(displayName); };
+    if (setsBtn) setsBtn.onclick = (e) => { e.stopPropagation(); openCharSetsPopover(setsBtn, { displayName, kind, notify, onRerenderAll, onOpenSetsTab }); };
 
     const toggleExp = () => {
         if (expandedSet.has(cardKey)) { expandedSet.delete(cardKey); renderModalContent(); }

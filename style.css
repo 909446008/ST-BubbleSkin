@@ -5023,3 +5023,30 @@ html.stbs-ui-theme-light .stbs-avset-dlg { background: #fff; color: #1e293b; bor
     .stbs-avset-dlg { padding: 14px; }
     .stbs-avset-tagrow { gap: 4px; }
 }
+
+/* v2.33.1 角色行套系就地浮层 */
+.stbs-cs-pop {
+    position: fixed; z-index: 100099; width: 260px; max-width: calc(100vw - 16px); box-sizing: border-box;
+    display: flex; flex-direction: column; gap: 6px; padding: 10px;
+    background: var(--stbs-ui-bg, #181c28); color: var(--stbs-ui-text, #e2e8f0);
+    border: 1px solid var(--stbs-ui-border, rgba(255, 255, 255, 0.14)); border-radius: 12px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.44);
+}
+html.stbs-ui-theme-light .stbs-cs-pop { background: #fff; color: #1e293b; border-color: rgba(15, 23, 42, 0.14); }
+.stbs-cs-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; }
+.stbs-cs-close { appearance: none; border: none; background: transparent; color: inherit; font-size: 16px; cursor: pointer; line-height: 1; }
+.stbs-cs-list { display: flex; flex-direction: column; gap: 3px; max-height: 240px; overflow-y: auto; }
+.stbs-cs-item {
+    display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+    appearance: none; border: 1px solid transparent; background: transparent; color: inherit;
+    padding: 6px; border-radius: 8px; cursor: pointer;
+}
+.stbs-cs-item:hover { background: var(--stbs-ui-btn); }
+.stbs-cs-item.is-active { border-color: var(--stbs-host-accent-border, rgba(139, 92, 246, 0.5)); background: var(--stbs-host-accent-soft, rgba(139, 92, 246, 0.12)); }
+.stbs-cs-cover { width: 36px; height: 36px; border-radius: 8px; background: var(--stbs-ui-btn) center / cover no-repeat; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; color: var(--stbs-ui-muted); font-size: 13px; }
+.stbs-cs-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.stbs-cs-name { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stbs-cs-meta { font-size: 10.5px; color: var(--stbs-ui-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stbs-cs-foot { display: flex; gap: 4px; border-top: 1px solid var(--stbs-ui-border-soft); margin-top: 4px; padding-top: 6px; }
+.stbs-avset-cover, .stbs-avset-name { cursor: pointer; }
+.stbs-avset-focusbar #stbs-as-clearfocus { appearance: none; border: none; background: transparent; color: var(--stbs-ui-muted); font-size: 16px; cursor: pointer; line-height: 1; padding: 0 4px; }
