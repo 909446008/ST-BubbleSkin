@@ -63,7 +63,7 @@ import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 
-const APP_VERSION = 'v2.25.0';
+const APP_VERSION = 'v2.25.1';
 
 const MAIN_TABS = [
     {
@@ -557,10 +557,18 @@ export function openSettingsModal() {
             renderLiveCanvas();
         };
     });
+    const expandMobileCanvasIfNeeded = () => {
+        if (!mobileCanvasCollapsed) return;
+        mobileCanvasCollapsed = false;
+        modalOverlay?.querySelector('#stbs-m-canvas')?.classList.remove('is-collapsed');
+        const tBtn = modalOverlay?.querySelector('#stbs-canvas-toggle');
+        if (tBtn) tBtn.textContent = '收起 ▴';
+    };
     modalOverlay.querySelector('#stbs-canvas-host-bg').onclick = () => {
         const cur = getSettings();
         cur.previewFollowHostTheme = cur.previewFollowHostTheme === false;
         saveSettings();
+        expandMobileCanvasIfNeeded();
         renderLiveCanvas();
     };
     const editorBox = modalOverlay.querySelector('#stbs-canvas-editor');

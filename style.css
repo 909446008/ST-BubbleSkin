@@ -1424,7 +1424,6 @@ html.stbs-panel-host-skin .stbs-av-lightbox-mask.stbs-ui-light {
     --stbs-ui-muted: var(--stbs-host-muted);
     --stbs-ui-border: var(--stbs-host-border);
     --stbs-ui-border-soft: var(--stbs-host-border-soft);
-    --stbs-ui-preview-bg: var(--stbs-host-bg);
 }
 html.stbs-panel-host-skin #stbs-modal-overlay {
     font-family: var(--stbs-host-font, -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
@@ -2032,6 +2031,8 @@ html.stbs-panel-host-skin #stbs-fab.stbs-ui-light {
     #stbs-modal .stbs-canvas-toggle {
         display: inline-flex;
     }
+    #stbs-modal .stbs-m-canvas.is-collapsed .stbs-canvas-bar,
+    #stbs-modal .stbs-m-canvas.is-collapsed .stbs-canvas-editor,
     #stbs-modal .stbs-m-canvas.is-collapsed .stbs-canvas-body {
         display: none;
     }
@@ -2684,6 +2685,8 @@ html.stbs-paused .stbs-body::after {
     #stbs-modal .stbs-canvas-toggle {
         display: inline-flex;
     }
+    #stbs-modal .stbs-m-canvas.is-collapsed .stbs-canvas-bar,
+    #stbs-modal .stbs-m-canvas.is-collapsed .stbs-canvas-editor,
     #stbs-modal .stbs-m-canvas.is-collapsed .stbs-canvas-body {
         display: none;
     }
@@ -2882,6 +2885,7 @@ html.stbs-paused .stbs-body::after {
     #stbs-modal .stbs-canvas-bar {
         padding: 5px 10px;
         gap: 5px;
+        flex-wrap: wrap;
     }
     #stbs-modal .stbs-m-body {
         padding: 8px 8px 14px;
