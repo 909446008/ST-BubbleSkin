@@ -12,14 +12,23 @@ import { getProfilesList } from './profiles.js';
 import { requestAiCompletion } from './ai-client.js';
 import { renderTaskMessages } from './ai-prompts.js';
 
+function firstTypeWord(raw, fallback) {
+    const first = String(raw || '').split(/[,，、;；|\s]+/).map((x) => x.trim()).filter(Boolean)[0];
+    return first || fallback;
+}
+
 function pickFormatter(ruleGroups, type) {
     const g = ruleGroups || {};
     const blocks = (g.blockRules || []).filter((r) => r && r.enabled);
-    if (blocks.some((r) => r.id === 'builtin-block-brackets')) {
-        return ({ name, mood, text }) => `[[BUBBLE|type=${type === 'thought' ? '心声' : '对白'}|name=${name}|mood=${mood}]]\n${text}\n[[END]]`;
+    const brk = blocks.find((r) => r.id === 'builtin-block-brackets');
+    if (brk) {
+        const tw = type === 'thought' ? firstTypeWord(brk.thoughtTypes, '心声') : firstTypeWord(brk.dialogueTypes, '对白');
+        return ({ name, mood, text }) => `[[BUBBLE|type=${tw}|name=${name}|mood=${mood}]]\n${text}\n[[END]]`;
     }
-    if (blocks.some((r) => r.id === 'builtin-block-angle')) {
-        return ({ name, mood, text }) => `<<BUBBLE|type=${type === 'thought' ? '心声' : '对白'}|name=${name}|mood=${mood}>>\n${text}\n<<END>>`;
+    const ang = blocks.find((r) => r.id === 'builtin-block-angle');
+    if (ang) {
+        const tw = type === 'thought' ? firstTypeWord(ang.thoughtTypes, '心声') : firstTypeWord(ang.dialogueTypes, '对白');
+        return ({ name, mood, text }) => `<<BUBBLE|type=${tw}|name=${name}|mood=${mood}>>\n${text}\n<<END>>`;
     }
     const list = (type === 'thought' ? g.thoughtRules : g.dialogueRules) || [];
     const enabled = list.filter((r) => r && r.enabled);
@@ -134,12 +143,14 @@ function summarizeActiveRulesForPrompt(ruleGroups) {
     const g = ruleGroups || {};
     const lines = [];
     (g.blockRules || []).filter((r) => r && r.enabled).forEach((r) => {
+        const dW = firstTypeWord(r.dialogueTypes, '对白');
+        const tW = firstTypeWord(r.thoughtTypes, '心声');
         if (r.id === 'builtin-block-brackets') {
-            lines.push('- 多行块规则（开始行、正文、[[END]] 必须各自独占一行，旁白禁止套标签）：\n[[BUBBLE|type=对白|name=人物完整姓名|mood=心情]]\n台词正文\n[[END]]\n（心声把 type=对白 改为 type=心声）');
+            lines.push(`- 多行块规则（开始行、正文、[[END]] 必须各自独占一行，旁白禁止套标签）：\n[[BUBBLE|type=${dW}|name=人物完整姓名|mood=心情]]\n台词正文\n[[END]]\n（心声把 type=${dW} 改为 type=${tW}）`);
         } else if (r.id === 'builtin-block-angle') {
-            lines.push('- 多行块规则（开始行、正文、<<END>> 必须各自独占一行，旁白禁止套标签）：\n<<BUBBLE|type=对白|name=人物完整姓名|mood=心情>>\n台词正文\n<<END>>');
+            lines.push(`- 多行块规则（开始行、正文、<<END>> 必须各自独占一行，旁白禁止套标签）：\n<<BUBBLE|type=${dW}|name=人物完整姓名|mood=心情>>\n台词正文\n<<END>>\n（心声把 type=${dW} 改为 type=${tW}）`);
         } else {
-            lines.push(`- 块规则：${r.desc || r.name}`);
+            lines.push(`- 块规则（对白=${dW}，心声=${tW}）：${r.desc || r.name}`);
         }
     });
     (g.dialogueRules || []).filter((r) => r && r.enabled).forEach((r) => lines.push(`- 对白规则：${r.desc || r.humanTemplate || r.name}`));

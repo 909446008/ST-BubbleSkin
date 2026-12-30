@@ -11,6 +11,9 @@ const LOCAL_FALLBACK_KEY = 'ST_BubbleSkin_Settings_v1';
  * 内置默认解析规则（分「对白组」「心声组」及「通用块组」）
  * 用户可自由开启/关闭、新增、修改、删除任意规则，支持同时生效兼容历史聊天记录。
  */
+export const DEFAULT_BLOCK_DIALOGUE_TYPES = '对白, 对话, 说话, 台词, speech, dialogue, say';
+export const DEFAULT_BLOCK_THOUGHT_TYPES = '心声, 内心, 独白, 心理, 想法, 思绪, thought, inner, mind';
+
 export function createStandardBlockRule() {
     return {
         id: 'builtin-block-brackets',
@@ -19,6 +22,8 @@ export function createStandardBlockRule() {
         builtin: true,
         openPattern: '^\\s*\\[\\[BUBBLE\\|([^\\]\\r\\n]+)\\]\\]\\s*$',
         closePattern: '^\\s*\\[\\[END\\]\\]\\s*$',
+        dialogueTypes: DEFAULT_BLOCK_DIALOGUE_TYPES,
+        thoughtTypes: DEFAULT_BLOCK_THOUGHT_TYPES,
         desc: '[[BUBBLE|type=对白|name=林晚|mood=温柔]] ... [[END]]',
     };
 }
@@ -52,6 +57,8 @@ export function createDefaultRuleGroups() {
                 builtin: true,
                 openPattern: '^\\s*<<BUBBLE\\|([^>\\r\\n]+)>>\\s*$',
                 closePattern: '^\\s*<<END>>\\s*$',
+                dialogueTypes: DEFAULT_BLOCK_DIALOGUE_TYPES,
+                thoughtTypes: DEFAULT_BLOCK_THOUGHT_TYPES,
                 desc: '<<BUBBLE|type=对白|name=林晚|mood=温柔>> ... <<END>>',
             },
         ],
@@ -238,6 +245,10 @@ export function createDefaultSettings() {
         avatarMode: 'auto_card', // auto_card | glyph
         narrationStyle: 'none', // none | line | paper
         inlineExtract: true,
+        /** 流式输出气泡状态提示（如 讲话中…… / 思索中……） */
+        streamingStatusEnabled: true,
+        streamingDialogueLabel: '讲话中……',
+        streamingThoughtLabel: '思索中……',
         /** 角色别名归并（自动启发式 + 手动映射 + 可选 AI 会话级归并） */
         aliasAutoMatch: true,
         aliasAiInfer: false,

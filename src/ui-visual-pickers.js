@@ -274,3 +274,34 @@ export function renderTypographyPickers(host, { settings, onChange }) {
     box.querySelector('#stbs-mw-num').onchange = (e) => setMw(e.target.value);
     host.appendChild(box);
 }
+
+export function renderStreamingStatusControl(host, { settings, isPreviewing = false, onChange, onTogglePreview }) {
+    const enabled = settings.streamingStatusEnabled !== false;
+    const dlgVal = settings.streamingDialogueLabel ?? '讲话中……';
+    const thtVal = settings.streamingThoughtLabel ?? '思索中……';
+    const box = document.createElement('div');
+    box.className = 'stbs-stream-cfg';
+    box.innerHTML = `
+        <div class="stbs-row">
+            <label class="stbs-switch"><input type="checkbox" id="stbs-opt-stream-st" ${enabled ? 'checked' : ''} /> 流式状态提示</label>
+            ${enabled ? `<button type="button" class="stbs-btn stbs-btn-sm ${isPreviewing ? 'stbs-btn-primary' : ''}" id="stbs-opt-stream-try">${isPreviewing ? '停止试看' : '试看'}</button>` : ''}
+        </div>
+        ${enabled ? `
+            <div class="stbs-grid-2">
+                <label class="stbs-st-field"><span class="stbs-st-lb">对白提示</span><input class="stbs-input" id="stbs-opt-stream-dlg" placeholder="讲话中……" value="${escapeHtml(dlgVal)}" /></label>
+                <label class="stbs-st-field"><span class="stbs-st-lb">心声提示</span><input class="stbs-input" id="stbs-opt-stream-tht" placeholder="思索中……" value="${escapeHtml(thtVal)}" /></label>
+            </div>
+        ` : ''}
+    `;
+    box.querySelector('#stbs-opt-stream-st').onchange = (e) => {
+        settings.streamingStatusEnabled = e.target.checked;
+        onChange(true);
+    };
+    const tryBtn = box.querySelector('#stbs-opt-stream-try');
+    if (tryBtn) tryBtn.onclick = () => onTogglePreview?.();
+    const dlgIn = box.querySelector('#stbs-opt-stream-dlg');
+    if (dlgIn) dlgIn.oninput = (e) => { settings.streamingDialogueLabel = e.target.value; onChange(false); };
+    const thtIn = box.querySelector('#stbs-opt-stream-tht');
+    if (thtIn) thtIn.oninput = (e) => { settings.streamingThoughtLabel = e.target.value; onChange(false); };
+    host.appendChild(box);
+}

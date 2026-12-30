@@ -55,7 +55,7 @@ import { renderAiModelHubSub as renderAiModelPanel } from './ui-models.js';
 import { renderAiImageEngineSub } from './ui-image-gen.js';
 import { renderAiPromptsSub, selectPromptTask } from './ui-prompts.js';
 import { openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
-import { renderThoughtAvatarPicker, renderMoodDisplayPicker, renderNarrationStylePicker, renderScenePresetPicker, renderAlignModePicker, renderTypographyPickers } from './ui-visual-pickers.js';
+import { renderThoughtAvatarPicker, renderMoodDisplayPicker, renderNarrationStylePicker, renderScenePresetPicker, renderAlignModePicker, renderTypographyPickers, renderStreamingStatusControl } from './ui-visual-pickers.js';
 import { createAlignTracker } from './layout.js';
 import { syncPanelSkin } from './host-skin.js';
 import { buildDynamicDefaultSample, replaceActorInSampleText, generateAiPreviewSample } from './preview-sample.js';
@@ -63,7 +63,7 @@ import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 
-const APP_VERSION = 'v2.24.1';
+const APP_VERSION = 'v2.25.0';
 
 const MAIN_TABS = [
     {
@@ -141,6 +141,8 @@ let previewFocusStyleId = '';
 let previewFocusPaletteId = '';
 let previewFocusMotionId = '';
 let previewFocusChar = '';
+let previewStreamDemo = false;
+let previewStreamDemoTimer = null;
 const previewSlotState = { nextIdx: 0 };
 let paletteSearch = '';
 let paletteFilter = 'all'; // all | enabled | custom
@@ -913,6 +915,7 @@ function renderLiveCanvas() {
     const focusMotion = previewFocusMotionId ? allMotions.find((mt) => mt.id === previewFocusMotionId) : null;
     const hasFocus = Boolean(focusPal || focusStyle || focusMotion || hasCustomSample);
     resetBtn.style.display = hasFocus ? 'inline-flex' : 'none';
+    resetBtn.textContent = hasCustomSample ? '恢复默认样例' : '恢复';
 
     const tags = [
         focusStyle ? focusStyle.name : '',
@@ -930,7 +933,9 @@ function renderLiveCanvas() {
         : buildDynamicDefaultSample(s.ruleGroups, demoDisplay, demo2Display);
     const parsed = testParseText(rawSample, s.ruleGroups);
     const previewAlignTracker = createAlignTracker({ isPreview: true });
-    parsed.forEach((item) => {
+    const lastDlgIdx = parsed.reduce((acc, it, idx) => (it.kind === 'bubble' && it.type === 'dialogue' ? idx : acc), -1);
+    const lastThtIdx = parsed.reduce((acc, it, idx) => (it.kind === 'bubble' && it.type === 'thought' ? idx : acc), -1);
+    parsed.forEach((item, idx) => {
         if (item.kind === 'narration') {
             if (previewFilter !== 'all') return;
             const p = document.createElement('div');
@@ -940,11 +945,13 @@ function renderLiveCanvas() {
             return;
         }
         if (previewFilter !== 'all' && item.type !== previewFilter) return;
+        const isDemoStream = previewStreamDemo && (idx === lastDlgIdx || idx === lastThtIdx);
         const el = buildBubbleElement({
             type: item.type,
             rawName: item.name || '',
             rawMood: item.mood,
             bodyText: item.body,
+            streaming: isDemoStream,
             themeMode: canvasMode,
             alignTracker: previewAlignTracker,
             isPreview: true,
@@ -1113,6 +1120,27 @@ function renderVisualBaseSub(body) {
             if ((getSettings().narrationStyle || 'none') === val) return;
             getSettings().narrationStyle = val;
             saveSettings(); onRerenderAll(); renderModalContent();
+        },
+    });
+    renderStreamingStatusControl(vpickSlot, {
+        settings: s,
+        isPreviewing: previewStreamDemo,
+        onChange: (rerenderPanel) => {
+            saveSettings();
+            if (rerenderPanel) renderModalContent();
+            else renderLiveCanvas();
+        },
+        onTogglePreview: () => {
+            if (previewStreamDemoTimer) { clearTimeout(previewStreamDemoTimer); previewStreamDemoTimer = null; }
+            previewStreamDemo = !previewStreamDemo;
+            if (previewStreamDemo) {
+                previewStreamDemoTimer = setTimeout(() => {
+                    previewStreamDemo = false;
+                    previewStreamDemoTimer = null;
+                    renderModalContent();
+                }, 6000);
+            }
+            renderModalContent();
         },
     });
     body.appendChild(layoutCard);

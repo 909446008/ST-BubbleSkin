@@ -44,6 +44,22 @@ export const DEFAULT_FORMAT_PROMPT = `【对话与心声输出格式规范】
 [[END]]`;
 
 /**
+ * 按当前启用的标准块规则首选「对白/心声」类型词动态生成标准格式提示词
+ */
+export function getDynamicDefaultFormatPrompt() {
+    const blks = getSettings().ruleGroups?.blockRules || [];
+    const blk = blks.find((r) => r && r.enabled) || blks[0] || null;
+    const first = (raw, fb) => String(raw || '').split(/[,，、;；|\s]+/).map((x) => x.trim()).filter(Boolean)[0] || fb;
+    const dW = first(blk?.dialogueTypes, '对白');
+    const tW = first(blk?.thoughtTypes, '心声');
+    if (dW === '对白' && tW === '心声') return DEFAULT_FORMAT_PROMPT;
+    return DEFAULT_FORMAT_PROMPT
+        .replaceAll('type=对白', `type=${dW}`)
+        .replaceAll('type=心声', `type=${tW}`)
+        .replace('type 只能填写「对白」或「心声」', `type 只能填写「${dW}」或「${tW}」`);
+}
+
+/**
  * 从模型输出中稳健提取 JSON 对象
  */
 function extractJsonObject(text) {

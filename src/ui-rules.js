@@ -5,14 +5,16 @@
  */
 
 import { escapeHtml, bindSoftConfirm } from './utils.js';
-import { getSettings, saveSettings, restoreStandardRuleOnly } from './settings.js';
-import { DEFAULT_FORMAT_PROMPT, copyTextToClipboard } from './prompt-studio.js';
+import { getSettings, saveSettings, restoreStandardRuleOnly, DEFAULT_BLOCK_DIALOGUE_TYPES, DEFAULT_BLOCK_THOUGHT_TYPES } from './settings.js';
+import { getDynamicDefaultFormatPrompt, copyTextToClipboard } from './prompt-studio.js';
 import { compileHumanTemplateToRule } from './parser.js';
 import { renderPromptStitchPanel } from './ui-prompt-stitch.js';
 
 let promptSubMode = 'standard';
 
 function createBlockRuleItem(r, rg, { triggerRuleReparse, renderLiveCanvas, renderModalContent, notify }) {
+    const dlgStr = r.dialogueTypes || DEFAULT_BLOCK_DIALOGUE_TYPES;
+    const thtStr = r.thoughtTypes || DEFAULT_BLOCK_THOUGHT_TYPES;
     const el = document.createElement('div');
     el.className = 'stbs-rule-item';
     el.innerHTML = `
@@ -25,6 +27,7 @@ function createBlockRuleItem(r, rg, { triggerRuleReparse, renderLiveCanvas, rend
         </div>
         <div class="stbs-code-line">开始: ${escapeHtml(r.openPattern)}</div>
         <div class="stbs-code-line">结束: ${escapeHtml(r.closePattern)}</div>
+        <div class="stbs-muted">对白词：${escapeHtml(dlgStr)} ｜ 心声词：${escapeHtml(thtStr)}</div>
         <div class="stbs-blk-edit-slot"></div>
     `;
     el.querySelector('input').onchange = (e) => { r.enabled = e.target.checked; triggerRuleReparse(); renderLiveCanvas(); };
@@ -40,6 +43,10 @@ function createBlockRuleItem(r, rg, { triggerRuleReparse, renderLiveCanvas, rend
                 <input class="stbs-input be-name" placeholder="规则名称" value="${escapeHtml(r.name || '')}" />
                 <input class="stbs-input be-open" placeholder="开始行正则" value="${escapeHtml(r.openPattern || '')}" />
                 <input class="stbs-input be-close" placeholder="结束行正则" value="${escapeHtml(r.closePattern || '')}" />
+                <div class="stbs-grid-2">
+                    <label class="stbs-st-field"><span class="stbs-st-lb">对白类型词（首词用于默认模板）</span><input class="stbs-input be-dlg-types" placeholder="如：对白, 对话, 说话" value="${escapeHtml(dlgStr)}" /></label>
+                    <label class="stbs-st-field"><span class="stbs-st-lb">心声类型词（首词用于默认模板）</span><input class="stbs-input be-tht-types" placeholder="如：心声, 思绪, 独白" value="${escapeHtml(thtStr)}" /></label>
+                </div>
                 <div style="display:flex; gap:6px;"><button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary be-save">保存</button><button type="button" class="stbs-btn stbs-btn-sm be-cancel">取消</button></div>
             </div>
         `;
@@ -51,6 +58,8 @@ function createBlockRuleItem(r, rg, { triggerRuleReparse, renderLiveCanvas, rend
             if (!name || !op || !cl) return notify('请填写完整名称与正则', 'error');
             try { new RegExp(op, 'u'); new RegExp(cl, 'u'); } catch (err) { return notify(`正则无效：${err.message}`, 'error'); }
             r.name = name; r.openPattern = op; r.closePattern = cl;
+            r.dialogueTypes = slot.querySelector('.be-dlg-types').value.trim() || DEFAULT_BLOCK_DIALOGUE_TYPES;
+            r.thoughtTypes = slot.querySelector('.be-tht-types').value.trim() || DEFAULT_BLOCK_THOUGHT_TYPES;
             triggerRuleReparse(); renderModalContent();
         };
     };
@@ -79,6 +88,7 @@ export function renderRulesPromptSub(body, deps) {
         return;
     }
 
+    const promptTxt = getDynamicDefaultFormatPrompt();
     const card = document.createElement('div');
     card.className = 'stbs-card';
     card.innerHTML = `
@@ -89,11 +99,11 @@ export function renderRulesPromptSub(body, deps) {
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-go-ai-format">AI 定制</button>
             </div>
         </div>
-        <textarea class="stbs-textarea" readonly style="min-height:240px;">${escapeHtml(DEFAULT_FORMAT_PROMPT)}</textarea>
+        <textarea class="stbs-textarea" readonly style="min-height:240px;">${escapeHtml(promptTxt)}</textarea>
     `;
     body.appendChild(card);
     card.querySelector('#stbs-copy-def-prompt').onclick = async () => {
-        const ok = await copyTextToClipboard(DEFAULT_FORMAT_PROMPT);
+        const ok = await copyTextToClipboard(promptTxt);
         deps.notify(ok ? '已复制' : '复制失败，请手动复制', ok ? 'success' : 'warning');
     };
     card.querySelector('#stbs-go-ai-format').onclick = () => deps.navigateTo('ai', 'format');
@@ -250,6 +260,10 @@ export function renderRulesBlockAndTestSub(body, deps) {
             <input class="stbs-input" id="b-name" placeholder="规则名称" />
             <input class="stbs-input" id="b-open" placeholder="开始行正则，如：^\\s*\\[\\[SAY\\|([^\\]]+)\\]\\]\\s*$" />
             <input class="stbs-input" id="b-close" placeholder="结束行正则，如：^\\s*\\[\\[/SAY\\]\\]\\s*$" />
+            <div class="stbs-grid-2">
+                <input class="stbs-input" id="b-dlg-types" placeholder="对白类型词" value="${escapeHtml(DEFAULT_BLOCK_DIALOGUE_TYPES)}" />
+                <input class="stbs-input" id="b-tht-types" placeholder="心声类型词" value="${escapeHtml(DEFAULT_BLOCK_THOUGHT_TYPES)}" />
+            </div>
             <div style="display:flex; gap:8px;"><button type="button" class="stbs-btn stbs-btn-primary stbs-btn-sm" id="b-save">保存</button><button type="button" class="stbs-btn stbs-btn-sm" id="b-cancel">取消</button></div>
         `;
         blockCard.insertBefore(form, blockCard.children[2] || null);
@@ -260,7 +274,12 @@ export function renderRulesBlockAndTestSub(body, deps) {
             const closePattern = form.querySelector('#b-close').value.trim();
             if (!name || !openPattern || !closePattern) return deps.notify('请填写完整名称与开始/结束正则', 'warning');
             try { new RegExp(openPattern, 'u'); new RegExp(closePattern, 'u'); } catch (err) { return deps.notify(`正则无效：${err.message}`, 'error'); }
-            rg.blockRules.push({ id: `custom-blk-${Date.now().toString(36)}`, name, enabled: true, builtin: false, openPattern, closePattern, desc: '自定义块规则' });
+            rg.blockRules.push({
+                id: `custom-blk-${Date.now().toString(36)}`, name, enabled: true, builtin: false, openPattern, closePattern,
+                dialogueTypes: form.querySelector('#b-dlg-types').value.trim() || DEFAULT_BLOCK_DIALOGUE_TYPES,
+                thoughtTypes: form.querySelector('#b-tht-types').value.trim() || DEFAULT_BLOCK_THOUGHT_TYPES,
+                desc: '自定义块规则',
+            });
             saveSettings(); deps.onRerenderAll(); deps.renderModalContent(); deps.notify('已添加块规则', 'success');
         };
     };

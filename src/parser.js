@@ -29,11 +29,20 @@ import { resolveMoodIcon, createMoodIconElement } from './mood-icons.js';
 /** 绝不穿透解析的标签（保护代码块、思维链、脚本与已渲染气泡） */
 const SKIP_TAGS = new Set(['PRE', 'CODE', 'SCRIPT', 'STYLE', 'TEXTAREA', 'DETAILS', 'SUMMARY', 'SVG']);
 
+function parseTypeWordSet(raw) {
+    return new Set(
+        String(raw || '')
+            .split(/[,，、;；|\s]+/)
+            .map((x) => toHalfWidth(x).trim().toLowerCase())
+            .filter(Boolean),
+    );
+}
+
 /**
  * 解析块头属性串，如 `type=对白|name=林晚|mood=温柔`
- * 也兼容省略 mood，或用全角竖线 `｜`
+ * 支持按当前块规则自定义的对白/心声类型词匹配，兼顾全半角分隔符
  */
-export function parseHeaderAttrs(attrStr) {
+export function parseHeaderAttrs(attrStr, blockRule = null) {
     const raw = String(attrStr || '').trim();
     const parts = raw.split(/[|｜]/).map((s) => s.trim()).filter(Boolean);
     const map = {};
@@ -45,12 +54,18 @@ export function parseHeaderAttrs(attrStr) {
             map[k] = v;
         }
     }
-    const rawType = (map.type || map.kind || map.t || '').trim().toLowerCase();
+    const rawType = toHalfWidth(map.type || map.kind || map.t || '').trim().toLowerCase();
+    const customDlg = blockRule?.dialogueTypes ? parseTypeWordSet(blockRule.dialogueTypes) : null;
+    const customTht = blockRule?.thoughtTypes ? parseTypeWordSet(blockRule.thoughtTypes) : null;
     let type = 'dialogue';
-    if (/^(心声|内心|独白|心理|想法|thought|inner|mind)$/.test(rawType)) {
-        type = 'thought';
-    } else if (/^(旁白|叙述|叙事|narration|narrator)$/.test(rawType)) {
+    if (/^(旁白|叙述|叙事|narration|narrator)$/.test(rawType)) {
         type = 'narration';
+    } else if (customTht && customTht.size > 0 && customTht.has(rawType)) {
+        type = 'thought';
+    } else if (customDlg && customDlg.size > 0 && customDlg.has(rawType)) {
+        type = 'dialogue';
+    } else if (/^(心声|内心|独白|心理|想法|思绪|thought|inner|mind)$/.test(rawType)) {
+        type = 'thought';
     } else if (/^(对白|对话|说话|台词|speech|dialogue|say)$/.test(rawType)) {
         type = 'dialogue';
     }
@@ -369,7 +384,7 @@ function matchInlineBlockLine(trimmedText, compiled) {
             m = trimmedText.match(/^<<BUBBLE\|([^>\r\n]+)>>([\s\S]*?)<<END>>$/i);
         }
         if (m) {
-            const attrs = parseHeaderAttrs(m[1] || '');
+            const attrs = parseHeaderAttrs(m[1] || '', b);
             return { blockRule: b, ruleId: b.id, ruleName: b.name, ...attrs, body: (m[2] || '').trim() };
         }
     }
@@ -411,7 +426,7 @@ function matchBlockOpen(trimmedText, compiled) {
     for (const b of compiled.blocks) {
         const m = trimmedText.match(b.openRe);
         if (m) {
-            const attrs = parseHeaderAttrs(m[1] || '');
+            const attrs = parseHeaderAttrs(m[1] || '', b);
             return { blockRule: b, ...attrs };
         }
     }
@@ -736,6 +751,19 @@ export function buildBubbleElement({
         const icoEl = createMoodIconElement(iconVal, icoTitle);
         icoEl.dataset.stbsIconVal = iconVal;
         meta.appendChild(icoEl);
+    }
+
+    if (streaming && settings.streamingStatusEnabled !== false) {
+        const stLabel = type === 'thought'
+            ? String(settings.streamingThoughtLabel ?? '思索中……').trim()
+            : String(settings.streamingDialogueLabel ?? '讲话中……').trim();
+        if (stLabel) {
+            const stEl = document.createElement('span');
+            stEl.className = `stbs-stream-badge ${type === 'thought' ? 'is-thought' : 'is-dialogue'}`;
+            stEl.innerHTML = `<i class="stbs-stream-dot"></i><span></span>`;
+            stEl.querySelector('span').textContent = stLabel;
+            meta.appendChild(stEl);
+        }
     }
 
     col.appendChild(meta);
