@@ -201,7 +201,7 @@ function playBrowserSpeech(text, voiceId, gender, prosody) {
             || zh[0];
         if (picked) u.voice = picked;
         u.onend = () => resolve();
-        u.onerror = () => resolve();
+        u.onerror = (ev) => reject(new Error(`浏览器语音失败(${ev?.error || '无语音包'})`));
         window.speechSynthesis.speak(u);
     });
 }
@@ -241,7 +241,11 @@ async function executeOne(item, reqId) {
     } catch (err) {
         if (reqId !== currentReqId) return;
         if (t.fallbackToBrowser) {
-            await playBrowserSpeech(cleanText, voice, item.gender, prosody).catch(() => {});
+            try {
+                await playBrowserSpeech(cleanText, voice, item.gender, prosody);
+            } catch {
+                if (typeof item.onError === 'function') item.onError(err);
+            }
         } else if (typeof item.onError === 'function') {
             item.onError(err);
         }

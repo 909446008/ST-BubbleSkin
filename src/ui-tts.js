@@ -85,11 +85,16 @@ export function renderTtsSettingsCard(container, { rerenderAll, notify }) {
     const renderEngCfg = () => {
         if (t.engine === 'openai_edge') {
             engCfg.innerHTML = `
+                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-tts-pre" data-u="/_edgetts/v1/audio/speech">云酒馆同源</button>
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-tts-pre" data-u="https://tts.apizy.icu/v1/audio/speech">私有域名 (APK推荐)</button>
+                </div>
                 <div class="stbs-grid-2" style="gap:8px;">
                     <label class="stbs-field"><span>接口地址</span><input class="stbs-input" id="stbs-tts-url" placeholder="/_edgetts/v1/audio/speech" value="${escapeHtml(t.apiUrl)}" /></label>
                     <label class="stbs-field"><span>密钥（同源可留空）</span><input class="stbs-input" type="password" id="stbs-tts-key" placeholder="可选 Bearer Token" value="${escapeHtml(t.apiKey)}" /></label>
                 </div>
             `;
+            engCfg.querySelectorAll('.stbs-tts-pre').forEach((b) => { b.onclick = () => { t.apiUrl = b.dataset.u; saveSettings(); renderEngCfg(); }; });
             engCfg.querySelector('#stbs-tts-url').onchange = (e) => { t.apiUrl = e.target.value.trim(); saveSettings(); };
             engCfg.querySelector('#stbs-tts-key').onchange = (e) => { t.apiKey = e.target.value.trim(); saveSettings(); };
         } else if (t.engine === 'http_template') {
@@ -138,15 +143,25 @@ export function renderTtsSettingsCard(container, { rerenderAll, notify }) {
         saveSettings();
     };
 
-    card.querySelector('#stbs-tts-test-f').onclick = () => speakNow({
-        name: '林晚', gender: 'female', text: '雨下大了，先进来喝杯热茶吧。',
-        onError: (err) => notify?.(`试听失败：${err.message}`, 'error'),
-    });
-    card.querySelector('#stbs-tts-test-m').onclick = () => speakNow({
-        name: '沈砚', gender: 'male', text: '放心，这件事交给我来处理。',
-        onError: (err) => notify?.(`试听失败：${err.message}`, 'error'),
-    });
-    card.querySelector('#stbs-tts-stop').onclick = () => stopSpeak();
+    const statusEl = document.createElement('div');
+    statusEl.className = 'stbs-muted';
+    statusEl.style.marginTop = '6px';
+    card.appendChild(statusEl);
+
+    const runTest = (name, gender, text) => {
+        const t0 = performance.now();
+        statusEl.textContent = '合成试听中…';
+        statusEl.style.color = '';
+        speakNow({
+            name, gender, text,
+            onStart: () => { statusEl.textContent = `播放中 · ${Math.round(performance.now() - t0)} ms`; statusEl.style.color = '#22c55e'; },
+            onEnd: () => { if (statusEl.textContent.startsWith('播放中')) statusEl.textContent = '试听完成'; },
+            onError: (err) => { statusEl.textContent = `试听失败：${err?.message || '请求失败'}`; statusEl.style.color = '#ef4444'; notify?.(`试听失败：${err?.message}`, 'error'); },
+        });
+    };
+    card.querySelector('#stbs-tts-test-f').onclick = () => runTest('林晚', 'female', '雨下大了，先进来喝杯热茶吧。');
+    card.querySelector('#stbs-tts-test-m').onclick = () => runTest('沈砚', 'male', '放心，这件事交给我来处理。');
+    card.querySelector('#stbs-tts-stop').onclick = () => { stopSpeak(); statusEl.textContent = '已停止'; statusEl.style.color = ''; };
 
     container.appendChild(card);
 }
