@@ -26,7 +26,7 @@ import { installBubbleSkinBridge, emitBridgeEvent } from './src/bridge.js';
 import { getTtsConfig, speakNow, enqueueSpeak, stopSpeak } from './src/tts.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.32.0';
+const ASSET_VERSION = '2.32.1';
 let hostThemeObserver = null;
 let hostMediaQuery = null;
 let hostMediaListener = null;

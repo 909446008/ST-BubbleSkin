@@ -134,8 +134,8 @@ export async function openAvatarLibraryDialog({ onPick, notify } = {}) {
         card.innerHTML = `
             <div class="stbs-row">
                 <div>
-                    <strong style="font-size:14px;">本地头像库</strong>
-                    <span class="stbs-muted" style="margin-left:8px;">共 ${items.length} 张 · ${totalKb} KB</span>
+                    <strong style="font-size:14px;">头像库</strong>
+                    <span class="stbs-muted" style="margin-left:8px;">共 ${items.length} 张 · ${totalKb} KB · 已云端同步</span>
                 </div>
                 <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                     <label style="display:inline-flex; align-items:center; gap:4px; font-size:11.5px; color:var(--stbs-ui-muted);" title="单角色重 Roll 保留历史上限，填 0 表示不限制">
@@ -184,7 +184,7 @@ export async function openAvatarLibraryDialog({ onPick, notify } = {}) {
 
         const grid = card.querySelector('.stbs-avlib-grid');
         if (!shownItems.length) {
-            grid.innerHTML = '<div class="stbs-muted" style="padding:20px 4px;">暂无本地缓存头像</div>';
+            grid.innerHTML = '<div class="stbs-muted" style="padding:20px 4px;">暂无头像</div>';
             return;
         }
         shownItems.forEach((it) => {

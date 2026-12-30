@@ -12,6 +12,27 @@ const urlCache = new Map();
 const inflightLoads = new Map(); // key -> Array<Function>
 let dbPromise = null;
 
+/**
+ * 从云端镜像回源并回填本地 IndexedDB（换设备恢复）
+ */
+async function backfillFromCloud(key) {
+    try {
+        const mod = await import('./cloud-mirror.js');
+        const blob = await mod.fetchFromCloud(key);
+        if (!blob) return null;
+        const db = await openDb();
+        await new Promise((resolve) => {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).put(blob, key);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+        });
+        return blob;
+    } catch {
+        return null;
+    }
+}
+
 function openDb() {
     if (dbPromise) return dbPromise;
     if (typeof indexedDB === 'undefined') {
@@ -98,6 +119,7 @@ export async function saveStickerBlob(key, fileOrBlob) {
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error || new Error('写入图标失败'));
     });
+    import('./cloud-mirror.js').then((m) => m.mirrorToCloud(cleanKey, outBlob)).catch(() => {});
     const prev = urlCache.get(cleanKey);
     if (prev && typeof URL !== 'undefined' && URL.revokeObjectURL) {
         try { URL.revokeObjectURL(prev); } catch { /* ignore */ }
@@ -121,6 +143,7 @@ export async function saveAvatarBlob(key, fileOrBlob) {
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error || new Error('写入头像失败'));
     });
+    import('./cloud-mirror.js').then((m) => m.mirrorToCloud(cleanKey, compressed)).catch(() => {});
     const prev = urlCache.get(cleanKey);
     if (prev && typeof URL !== 'undefined' && URL.revokeObjectURL) {
         try { URL.revokeObjectURL(prev); } catch { /* ignore */ }
@@ -152,13 +175,15 @@ export function resolveIdbAvatarUrl(ref, onReady) {
         const req = tx.objectStore(STORE_NAME).get(key);
         req.onsuccess = () => resolve(req.result || null);
         req.onerror = () => reject(req.error);
-    })).then((blob) => {
+    })).then(async (blob) => {
+        let finalBlob = blob;
+        if (!finalBlob) finalBlob = await backfillFromCloud(key);
         const waiting = inflightLoads.get(key) || [];
         inflightLoads.delete(key);
-        if (!blob || typeof URL === 'undefined' || !URL.createObjectURL) return;
+        if (!finalBlob || typeof URL === 'undefined' || !URL.createObjectURL) return;
         let objUrl = urlCache.get(key);
         if (!objUrl) {
-            objUrl = URL.createObjectURL(blob);
+            objUrl = URL.createObjectURL(finalBlob);
             urlCache.set(key, objUrl);
         }
         for (const cb of waiting) { try { cb(objUrl); } catch { /* ignore */ } }
@@ -189,6 +214,7 @@ export async function deleteAvatarBlob(ref) {
             tx.onerror = () => resolve();
         });
     } catch { /* ignore */ }
+    import('./cloud-mirror.js').then((m) => m.deleteFromCloud(key)).catch(() => {});
 }
 
 /**
@@ -197,8 +223,7 @@ export async function deleteAvatarBlob(ref) {
 export async function listAllStoredAvatars() {
     try {
         const db = await openDb();
-        return await new Promise((resolve, reject) => {
-            const items = [];
+        const items = await new Promise((resolve, reject) => {
             const tx = db.transaction(STORE_NAME, 'readonly');
             const req = tx.objectStore(STORE_NAME).openCursor();
             req.onsuccess = () => {
@@ -216,6 +241,23 @@ export async function listAllStoredAvatars() {
             };
             req.onerror = () => reject(req.error);
         });
+        // 本地缺失但云端存在的头像也纳入列表（换设备后头像库仍可见，点开时自动回源）
+        try {
+            const mod = await import('./cloud-mirror.js');
+            const cloud = await mod.listCloudKeys();
+            const localKeys = new Set(items.map((x) => x.key));
+            const parseKey = (name) => {
+                const m = String(name).match(/^stbs_(.+)_([a-z0-9]+)\.[a-z0-9]+$/);
+                return m ? m[1] : '';
+            };
+            for (const name of cloud) {
+                const k = parseKey(name);
+                if (!k || localKeys.has(k)) continue;
+                items.push({ key: k, ref: `idb://${k}`, size: 0, type: 'image/webp', cloudOnly: true });
+                localKeys.add(k);
+            }
+        } catch { /* ignore */ }
+        return items;
     } catch {
         return [];
     }
@@ -230,12 +272,14 @@ export async function getAvatarBlob(ref) {
     if (!key) return null;
     try {
         const db = await openDb();
-        return await new Promise((resolve) => {
+        const local = await new Promise((resolve) => {
             const tx = db.transaction(STORE_NAME, 'readonly');
             const req = tx.objectStore(STORE_NAME).get(key);
             req.onsuccess = () => resolve(req.result || null);
             req.onerror = () => resolve(null);
         });
+        if (local) return local;
+        return await backfillFromCloud(key);
     } catch {
         return null;
     }

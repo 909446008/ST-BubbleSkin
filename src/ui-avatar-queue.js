@@ -69,7 +69,7 @@ export function renderAvatarQueueSub(body, { notify, renderModalContent }) {
             <div class="stbs-pills">
                 ${[['all', '全部'], ['active', '进行中'], ['success', '成功'], ['issue', '终止/异常']].map(([k, lb]) => `<button type="button" class="stbs-pill stbs-aq-f ${queueFilter === k ? 'active' : ''}" data-f="${k}">${lb}</button>`).join('')}
             </div>
-            <span class="stbs-muted">仅存于当前浏览器本地</span>
+            <span class="stbs-muted">头像已随账号云端同步</span>
         </div>
         <div id="stbs-aq-list" style="display:flex; flex-direction:column; gap:6px;"></div>
     `;
