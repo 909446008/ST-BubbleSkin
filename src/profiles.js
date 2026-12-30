@@ -9,7 +9,8 @@ import { normalizeName, deepClone } from './utils.js';
 import { getSettings, saveSettings, getSTContext, DEMO_CHAR_KEY, DEMO_CHAR_2_KEY } from './settings.js';
 import { getCurrentChatKey } from './gender.js';
 
-const USER_PRONOUNS = new Set(['我', '你', '您', '本人', '玩家', 'me', 'i', 'you', 'user', 'player', '{{user}}']);
+const USER_SELF_WORDS = new Set(['我', '本人', '玩家', 'me', 'i', 'user', 'player', '{{user}}']);
+const USER_YOU_WORDS = new Set(['你', '您', 'you']);
 
 export function splitAliasInput(raw) {
     return Array.from(new Set(
@@ -191,10 +192,13 @@ export function resolveProfileForBubble({
         return { profile: picked, kind: 'user', isUser: true, profileId: picked.id };
     }
 
-    // 2) 判断是否属于自动识别的自己（当前 Persona 或 第一/第二人称 我/你）
+    // 2) 判断是否属于自动识别的自己（当前 Persona / 独立「识别我」/ 独立「识别你」）
+    const matchSelf = s.userMatchSelf !== undefined ? Boolean(s.userMatchSelf) : (s.userMatchPronouns !== false);
+    const matchYou = s.userMatchYou !== undefined ? Boolean(s.userMatchYou) : (s.userMatchPronouns !== false);
     const isPersonaSelf = Boolean(s.userMatchPersona !== false && personaNorm && (rawNorm === personaNorm || norm === personaNorm));
-    const isPronounSelf = Boolean(s.userMatchPronouns !== false && (USER_PRONOUNS.has(rawNorm) || USER_PRONOUNS.has(norm)));
-    if (isPersonaSelf || isPronounSelf) {
+    const isSelfPronoun = Boolean(matchSelf && (USER_SELF_WORDS.has(rawNorm) || USER_SELF_WORDS.has(norm)));
+    const isYouPronoun = Boolean(matchYou && (USER_YOU_WORDS.has(rawNorm) || USER_YOU_WORDS.has(norm)));
+    if (isPersonaSelf || isSelfPronoun || isYouPronoun) {
         const personaBoundHits = activeUsers.filter((p) => p.isPersonaBound || (personaNorm && normalizeName(p.name) === personaNorm));
         const picked = pickRandomProfile(personaBoundHits, pinnedProfileId);
         return { profile: picked, kind: 'user', isUser: true, profileId: picked ? picked.id : '' };

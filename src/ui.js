@@ -63,7 +63,7 @@ import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 
-const APP_VERSION = 'v2.23.1';
+const APP_VERSION = 'v2.23.2';
 const DEFAULT_PREVIEW_SAMPLE = `窗外细雨轻叩玻璃，壁炉里的木柴发出细微的噼啪声。
 [[BUBBLE|type=对白|name=林晚（示例）|mood=温柔]]
 雨这么大，快进来烤烤火。正文里点我的头像或名字，就能直接换配色和样式。

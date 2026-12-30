@@ -68,9 +68,9 @@ export function createAlignTracker({ isPreview = false, chatKey = '' } = {}) {
                 return ov.alignSide === 'right';
             }
 
-            // 2) 独立开关：自己永远靠右（支持用户映射、Persona 与 我/你）
+            // 2) 独立开关：自己永远靠右（预览与正文完全一致，支持用户映射、Persona 与 我/你）
             const userFlag = isUser !== null ? Boolean(isUser) : isUserSpeaker(canonicalNorm, rawName, overrideKey);
-            if (!isPreview && userRight && userFlag) {
+            if (userRight && userFlag) {
                 lastSpeaker = speakerKey;
                 lastSide = 'right';
                 return true;

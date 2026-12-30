@@ -159,7 +159,8 @@ export function renderUsersUnifiedSub(body, { mode = 'dark', previewFocusChar, s
         </div>
         <div class="stbs-flag-bar">
             <button type="button" class="stbs-flag-chip ${s.userMatchPersona !== false ? 'is-on' : ''}" id="stbs-ug-persona" title="自动将当前酒馆人设名识别为自己"><i></i>匹配当前人设</button>
-            <button type="button" class="stbs-flag-chip ${s.userMatchPronouns !== false ? 'is-on' : ''}" id="stbs-ug-pron" title="自动将 我 / 你 / Me / You 识别为自己"><i></i>识别 我 / 你</button>
+            <button type="button" class="stbs-flag-chip ${(s.userMatchSelf !== undefined ? s.userMatchSelf : s.userMatchPronouns !== false) ? 'is-on' : ''}" id="stbs-ug-self" title="自动将 我 / 本人 / Me / I 识别为自己"><i></i>识别「我」</button>
+            <button type="button" class="stbs-flag-chip ${(s.userMatchYou !== undefined ? s.userMatchYou : s.userMatchPronouns !== false) ? 'is-on' : ''}" id="stbs-ug-you" title="自动将 你 / 您 / You 识别为自己"><i></i>识别「你」</button>
         </div>
         <div class="stbs-row">
             <div class="stbs-pills">
@@ -179,7 +180,18 @@ export function renderUsersUnifiedSub(body, { mode = 'dark', previewFocusChar, s
     renderMemorySyncBar(card.querySelector('#stbs-us-msync-slot'), { notify, onRerenderAll, renderModalContent });
 
     card.querySelector('#stbs-ug-persona').onclick = () => { getSettings().userMatchPersona = getSettings().userMatchPersona === false; saveSettings(); onRerenderAll(); renderModalContent(); };
-    card.querySelector('#stbs-ug-pron').onclick = () => { getSettings().userMatchPronouns = getSettings().userMatchPronouns === false; saveSettings(); onRerenderAll(); renderModalContent(); };
+    card.querySelector('#stbs-ug-self').onclick = () => {
+        const cur = getSettings();
+        const prev = cur.userMatchSelf !== undefined ? Boolean(cur.userMatchSelf) : (cur.userMatchPronouns !== false);
+        cur.userMatchSelf = !prev;
+        saveSettings(); onRerenderAll(); renderModalContent();
+    };
+    card.querySelector('#stbs-ug-you').onclick = () => {
+        const cur = getSettings();
+        const prev = cur.userMatchYou !== undefined ? Boolean(cur.userMatchYou) : (cur.userMatchPronouns !== false);
+        cur.userMatchYou = !prev;
+        saveSettings(); onRerenderAll(); renderModalContent();
+    };
     card.querySelectorAll('.stbs-us-pill').forEach((btn) => { btn.onclick = () => { userScope = btn.dataset.sc; renderModalContent(); }; });
     const addUser = () => {
         const raw = card.querySelector('#stbs-us-name').value.trim();

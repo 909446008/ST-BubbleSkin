@@ -295,8 +295,10 @@ export function createDefaultSettings() {
         characterProfiles: [],
         /** 独立 ID 用户映射方案池（支持自定义自己气泡、多称呼映射、多套自设方案） */
         userProfiles: [],
-        /** 用户自动识别：匹配当前酒馆 Persona 用户名 & 匹配第一/第二人称（我/你） */
+        /** 用户自动识别：匹配当前酒馆 Persona 用户名 & 独立匹配「我」/「你」 */
         userMatchPersona: true,
+        userMatchSelf: true,
+        userMatchYou: true,
         userMatchPronouns: true,
         profilesMigratedV221: false,
         /** 数据库（龙血玄黄 shujuku）与记忆表格（柚月 ST-Memory-Context）同步配置 */
