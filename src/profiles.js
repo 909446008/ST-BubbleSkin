@@ -194,7 +194,7 @@ export function resolveProfileForBubble({
     // 2) 判断是否属于自动识别的自己（当前 Persona 或 第一/第二人称 我/你）
     const isPersonaSelf = Boolean(s.userMatchPersona !== false && personaNorm && (rawNorm === personaNorm || norm === personaNorm));
     const isPronounSelf = Boolean(s.userMatchPronouns !== false && (USER_PRONOUNS.has(rawNorm) || USER_PRONOUNS.has(norm)));
-    if (!isPreview && (isPersonaSelf || isPronounSelf)) {
+    if (isPersonaSelf || isPronounSelf) {
         const personaBoundHits = activeUsers.filter((p) => p.isPersonaBound || (personaNorm && normalizeName(p.name) === personaNorm));
         const picked = pickRandomProfile(personaBoundHits, pinnedProfileId);
         return { profile: picked, kind: 'user', isUser: true, profileId: picked ? picked.id : '' };

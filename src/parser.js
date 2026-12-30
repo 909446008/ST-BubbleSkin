@@ -34,13 +34,13 @@ const SKIP_TAGS = new Set(['PRE', 'CODE', 'SCRIPT', 'STYLE', 'TEXTAREA', 'DETAIL
  * 也兼容省略 mood，或用全角竖线 `｜`
  */
 export function parseHeaderAttrs(attrStr) {
-    const raw = toHalfWidth(String(attrStr || '')).trim();
+    const raw = String(attrStr || '').trim();
     const parts = raw.split(/[|｜]/).map((s) => s.trim()).filter(Boolean);
     const map = {};
     for (const part of parts) {
-        const eq = part.indexOf('=');
+        const eq = part.search(/[=＝]/);
         if (eq > 0) {
-            const k = part.slice(0, eq).trim().toLowerCase();
+            const k = toHalfWidth(part.slice(0, eq)).trim().toLowerCase();
             const v = part.slice(eq + 1).trim();
             map[k] = v;
         }
@@ -526,6 +526,8 @@ export function buildBubbleElement({
     isPreview = false,
     overrideKey = '',
     profileOverride = null,
+    pinnedProfileId = '',
+    forceIsUser = null,
     themeMode = 'dark',
     unknownIndex = 0,
     messageSeed = '',
@@ -542,8 +544,8 @@ export function buildBubbleElement({
     const rawNorm = normalizeName(displayName);
     const norm = overrideKey || (unknown ? '' : (resolveCanonicalName(displayName, knownNames) || rawNorm));
     const profRes = profileOverride
-        ? { profile: profileOverride, kind: 'explicit', isUser: false, profileId: profileOverride.id || '' }
-        : resolveProfileForBubble({ rawName: displayName, canonicalNorm: norm, overrideKey, isPreview });
+        ? { profile: profileOverride, kind: forceIsUser ? 'user' : 'explicit', isUser: Boolean(forceIsUser), profileId: profileOverride.id || '' }
+        : resolveProfileForBubble({ rawName: displayName, canonicalNorm: norm, overrideKey, isPreview, pinnedProfileId });
     const activeProfile = profRes.profile || null;
     const visualKey = norm || displayName;
     const glyph = getAvatarGlyph(displayName);

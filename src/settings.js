@@ -453,6 +453,11 @@ function ensureDemoCharacterSeeded(settings) {
         if (!settings.demoProfile.moodAvatars || typeof settings.demoProfile.moodAvatars !== 'object') {
             settings.demoProfile.moodAvatars = createDemoCharacterOverride().moodAvatars;
         }
+        if (!settings.demoProfile.avatarUrl && Object.keys(settings.demoProfile.moodAvatars).length === 0) {
+            const defDemo = createDemoCharacterOverride();
+            settings.demoProfile.avatarUrl = defDemo.avatarUrl;
+            settings.demoProfile.moodAvatars = defDemo.moodAvatars;
+        }
         if (!settings.demoProfile.appearance) {
             settings.demoProfile.appearance = createDemoCharacterOverride().appearance;
         }

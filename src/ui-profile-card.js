@@ -103,10 +103,17 @@ export function createProfileCard({
     const avRef = resolveAvatarImageUrl(isDemo ? DEMO_CHAR_KEY : normalizeName(displayName), displayName, '', { profileOverride: profile, isUser: kind === 'user' });
     if (avRef) mountThumbImg(row.querySelector('.stbs-char-thumb'), avRef);
 
+    const previewTarget = () => ({
+        name: isDemo ? (getSettings().demoProfile?.displayName || DEMO_CHAR_NAME) : displayName,
+        key: isDemo ? DEMO_CHAR_KEY : '',
+        profileId: (!isDemo && profile?.id) ? profile.id : '',
+        kind: isDemo ? 'demo' : kind,
+    });
+
     const applyChange = (focusTarget = null) => {
         saveSettings();
         if (!isDemo) onRerenderAll();
-        onSelectPreview(focusTarget || (isDemo ? DEMO_CHAR_KEY : displayName));
+        onSelectPreview(focusTarget || previewTarget());
     };
 
     const enSw = row.querySelector('.stbs-ch-en');
@@ -117,18 +124,18 @@ export function createProfileCard({
     const delBtn = row.querySelector('.stbs-ch-del');
     if (delBtn) bindSoftConfirm(delBtn, () => { deleteIdentityProfile(kind, profile.id); expandedSet.delete(cardKey); onRerenderAll(); if (onDeleted) onDeleted(); renderModalContent(); });
     const demoReset = row.querySelector('.stbs-ch-demo-reset');
-    if (demoReset) demoReset.onclick = (e) => { e.stopPropagation(); getSettings().demoProfile = createDemoCharacterOverride(); saveSettings(); onSelectPreview(DEMO_CHAR_KEY); };
+    if (demoReset) demoReset.onclick = (e) => { e.stopPropagation(); getSettings().demoProfile = createDemoCharacterOverride(); saveSettings(); onSelectPreview(previewTarget()); };
 
     row.querySelector('.stbs-ac-pal').onclick = (e) => { e.stopPropagation(); openCharPalettePicker({ title: `配色 · ${displayName}`, currentId: ov.paletteId || '', mode, onPick: (id) => { const t = ensureProfile(); t.paletteId = id || ''; applyChange(); } }); };
     row.querySelector('.stbs-ac-sty').onclick = (e) => { e.stopPropagation(); openCharStylePicker({ title: `样式 · ${displayName}`, currentId: ov.styleId || '', onPick: (id) => { const t = ensureProfile(); t.styleId = id || ''; applyChange(); } }); };
     row.querySelector('.stbs-ac-mot').onclick = (e) => { e.stopPropagation(); openCharMotionPicker({ title: `动效 · ${displayName}`, currentDialogue: ov.dialogueMotion || '', currentThought: ov.thoughtMotion || '', onSave: ({ dialogueMotion, thoughtMotion }) => { const t = ensureProfile(); t.dialogueMotion = dialogueMotion || ''; t.thoughtMotion = thoughtMotion || ''; applyChange(); } }); };
     row.querySelector('.stbs-ac-gen').onclick = (e) => { e.stopPropagation(); const ord = ['female', 'male', 'unknown', '']; const t = ensureProfile(); t.gender = ord[(ord.indexOf(t.gender || '') + 1) % ord.length]; applyChange(); };
     row.querySelector('.stbs-ac-side').onclick = (e) => { e.stopPropagation(); const t = ensureProfile(); t.alignSide = t.alignSide === '' ? 'left' : (t.alignSide === 'left' ? 'right' : ''); applyChange(); };
-    row.querySelector('.stbs-ac-alias').onclick = (e) => { e.stopPropagation(); expandedSet.add(cardKey); activeTabMap.set(cardKey, 'alias'); onSelectPreview(isDemo ? DEMO_CHAR_KEY : displayName); };
+    row.querySelector('.stbs-ac-alias').onclick = (e) => { e.stopPropagation(); expandedSet.add(cardKey); activeTabMap.set(cardKey, 'alias'); onSelectPreview(previewTarget()); };
 
     const toggleExp = () => {
         if (expandedSet.has(cardKey)) { expandedSet.delete(cardKey); renderModalContent(); }
-        else { expandedSet.add(cardKey); onSelectPreview(isDemo ? DEMO_CHAR_KEY : displayName); }
+        else { expandedSet.add(cardKey); onSelectPreview(previewTarget()); }
     };
     row.querySelector('.stbs-ch-exp').onclick = (e) => { e.stopPropagation(); toggleExp(); };
     row.querySelector('.stbs-char-head').onclick = (e) => { if (!e.target.closest('button, .stbs-toggle')) toggleExp(); };
@@ -152,8 +159,8 @@ export function createProfileCard({
         const doRename = () => {
             const nextName = renameInp.value.trim();
             if (!nextName || nextName === displayName) return;
-            if (isDemo) { ensureProfile().displayName = nextName; saveSettings(); renderModalContent(); }
-            else { const t = ensureProfile(); renameIdentityProfile(kind, t.id, nextName); onRerenderAll(); onSelectPreview(nextName); }
+            if (isDemo) { ensureProfile().displayName = nextName; saveSettings(); onSelectPreview({ name: nextName, key: DEMO_CHAR_KEY, profileId: '', kind: 'demo' }); }
+            else { const t = ensureProfile(); renameIdentityProfile(kind, t.id, nextName); onRerenderAll(); onSelectPreview({ name: nextName, key: '', profileId: t.id, kind }); }
         };
         detail.querySelector('.stbs-rename-save').onclick = doRename;
         renameInp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); doRename(); } };

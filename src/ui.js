@@ -2,7 +2,7 @@
  * ST-BubbleSkin v2.0.1 · 界面交互层
  */
 
-import { escapeHtml, normalizeName, detectHostThemeMode, sampleHostChatSurface, bindSoftConfirm } from './utils.js';
+import { escapeHtml, normalizeName, toHalfWidth, detectHostThemeMode, sampleHostChatSurface, bindSoftConfirm } from './utils.js';
 import {
     getSettings,
     saveSettings,
@@ -57,12 +57,13 @@ import { renderAiPromptsSub, selectPromptTask } from './ui-prompts.js';
 import { openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
 import { renderThoughtAvatarPicker, renderMoodDisplayPicker, renderNarrationStylePicker, renderScenePresetPicker, renderAlignModePicker, renderTypographyPickers } from './ui-visual-pickers.js';
 import { createAlignTracker } from './layout.js';
+import { getProfileById } from './profiles.js';
 import { syncPanelSkin } from './host-skin.js';
 import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 
-const APP_VERSION = 'v2.23.0';
+const APP_VERSION = 'v2.23.1';
 const DEFAULT_PREVIEW_SAMPLE = `窗外细雨轻叩玻璃，壁炉里的木柴发出细微的噼啪声。
 [[BUBBLE|type=对白|name=林晚（示例）|mood=温柔]]
 雨这么大，快进来烤烤火。正文里点我的头像或名字，就能直接换配色和样式。
@@ -160,8 +161,7 @@ let previewFocusStyleId = '';
 let previewFocusPaletteId = '';
 let previewFocusMotionId = '';
 let previewFocusChar = '';
-let previewActors = [DEMO_CHAR_KEY, DEMO_CHAR_2_KEY];
-let previewNextSlot = 0;
+let previewActors = [{ key: DEMO_CHAR_KEY, name: '', profileId: '', kind: 'demo' }, { key: DEMO_CHAR_2_KEY, name: '', profileId: '', kind: 'demo2' }];
 let paletteSearch = '';
 let paletteFilter = 'all'; // all | enabled | custom
 
@@ -549,8 +549,7 @@ export function openSettingsModal() {
         previewFocusPaletteId = '';
         previewFocusMotionId = '';
         previewFocusChar = '';
-        previewActors = [DEMO_CHAR_KEY, DEMO_CHAR_2_KEY];
-        previewNextSlot = 0;
+        previewActors = [{ key: DEMO_CHAR_KEY, name: '', profileId: '', kind: 'demo' }, { key: DEMO_CHAR_2_KEY, name: '', profileId: '', kind: 'demo2' }];
         renderModalContent();
     };
     modalOverlay.querySelectorAll('#stbs-canvas-filter .stbs-pill').forEach((btn) => {
@@ -718,14 +717,18 @@ function renderModalContent({ resetScroll = false } = {}) {
             const charProps = {
                 mode: eff,
                 previewFocusChar,
-                setPreviewChar: (name) => {
-                    previewFocusChar = name;
-                    if (!name) {
-                        previewActors = [DEMO_CHAR_KEY, DEMO_CHAR_2_KEY];
-                        previewNextSlot = 0;
-                    } else if (!previewActors.includes(name)) {
-                        previewActors[previewNextSlot] = name;
-                        previewNextSlot = (previewNextSlot + 1) % 2;
+                setPreviewChar: (target) => {
+                    const actor = (typeof target === 'object' && target)
+                        ? { key: target.key || '', name: target.name || '', profileId: target.profileId || '', kind: target.kind || 'character' }
+                        : { key: target === DEMO_CHAR_KEY ? DEMO_CHAR_KEY : '', name: target || '', profileId: '', kind: target === DEMO_CHAR_KEY ? 'demo' : 'character' };
+                    const actorUid = (a) => (a.key || a.profileId || a.name || '');
+                    previewFocusChar = actor.key || actor.name || '';
+                    if (!actorUid(actor)) {
+                        previewActors = [{ key: DEMO_CHAR_KEY, name: '', profileId: '', kind: 'demo' }, { key: DEMO_CHAR_2_KEY, name: '', profileId: '', kind: 'demo2' }];
+                    } else if (actorUid(previewActors[0]) === actorUid(actor)) {
+                        previewActors[0] = actor;
+                    } else {
+                        previewActors = [actor, previewActors[0]];
                     }
                     previewFocusStyleId = '';
                     previewFocusPaletteId = '';
@@ -882,13 +885,26 @@ function renderLiveCanvas() {
     swapBtn.style.display = 'none';
 
     const resolveActorSlot = (slotVal) => {
-        if (!slotVal || slotVal === DEMO_CHAR_KEY) return { name: demoDisplay, key: DEMO_CHAR_KEY };
-        if (slotVal === DEMO_CHAR_2_KEY) return { name: DEMO_CHAR_2_NAME, key: DEMO_CHAR_2_KEY };
-        return { name: slotVal, key: '' };
+        const key = typeof slotVal === 'string' ? slotVal : (slotVal?.key || '');
+        if (!slotVal || key === DEMO_CHAR_KEY) {
+            return { name: demoDisplay, key: DEMO_CHAR_KEY, profileOverride: null, pinnedProfileId: '', forceIsUser: false };
+        }
+        if (key === DEMO_CHAR_2_KEY) {
+            return { name: DEMO_CHAR_2_NAME, key: DEMO_CHAR_2_KEY, profileOverride: null, pinnedProfileId: '', forceIsUser: false };
+        }
+        const kind = slotVal.kind === 'user' ? 'user' : 'character';
+        const prof = slotVal.profileId ? getProfileById(kind, slotVal.profileId) : null;
+        return {
+            name: prof?.name || slotVal.name || demoDisplay,
+            key: '',
+            profileOverride: prof || null,
+            pinnedProfileId: prof?.id || slotVal.profileId || '',
+            forceIsUser: kind === 'user' ? true : null,
+        };
     };
     const slot0 = resolveActorSlot(previewActors[0]);
     const slot1 = resolveActorSlot(previewActors[1]);
-    const hasCustomActor = previewActors[0] !== DEMO_CHAR_KEY || previewActors[1] !== DEMO_CHAR_2_KEY;
+    const hasCustomActor = previewActors[0]?.key !== DEMO_CHAR_KEY || previewActors[1]?.key !== DEMO_CHAR_2_KEY;
     const focusPal = previewFocusPaletteId ? allPalettes.find((p) => p.id === previewFocusPaletteId) : null;
     const focusStyle = previewFocusStyleId ? allStyles.find((st) => st.id === previewFocusStyleId) : null;
     const focusMotion = previewFocusMotionId ? allMotions.find((mt) => mt.id === previewFocusMotionId) : null;
@@ -906,7 +922,11 @@ function renderLiveCanvas() {
         ? `预览 · ${tags.join(' / ')}`
         : (s.enabled ? `预览 · ${canvasMode === 'dark' ? '深色' : '浅色'}` : '预览（已停用）');
 
-    // 统一走真实规则解析器 + 真实对齐追踪器：双示例角色轮替替换、实时呈现所有样式与对齐模式
+    const normDemoTag = (str) => normalizeName(toHalfWidth(String(str || '')));
+    const demo1Tags = new Set([normDemoTag(DEMO_CHAR_NAME), normDemoTag(demoDisplay), normDemoTag('林晚')]);
+    const demo2Tags = new Set([normDemoTag(DEMO_CHAR_2_NAME), normDemoTag('沈砚')]);
+
+    // 统一走真实规则解析器 + 真实对齐追踪器：双示例角色轮替替换、完整呈现姓名/头像/样式/站位
     const rawSample = (s.previewSampleText && s.previewSampleText.trim()) ? s.previewSampleText : DEFAULT_PREVIEW_SAMPLE;
     const parsed = testParseText(rawSample, s.ruleGroups);
     const previewAlignTracker = createAlignTracker({ isPreview: true });
@@ -921,22 +941,17 @@ function renderLiveCanvas() {
         }
         if (previewFilter !== 'all' && item.type !== previewFilter) return;
         const rawNm = (item.name && item.name !== '未知') ? item.name.trim() : '';
-        let actorName = slot0.name;
-        let actorKey = slot0.key;
-        if (!rawNm || rawNm === DEMO_CHAR_NAME || rawNm === demoDisplay) {
-            actorName = slot0.name;
-            actorKey = slot0.key;
-        } else if (rawNm === DEMO_CHAR_2_NAME) {
-            actorName = slot1.name;
-            actorKey = slot1.key;
-        } else {
-            actorName = rawNm;
-            actorKey = '';
-        }
+        const rawTag = normDemoTag(rawNm);
+        let chosen = null;
+        if (!rawNm || demo1Tags.has(rawTag)) chosen = slot0;
+        else if (demo2Tags.has(rawTag)) chosen = slot1;
         const el = buildBubbleElement({
             type: item.type,
-            rawName: actorName,
-            overrideKey: actorKey,
+            rawName: chosen ? chosen.name : rawNm,
+            overrideKey: chosen ? chosen.key : '',
+            profileOverride: chosen ? chosen.profileOverride : null,
+            pinnedProfileId: chosen ? chosen.pinnedProfileId : '',
+            forceIsUser: chosen ? chosen.forceIsUser : null,
             rawMood: item.mood,
             bodyText: item.body,
             themeMode: canvasMode,
