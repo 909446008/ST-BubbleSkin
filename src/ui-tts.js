@@ -94,10 +94,8 @@ export function renderTtsSettingsCard(container, { rerenderAll, notify }) {
             engCfg.querySelector('#stbs-tts-key').onchange = (e) => { t.apiKey = e.target.value.trim(); saveSettings(); };
         } else if (t.engine === 'http_template') {
             engCfg.innerHTML = `
-                <div class="stbs-grid-2" style="gap:8px;">
-                    <label class="stbs-field"><span>请求方式</span><select class="stbs-select" id="stbs-tts-hm"><option value="GET" ${t.httpMethod === 'GET' ? 'selected' : ''}>GET</option><option value="POST" ${t.httpMethod === 'POST' ? 'selected' : ''}>POST</option></select></label>
-                    <label class="stbs-field"><span>URL 模板</span><input class="stbs-input" id="stbs-tts-hu" placeholder="https://example.com/tts?text={{text}}&voice={{voice}}" value="${escapeHtml(t.httpTemplateUrl)}" /></label>
-                </div>
+                <label class="stbs-field"><span>请求方式</span><select class="stbs-select" id="stbs-tts-hm"><option value="GET" ${t.httpMethod === 'GET' ? 'selected' : ''}>GET</option><option value="POST" ${t.httpMethod === 'POST' ? 'selected' : ''}>POST</option></select></label>
+                <label class="stbs-field" style="margin-top:6px;"><span>URL 模板池（每行一个，自动轮询）</span><textarea class="stbs-textarea" id="stbs-tts-hu" rows="2" placeholder="https://example.com/tts?text={{text}}&voice={{voice}}">${escapeHtml(t.httpTemplateUrl)}</textarea></label>
                 ${t.httpMethod === 'POST' ? `<label class="stbs-field" style="margin-top:6px;"><span>JSON Body 模板</span><input class="stbs-input" id="stbs-tts-hb" value="${escapeHtml(t.httpTemplateBody)}" /></label>` : ''}
             `;
             engCfg.querySelector('#stbs-tts-hm').onchange = (e) => { t.httpMethod = e.target.value; saveSettings(); renderEngCfg(); };

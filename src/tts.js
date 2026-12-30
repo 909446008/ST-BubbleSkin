@@ -25,7 +25,9 @@ export const MALE_VOICES = [
 export const ALL_TTS_VOICES = [...FEMALE_VOICES, ...MALE_VOICES];
 
 const audioCache = new Map(); // cacheKey -> objectUrl
+const inflightFetches = new Map(); // cacheKey -> Promise<objectUrl>
 const MAX_CACHE = 40;
+let httpPoolCursor = 0;
 let queue = [];
 let playing = false;
 let currentAudio = null;
@@ -122,25 +124,61 @@ async function fetchOpenAiEdgeAudio(text, voice, prosody) {
 
 async function fetchHttpTemplateAudio(text, voice, prosody) {
     const t = getTtsConfig();
-    const rawUrl = String(t.httpTemplateUrl || '').trim();
-    if (!rawUrl) throw new Error('未配置自定义免费站地址');
+    const urls = String(t.httpTemplateUrl || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    if (urls.length === 0) throw new Error('未配置自定义免费站地址');
     const fill = (tpl, encode = false) => String(tpl || '')
         .replace(/\{\{text\}\}/g, encode ? encodeURIComponent(text) : text)
         .replace(/\{\{voice\}\}/g, encode ? encodeURIComponent(voice) : voice)
         .replace(/\{\{rate\}\}/g, encode ? encodeURIComponent(prosody.rateStr) : prosody.rateStr)
         .replace(/\{\{pitch\}\}/g, encode ? encodeURIComponent(prosody.pitchStr) : prosody.pitchStr);
-    const url = fill(rawUrl, true);
     const method = (t.httpMethod || 'GET').toUpperCase() === 'POST' ? 'POST' : 'GET';
-    const opts = { method };
-    if (method === 'POST') {
-        opts.headers = { 'Content-Type': 'application/json' };
-        opts.body = fill(t.httpTemplateBody, false);
+    const startIdx = httpPoolCursor % urls.length;
+    httpPoolCursor = (httpPoolCursor + 1) % urls.length;
+    let lastErr = new Error('无可用节点');
+    for (let i = 0; i < urls.length; i++) {
+        const tplUrl = urls[(startIdx + i) % urls.length];
+        try {
+            const url = fill(tplUrl, true);
+            const opts = { method };
+            if (method === 'POST') {
+                opts.headers = { 'Content-Type': 'application/json' };
+                opts.body = fill(t.httpTemplateBody, false);
+            }
+            const res = await fetch(url, opts);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const blob = await res.blob();
+            if (!blob || blob.size < 200) throw new Error('音频数据为空');
+            return URL.createObjectURL(blob);
+        } catch (err) {
+            lastErr = err;
+        }
     }
-    const res = await fetch(url, opts);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const blob = await res.blob();
-    if (!blob || blob.size < 200) throw new Error('音频数据为空');
-    return URL.createObjectURL(blob);
+    throw lastErr;
+}
+
+function getOrFetchAudio(item) {
+    const cleanText = String(item.text || '').replace(/\s+/g, ' ').trim().slice(0, 800);
+    if (!cleanText) return Promise.resolve('');
+    const t = getTtsConfig();
+    if (t.engine === 'browser') return Promise.resolve('');
+    const voice = resolveVoiceForSpeaker(item);
+    const prosody = calcProsody(item);
+    const cacheKey = `${t.engine}|${t.apiUrl}|${t.httpTemplateUrl}|${voice}|${prosody.rateStr}|${prosody.pitchStr}|${cleanText}`;
+    if (audioCache.has(cacheKey)) return Promise.resolve(audioCache.get(cacheKey));
+    if (inflightFetches.has(cacheKey)) return inflightFetches.get(cacheKey);
+    const task = (t.engine === 'http_template'
+        ? fetchHttpTemplateAudio(cleanText, voice, prosody)
+        : fetchOpenAiEdgeAudio(cleanText, voice, prosody)
+    ).then((url) => {
+        putCache(cacheKey, url);
+        inflightFetches.delete(cacheKey);
+        return url;
+    }).catch((err) => {
+        inflightFetches.delete(cacheKey);
+        throw err;
+    });
+    inflightFetches.set(cacheKey, task);
+    return task;
 }
 
 function playBrowserSpeech(text, voiceId, gender, prosody) {
@@ -188,7 +226,6 @@ async function executeOne(item, reqId) {
     const t = getTtsConfig();
     const voice = resolveVoiceForSpeaker(item);
     const prosody = calcProsody(item);
-    const cacheKey = `${t.engine}|${t.apiUrl}|${t.httpTemplateUrl}|${voice}|${prosody.rateStr}|${prosody.pitchStr}|${cleanText}`;
 
     if (typeof item.onStart === 'function') item.onStart();
     try {
@@ -196,14 +233,10 @@ async function executeOne(item, reqId) {
             await playBrowserSpeech(cleanText, voice, item.gender, prosody);
             return;
         }
-        let url = audioCache.get(cacheKey);
-        if (!url) {
-            url = t.engine === 'http_template'
-                ? await fetchHttpTemplateAudio(cleanText, voice, prosody)
-                : await fetchOpenAiEdgeAudio(cleanText, voice, prosody);
-            putCache(cacheKey, url);
-        }
-        if (reqId !== currentReqId) return;
+        const url = await getOrFetchAudio(item);
+        if (reqId !== currentReqId || !url) return;
+        // 播本句时后台并发预取下一句，实现连播 0 间隔无缝衔接
+        if (queue.length > 0) getOrFetchAudio(queue[0]).catch(() => {});
         await playAudioUrl(url, prosody.volume, reqId);
     } catch (err) {
         if (reqId !== currentReqId) return;

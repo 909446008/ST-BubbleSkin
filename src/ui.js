@@ -64,7 +64,7 @@ import { renderRemotePaletteBrowser, renderRemoteStyleBrowser } from './ui-remot
 import { renderRulesPromptSub, renderRulesSingleGroupSub, renderRulesBlockAndTestSub } from './ui-rules.js';
 import { renderTtsSettingsCard } from './ui-tts.js';
 
-const APP_VERSION = 'v2.29.0';
+const APP_VERSION = 'v2.29.1';
 
 const MAIN_TABS = [
     {
