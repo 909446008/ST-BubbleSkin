@@ -381,7 +381,8 @@ export function sampleHostChatSurface({ force = false } = {}) {
             }
         }
 
-        const primaryBg = res.drawerBgRgba || res.bgRgba;
+        const gradFirstColor = res.wallBgImage ? parseColor((res.wallBgImage.match(/rgba?\([^)]+\)|#[0-9a-f]{3,6}/i) || [])[0] || '') : null;
+        const primaryBg = res.drawerBgRgba || res.bgRgba || (res.wallBgCss ? parseColor(res.wallBgCss) : null) || gradFirstColor;
         if (res.textRgba && res.textRgba.a >= 0.5 && primaryBg && primaryBg.a < 0.72) {
             res.mode = relativeLuminance(res.textRgba) > 0.42 ? 'dark' : 'light';
         } else if (primaryBg && primaryBg.a >= 0.35) {

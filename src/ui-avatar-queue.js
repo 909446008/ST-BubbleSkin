@@ -81,7 +81,7 @@ export function renderAvatarQueueSub(body, { notify, renderModalContent }) {
     const stopAllBtn = card.querySelector('#stbs-aq-stop-all');
     if (stopAllBtn) stopAllBtn.onclick = () => abortAllAvatarTasks();
     const clrBtn = card.querySelector('#stbs-aq-clear');
-    if (clrBtn) bindSoftConfirm(clrBtn, () => clearCompletedAvatarTasks());
+    if (clrBtn) bindSoftConfirm(clrBtn, () => { expandedIds.clear(); clearCompletedAvatarTasks(); });
 
     const listEl = card.querySelector('#stbs-aq-list');
     if (filtered.length === 0) {
@@ -149,7 +149,7 @@ export function renderAvatarQueueSub(body, { notify, renderModalContent }) {
         const retryBtn = row.querySelector('.stbs-aq-retry');
         if (retryBtn) retryBtn.onclick = () => retryAvatarTask(it.id);
         const rerollBtn = row.querySelector('.stbs-aq-reroll');
-        if (rerollBtn) rerollBtn.onclick = () => retryAvatarTask(it.id, { keepImage: true });
+        if (rerollBtn) rerollBtn.onclick = () => { expandedIds.delete(it.id); retryAvatarTask(it.id, { keepImage: true }); };
         const cancelBtn = row.querySelector('.stbs-aq-cancel');
         if (cancelBtn) cancelBtn.onclick = () => cancelAvatarTask(it.id);
         const delBtn = row.querySelector('.stbs-aq-del');
