@@ -85,9 +85,18 @@ export function enqueueAvatarTasks(items = []) {
         batchHasError = false;
     }
     const created = [];
+    // 同一目标（角色 + 槽位）已有排队/运行中的任务时，跳过重复入队，防止连点生成同一张。
+    const activeKeys = new Set(
+        records
+            .filter((r) => r.status === 'queued' || r.status === 'running')
+            .map((r) => `${r.targetKind || 'character'}|${r.targetNorm || ''}|${r.slotId || '__main__'}`),
+    );
     // 新入队任务按添加顺序依次执行，显示时最新在前
     for (let i = 0; i < items.length; i++) {
         const it = items[i];
+        const taskKey = `${it.targetKind || 'character'}|${it.targetNorm || ''}|${it.slotId || '__main__'}`;
+        if (activeKeys.has(taskKey)) continue;
+        activeKeys.add(taskKey);
         const prof = getImageProfileById(it.profileId || '');
         const task = {
             id: uid(),
@@ -284,7 +293,7 @@ export function abortAllAvatarTasks() {
 export function retryAvatarTask(taskId) {
     const src = records.find((r) => r.id === taskId);
     if (!src) return null;
-    return enqueueAvatarTasks([{
+    const retried = enqueueAvatarTasks([{
         targetKind: src.targetKind,
         targetProfileId: src.targetProfileId,
         targetNorm: src.targetNorm,
@@ -302,6 +311,15 @@ export function retryAvatarTask(taskId) {
         autoReadContext: src.autoReadContext,
         moodName: src.moodName,
     }])[0] || null;
+    // 重试成功入队后，移除原失败/终止记录，避免同一条一直留在列表里被反复点击重试，
+    // 导致同一情绪被重复生成多次。
+    if (retried) {
+        const idx = records.findIndex((r) => r.id === taskId);
+        if (idx >= 0) records.splice(idx, 1);
+        saveQueueRecords(records);
+        emit('retry-replaced');
+    }
+    return retried;
 }
 
 export function removeAvatarTask(taskId) {
