@@ -8,7 +8,7 @@
 
 const CLOUD_DIR = 'stbs';
 const LIST_PREFIX = 'stbs_';
-const EXTS = ['webp', 'png', 'jpg', 'jpeg'];
+const EXTS = ['webp', 'png', 'jpg', 'jpeg', 'webm', 'mp3', 'ogg', 'wav'];
 const MAX_CONCURRENT = 2;
 const inflight = new Map();
 const queue = [];

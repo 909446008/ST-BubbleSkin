@@ -353,17 +353,17 @@ function b64ToBlob(b64, type = 'image/webp') {
 export async function exportAvatarSetBundle(id, { withImages = true } = {}) {
     const set = getAvatarSet(id);
     if (!set) throw new Error('套系不存在');
-    const store = await import('./avatar-store.js');
+    const avatarStore = await import('./avatar-store.js');
     const refs = Array.from(new Set((set.entries || []).map((e) => e.ref).filter(Boolean)));
     const images = {};
     let skippedRemote = 0;
     let missingLocal = 0;
     if (withImages) {
         for (const ref of refs) {
-            if (!store.isIdbRef(ref)) { skippedRemote += 1; continue; }
-            const blob = await store.getAvatarBlob(ref).catch(() => null);
+            if (!avatarStore.isIdbRef(ref)) { skippedRemote += 1; continue; }
+            const blob = await avatarStore.getAvatarBlob(ref).catch(() => null);
             if (!blob) { missingLocal += 1; continue; }
-            images[store.idbRefToKey(ref)] = { type: blob.type || 'image/webp', data: await blobToB64(blob) };
+            images[avatarStore.idbRefToKey(ref)] = { type: blob.type || 'image/webp', data: await blobToB64(blob) };
         }
     }
     return {
@@ -401,31 +401,31 @@ export async function importAvatarSetBundle(raw, { scope = 'global' } = {}) {
         if (total > 30 * 1024 * 1024) throw new Error('图片总量超过 30 MB');
         decoded.push([key, blob]);
     }
-    const store = await import('./avatar-store.js');
+    const avatarStore = await import('./avatar-store.js');
     const keyMap = {};
     const written = [];
     try {
         for (const [key, blob] of decoded) {
             const newKey = `${key}_imp_${Date.now().toString(36)}`;
-            await store.saveAvatarBlob(newKey, blob);
+            await avatarStore.saveAvatarBlob(newKey, blob);
             written.push(newKey);
             keyMap[key] = `idb://${newKey}`;
         }
     } catch (err) {
-        for (const k of written) await store.deleteAvatarBlob(`idb://${k}`).catch(() => {});
+        for (const k of written) await avatarStore.deleteAvatarBlob(`idb://${k}`).catch(() => {});
         throw new Error(`写入图片失败：${err?.message || err}`);
     }
     const entries = raw.entries.map((e) => {
         let ref = e.ref || '';
-        if (store.isIdbRef(ref)) {
-            const k = store.idbRefToKey(ref);
+        if (avatarStore.isIdbRef(ref)) {
+            const k = avatarStore.idbRefToKey(ref);
             if (keyMap[k]) ref = keyMap[k];
             else return null;
         }
         return { name: String(e.name || '').trim(), slotId: String(e.slotId || ''), ref };
     }).filter((e) => e.name && e.ref);
     if (entries.length === 0) {
-        for (const k of written) await store.deleteAvatarBlob(`idb://${k}`).catch(() => {});
+        for (const k of written) await avatarStore.deleteAvatarBlob(`idb://${k}`).catch(() => {});
         throw new Error('套系内没有可用的头像');
     }
     const set = {
@@ -440,7 +440,12 @@ export async function importAvatarSetBundle(raw, { scope = 'global' } = {}) {
         createdAt: Date.now(),
         updatedAt: Date.now(),
     };
-    store().unshift(set);
-    saveSettings();
+    try {
+        store().unshift(set);
+        saveSettings();
+    } catch (err) {
+        for (const k of written) await avatarStore.deleteAvatarBlob(`idb://${k}`).catch(() => {});
+        throw new Error(`写入套系失败：${err?.message || err}`);
+    }
     return set;
 }
