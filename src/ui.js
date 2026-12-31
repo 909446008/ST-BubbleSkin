@@ -59,7 +59,7 @@ import { renderTtsSettingsCard } from './ui-tts.js';
 import { getTtsConfig } from './tts.js';
 import { renderAvatarSetsSub, openAvatarSetsTab } from './ui-avatar-sets.js';
 
-const APP_VERSION = 'v2.33.2';
+const APP_VERSION = 'v2.33.3';
 
 const MAIN_TABS = [
     {
