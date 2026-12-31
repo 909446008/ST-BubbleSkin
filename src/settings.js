@@ -195,6 +195,8 @@ export function createDefaultRuleGroups() {
 export function createDefaultSettings() {
     return {
         enabled: true,
+        /** 云端镜像登记表：精确文件名 → key，随 extensionSettings 跨设备同步 */
+        cloudMirrorIds: { files: {}, orphans: [] },
         /** 主题模式：兼容保留 themeMode，同时支持独立的自动开关与手动日/夜偏好 */
         themeMode: 'auto',
         themeManual: 'dark',

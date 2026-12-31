@@ -1,0 +1,93 @@
+/**
+ * ST-BubbleSkin · 云端镜像登记表
+ * 酒馆 /api/files/list 只列 files 根目录，不递归子目录，无法枚举 stbs/；
+ * 记录 key → 精确云端文件名，随 extensionSettings 跨设备同步，供列举、精确删除与清空使用。
+ */
+
+import { getSettings, saveSettings } from './settings.js';
+
+const MAX_ENTRIES = 4000;
+const MAX_ORPHANS = 2000;
+
+function getReg() {
+    const s = getSettings();
+    if (!s.cloudMirrorIds || typeof s.cloudMirrorIds !== 'object' || Array.isArray(s.cloudMirrorIds)) {
+        s.cloudMirrorIds = { files: {}, orphans: [] };
+    }
+    const r = s.cloudMirrorIds;
+    if (!r.files || typeof r.files !== 'object' || Array.isArray(r.files)) r.files = {};
+    if (!Array.isArray(r.orphans)) r.orphans = [];
+    return r;
+}
+
+function persist() {
+    try { saveSettings(); } catch { /* 不阻塞镜像流程 */ }
+}
+
+export function markMirrored(key, name) {
+    if (!key || !name) return;
+    const r = getReg();
+    let changed = false;
+    for (const n of Object.keys(r.files)) {
+        if (r.files[n] === key && n !== name) { delete r.files[n]; changed = true; }
+    }
+    if (!Object.prototype.hasOwnProperty.call(r.files, name)) {
+        r.files[name] = key;
+        changed = true;
+    }
+    const oi = r.orphans.indexOf(name);
+    if (oi >= 0) { r.orphans.splice(oi, 1); changed = true; }
+
+    const names = Object.keys(r.files);
+    if (names.length > MAX_ENTRIES) {
+        for (const n of names.slice(0, names.length - MAX_ENTRIES)) {
+            delete r.files[n];
+            r.orphans.push(n);
+            changed = true;
+        }
+        if (r.orphans.length > MAX_ORPHANS) r.orphans.splice(0, r.orphans.length - MAX_ORPHANS);
+    }
+    if (changed) persist();
+}
+
+export function getMirroredEntries() {
+    const r = getReg();
+    return Object.keys(r.files).map((name) => ({ name, key: r.files[name] }));
+}
+
+export function getMirroredFileNames() {
+    return Object.keys(getReg().files);
+}
+
+export function getOrphanNames() {
+    return [...getReg().orphans];
+}
+
+export function unmarkMirrorByName(name) {
+    const r = getReg();
+    let changed = false;
+    if (Object.prototype.hasOwnProperty.call(r.files, name)) {
+        delete r.files[name];
+        changed = true;
+    }
+    const oi = r.orphans.indexOf(name);
+    if (oi >= 0) { r.orphans.splice(oi, 1); changed = true; }
+    if (changed) persist();
+}
+
+export function unmarkMirrored(key) {
+    const r = getReg();
+    let changed = false;
+    for (const n of Object.keys(r.files)) {
+        if (r.files[n] === key) { delete r.files[n]; changed = true; }
+    }
+    if (changed) persist();
+}
+
+export function clearMirrorRegistry() {
+    const r = getReg();
+    if (!Object.keys(r.files).length && !r.orphans.length) return;
+    r.files = {};
+    r.orphans = [];
+    persist();
+}
