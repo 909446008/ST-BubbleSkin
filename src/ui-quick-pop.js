@@ -190,8 +190,8 @@ function openQuickPopover(bubble, rect, displayName, norm, { getEffectiveThemeMo
     const setsCur = pop.querySelector('#stbs-qp-sets-cur');
     const paintSetsCur = () => {
         import('./avatar-sets.js').then(({ getActiveAvatarSetIdFor, listAvatarSetsFor }) => {
-            const mine = listAvatarSetsFor(displayName);
-            const cur = mine.find((s) => s.id === getActiveAvatarSetIdFor(displayName));
+            const mine = listAvatarSetsFor(norm);
+            const cur = mine.find((s) => s.id === getActiveAvatarSetIdFor(norm));
             setsCur.textContent = mine.length ? `${mine.length} 套` : '暂无';
             if (cur) setsCur.textContent += ` · ${cur.name}`;
         });

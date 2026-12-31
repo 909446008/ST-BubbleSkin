@@ -244,14 +244,14 @@ export async function listAllStoredAvatars() {
         // 本地缺失但云端存在的头像也纳入列表（换设备后头像库仍可见，点开时自动回源）
         try {
             const mod = await import('./cloud-mirror.js');
-            const cloud = await mod.listCloudKeys();
+            const cloud = await mod.listCloudEntries();
             const localKeys = new Set(items.map((x) => x.key));
             const parseKey = (name) => {
                 const m = String(name).match(/^stbs_(.+)_([a-z0-9]+)\.[a-z0-9]+$/);
                 return m ? m[1] : '';
             };
-            for (const name of cloud) {
-                const k = parseKey(name);
+            for (const entry of cloud) {
+                const k = entry.key || parseKey(entry.name);
                 if (!k || localKeys.has(k)) continue;
                 items.push({ key: k, ref: `idb://${k}`, size: 0, type: 'image/webp', cloudOnly: true });
                 localKeys.add(k);
@@ -343,6 +343,17 @@ export function collectUsedAvatarRefs(settings) {
     }
     for (const u of Object.values(settings?.moodWordIcons || {})) {
         if (isIdbRef(u)) used.add(u);
+    }
+    // 套系条目与「恢复自动」快照里的图同样属于用户资产，不能被清理当成孤儿
+    for (const set of (settings?.avatarSets || [])) {
+        for (const e of (set?.entries || [])) {
+            if (isIdbRef(e?.ref)) used.add(e.ref);
+        }
+    }
+    for (const snap of Object.values(settings?.avatarSetMeta?.restoreByName || {})) {
+        for (const slot of Object.values(snap?.slots || {})) {
+            if (isIdbRef(slot?.original)) used.add(slot.original);
+        }
     }
     return used;
 }

@@ -23,6 +23,7 @@ import {
     setAvatarSetEntry,
     applyAvatarSet,
     getActiveAvatarSetIds,
+    getActiveAvatarSetUserCount,
     getActiveAvatarSetIdFor,
     detachAvatarSetFor,
     getAvatarSetCoverage,
@@ -141,7 +142,7 @@ export function renderAvatarSetsSub(body, { notify, onRerenderAll, renderModalCo
         <div class="stbs-avset-grid" id="stbs-as-grid"></div>
         <div class="stbs-avset-empty" id="stbs-as-empty" style="display:none;">
             <div>还没有套系</div>
-            <div class="stbs-muted">把当前头像保存为一套，换画风时一键切换</div>
+            <div class="stbs-muted">保存当前头像，一键换画风</div>
         </div>
         <div class="stbs-avset-onlinebar"><button type="button" class="stbs-btn stbs-btn-sm" id="stbs-as-online" style="display:none;">在线套系</button><span class="stbs-muted" id="stbs-as-online-status"></span></div>
         <div id="stbs-as-online-slot"></div>
@@ -155,6 +156,7 @@ export function renderAvatarSetsSub(body, { notify, onRerenderAll, renderModalCo
     visible.forEach((set) => {
         const cov = getAvatarSetCoverage(set);
         const isActive = activeIds.has(set.id);
+        const activeCount = getActiveAvatarSetUserCount(set.id);
         const missing = cov.missingChars.length;
         const el = document.createElement('div');
         el.className = `stbs-avset-item ${isActive ? 'is-active' : ''}`;
@@ -162,11 +164,11 @@ export function renderAvatarSetsSub(body, { notify, onRerenderAll, renderModalCo
             <div class="stbs-avset-cover"></div>
             <div class="stbs-avset-info">
                 <div class="stbs-avset-name" title="${escapeHtml(set.name)}">${escapeHtml(set.name)}</div>
-                <div class="stbs-avset-meta">${cov.charCount} 角色 · ${cov.slotCount} 槽位${missing ? ` · <span class="stbs-avset-miss">缺 ${missing} 角色</span>` : ''}</div>
+                <div class="stbs-avset-meta">${cov.charCount} 角色 · ${cov.slotCount} 槽位${activeCount ? ` · ${activeCount} 个角色在用` : ''}${missing ? ` · <span class="stbs-avset-miss">缺 ${missing} 角色</span>` : ''}</div>
                 <div class="stbs-avset-tags">${(set.tags || []).map((t) => `<span>${escapeHtml(t)}</span>`).join('')}${set.scope === 'global' ? '<span class="is-scope">全局</span>' : ''}${set.source === 'imported' ? '<span class="is-scope">导入</span>' : ''}</div>
             </div>
             <div class="stbs-avset-actions">
-                <button type="button" class="stbs-btn stbs-btn-sm ${isActive ? '' : 'stbs-btn-primary'} stbs-as-use" ${isActive ? 'disabled' : ''}>${isActive ? '使用中' : '使用'}</button>
+                <button type="button" class="stbs-btn stbs-btn-sm ${isActive ? '' : 'stbs-btn-primary'} stbs-as-use">${isActive ? '使用中' : '使用'}</button>
                 <button type="button" class="stbs-avset-more" title="更多操作">⋯</button>
             </div>
         `;
@@ -265,7 +267,8 @@ function openItemMenu(anchor, set, deps) {
             try {
                 const bundle = await exportAvatarSetBundle(set.id);
                 downloadJson(`${set.name}.avatarset.json`, bundle);
-                deps.notify('已导出', 'success');
+                const skipped = (bundle.skippedRemote || 0) + (bundle.missingLocal || 0);
+                deps.notify(skipped ? `已导出，${skipped} 张未打包` : '已导出', skipped ? 'warning' : 'success');
             } catch (err) { deps.notify(`导出失败：${err.message}`, 'error'); }
         } else if (act === 'del') {
             deleteAvatarSet(set.id);
@@ -287,7 +290,7 @@ function renderEditor(body, { notify, onRerenderAll, renderModalContent }) {
         if (!byName.has(e.name)) byName.set(e.name, []);
         byName.get(e.name).push(e);
     }
-    const profiles = [...getProfilesList('character'), ...getProfilesList('user')].filter((p) => p && p.enabled !== false);
+    const profiles = getProfilesList('character').filter((p) => p && p.enabled !== false);
     const inSet = new Set(Array.from(byName.keys()).map((n) => normalizeName(n)));
     const addable = profiles.filter((p) => !inSet.has(normalizeName(p.name)));
 
@@ -382,6 +385,7 @@ function renderEditor(body, { notify, onRerenderAll, renderModalContent }) {
             if (!prof) { notify('当前卡里没有这个角色，无法生成', 'warning'); return; }
             const pid = (getSettings().imageProfiles || [])[0]?.id || '';
             enqueueAvatarTasks(slotIds.map((sid) => ({
+                avatarSetId: set.id,
                 targetKind: 'character', targetProfileId: prof.id || '', targetNorm: nkey, targetName: prof.name,
                 slotId: sid, slotLabel: slotDefs.find((x) => x.id === sid)?.name || sid,
                 autoPlace: true, alsoSetMain: sid === '__main__', profileId: pid, prompt: '', aiWriteIfEmpty: true,
@@ -420,9 +424,10 @@ function openSlotActions(anchor, { set, name, slotId, slotName, ref, notify, onR
         if (act === 'pick') {
             openAvatarLibraryDialog({ notify, onPick: (picked) => { setAvatarSetEntry(set.id, name, slotId, picked); renderModalContent(); } });
         } else if (act === 'gen') {
-            const prof = [...getProfilesList('character'), ...getProfilesList('user')].find((p) => normalizeName(p.name) === normalizeName(name));
+            const prof = getProfilesList('character').find((p) => normalizeName(p.name) === normalizeName(name));
             if (!prof) { notify('当前卡里没有这个角色，无法生成', 'warning'); return; }
             enqueueAvatarTasks([{
+                avatarSetId: set.id,
                 targetKind: 'character', targetProfileId: prof.id || '', targetNorm: normalizeName(name), targetName: prof.name,
                 slotId, slotLabel: slotName, autoPlace: true, alsoSetMain: slotId === '__main__',
                 profileId: (getSettings().imageProfiles || [])[0]?.id || '', prompt: '', aiWriteIfEmpty: true, moodName: slotName,
@@ -438,8 +443,9 @@ function openSlotActions(anchor, { set, name, slotId, slotName, ref, notify, onR
 /* ======================= 正文快捷浮层（供 ui-quick-pop 调用） ======================= */
 
 export function renderQuickSetList(container, { norm, displayName, kind = 'character', notify, onRerenderAll, onOpenSetsTab }) {
-    const sets = listAvatarSetsFor(displayName);
-    const active = getActiveAvatarSetIdFor(displayName);
+    const target = norm || displayName;
+    const sets = listAvatarSetsFor(target);
+    const active = getActiveAvatarSetIdFor(target);
     container.innerHTML = `
         <div class="stbs-qs-head">头像套系</div>
         ${sets.length ? sets.map((s) => `
@@ -462,7 +468,7 @@ export function renderQuickSetList(container, { norm, displayName, kind = 'chara
         el.onclick = (ev) => {
             // 阻止冒泡：重绘后原按钮脱离 DOM，全局 click 监听会误判为外部点击而关闭浮层
             ev.stopPropagation();
-            const r = applyAvatarSet(s.id, { onlyName: displayName, onlyKind: kind });
+            const r = applyAvatarSet(s.id, { onlyName: target, onlyKind: kind });
             onRerenderAll();
             notify(r.applied ? `已切换到「${s.name}」` : '这套里没有这个角色', r.applied ? 'success' : 'warning');
             refresh();
@@ -475,7 +481,7 @@ export function renderQuickSetList(container, { norm, displayName, kind = 'chara
             defaultName: `${displayName} · 套系`,
             onSubmit: ({ name, tags, scope }) => {
                 try {
-                    const set = saveAsAvatarSet({ name, tags, scope, names: [displayName] });
+                    const set = saveAsAvatarSet({ name, tags, scope, names: [target] });
                     notify(`已保存「${set.name}」`, 'success');
                     refresh();
                 } catch (err) { notify(err.message, 'error'); return false; }
@@ -483,6 +489,6 @@ export function renderQuickSetList(container, { norm, displayName, kind = 'chara
         });
     };
     const detachBtn = container.querySelector('[data-act="detach"]');
-    if (detachBtn) detachBtn.onclick = (ev) => { ev.stopPropagation(); detachAvatarSetFor(displayName); onRerenderAll(); notify('已恢复自动外观'); refresh(); };
+    if (detachBtn) detachBtn.onclick = (ev) => { ev.stopPropagation(); detachAvatarSetFor(target); onRerenderAll(); notify('已恢复自动外观'); refresh(); };
     container.querySelector('[data-act="manage"]').onclick = (ev) => { ev.stopPropagation(); onOpenSetsTab?.(); };
 }

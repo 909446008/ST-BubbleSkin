@@ -1,10 +1,10 @@
 /**
  * ST-BubbleSkin · 角色行「套系」就地浮层：存为套系 + 切换套系 + 恢复自动，不离开角色页
  */
-import { escapeHtml } from './utils.js';
+import { escapeHtml, normalizeName } from './utils.js';
 import { resolveIdbAvatarUrl, isIdbRef } from './avatar-store.js';
 import { getMoodBuckets } from './palettes.js';
-import { listAvatarSetsFor, getAvatarSetCoverRef, getAvatarSetCoverage, saveAsAvatarSet, applyAvatarSet, getActiveAvatarSetIdFor, detachAvatarSetFor } from './avatar-sets.js';
+import { listAvatarSetsFor, getAvatarSetCoverRef, saveAsAvatarSet, applyAvatarSet, getActiveAvatarSetIdFor, detachAvatarSetFor } from './avatar-sets.js';
 import { openNameDialog } from './ui-avatar-sets.js';
 
 let popEl = null;
@@ -21,10 +21,11 @@ function cover(el, ref) {
     else apply(ref);
 }
 
-export function openCharSetsPopover(anchor, { displayName, kind = 'character', notify, onRerenderAll, onOpenSetsTab }) {
+export function openCharSetsPopover(anchor, { norm, displayName, kind = 'character', notify, onRerenderAll, onOpenSetsTab }) {
     closeSetsPopover();
-    const sets = listAvatarSetsFor(displayName);
-    const active = getActiveAvatarSetIdFor(displayName);
+    const target = norm || displayName;
+    const sets = listAvatarSetsFor(target);
+    const active = getActiveAvatarSetIdFor(target);
     const buckets = getMoodBuckets();
     const pop = document.createElement('div');
     pop.id = 'stbs-char-sets-pop';
@@ -36,8 +37,7 @@ export function openCharSetsPopover(anchor, { displayName, kind = 'character', n
         </div>
         <div class="stbs-cs-list">
             ${sets.length ? sets.map((s) => {
-                const cov = getAvatarSetCoverage(s);
-                const mine = (s.entries || []).filter((e) => e.name === displayName).length;
+                const mine = (s.entries || []).filter((e) => normalizeName(e.name) === normalizeName(target)).length;
                 return `
                 <button type="button" class="stbs-cs-item ${s.id === active ? 'is-active' : ''}" data-sid="${escapeHtml(s.id)}">
                     <span class="stbs-cs-cover"></span>
@@ -64,14 +64,14 @@ export function openCharSetsPopover(anchor, { displayName, kind = 'character', n
     pop.style.left = `${Math.round(left)}px`;
     pop.style.top = `${Math.round(top)}px`;
 
-    const refresh = () => openCharSetsPopover(anchor, { displayName, kind, notify, onRerenderAll, onOpenSetsTab });
+    const refresh = () => openCharSetsPopover(anchor, { norm, displayName, kind, notify, onRerenderAll, onOpenSetsTab });
     pop.querySelector('.stbs-cs-close').onclick = closeSetsPopover;
     pop.querySelectorAll('.stbs-cs-item').forEach((el) => {
         const s = sets.find((x) => x.id === el.dataset.sid);
         if (s) cover(el.querySelector('.stbs-cs-cover'), getAvatarSetCoverRef(s));
         el.onclick = (ev) => {
             ev.stopPropagation();
-            const res = applyAvatarSet(s.id, { onlyName: displayName, onlyKind: kind });
+            const res = applyAvatarSet(s.id, { onlyName: target, onlyKind: kind });
             onRerenderAll();
             notify(res.applied ? `已切换到「${s.name}」` : '这套里没有这个角色', res.applied ? 'success' : 'warning');
             refresh();
@@ -84,7 +84,7 @@ export function openCharSetsPopover(anchor, { displayName, kind = 'character', n
             defaultName: `${displayName} · 套系`,
             onSubmit: ({ name, tags, scope }) => {
                 try {
-                    const set = saveAsAvatarSet({ name, tags, scope, names: [displayName] });
+                    const set = saveAsAvatarSet({ name, tags, scope, names: [target] });
                     notify(`已保存「${set.name}」`, 'success');
                     onRerenderAll();
                     refresh();
@@ -93,7 +93,7 @@ export function openCharSetsPopover(anchor, { displayName, kind = 'character', n
         });
     };
     const det = pop.querySelector('[data-act="detach"]');
-    if (det) det.onclick = (ev) => { ev.stopPropagation(); detachAvatarSetFor(displayName); onRerenderAll(); notify('已恢复自动外观'); refresh(); };
+    if (det) det.onclick = (ev) => { ev.stopPropagation(); detachAvatarSetFor(target); onRerenderAll(); notify('已恢复自动外观'); refresh(); };
     pop.querySelector('[data-act="manage"]').onclick = (ev) => { ev.stopPropagation(); closeSetsPopover(); onOpenSetsTab?.(displayName); };
 
     setTimeout(() => {

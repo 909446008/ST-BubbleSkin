@@ -145,7 +145,7 @@ export function createProfileCard({
     row.querySelector('.stbs-ac-side').onclick = (e) => { e.stopPropagation(); const t = ensureProfile(); t.alignSide = t.alignSide === '' ? 'left' : (t.alignSide === 'left' ? 'right' : ''); applyChange(); };
     row.querySelector('.stbs-ac-alias').onclick = (e) => { e.stopPropagation(); expandedSet.add(cardKey); activeTabMap.set(cardKey, 'alias'); onSelectPreview(previewTarget()); };
     const setsBtn = row.querySelector('.stbs-ac-sets');
-    if (setsBtn) setsBtn.onclick = (e) => { e.stopPropagation(); openCharSetsPopover(setsBtn, { displayName, kind, notify, onRerenderAll, onOpenSetsTab }); };
+    if (setsBtn) setsBtn.onclick = (e) => { e.stopPropagation(); openCharSetsPopover(setsBtn, { norm: displayName, displayName, kind, notify, onRerenderAll, onOpenSetsTab }); };
 
     const toggleExp = () => {
         if (expandedSet.has(cardKey)) { expandedSet.delete(cardKey); renderModalContent(); }
