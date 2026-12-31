@@ -37,6 +37,10 @@
 
 .stbs-bubble.stbs-theme-light {
     --stbs-heart-ring: #ffffff;
+    /* 浅色兜底：配色包或情绪桶未命中时，胶囊仍保持深字浅底，避免落到深色默认变量导致白底淡字 */
+    --stbs-mood-bg: rgba(120, 104, 80, 0.12);
+    --stbs-mood-border: rgba(120, 104, 80, 0.40);
+    --stbs-mood-text: #4a3f2e;
 }
 
 /* 流式生成中：禁用入场动画防止重绘闪烁 */
