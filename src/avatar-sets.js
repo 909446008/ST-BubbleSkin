@@ -444,6 +444,11 @@ export async function importAvatarSetBundle(raw, { scope = 'global' } = {}) {
         store().unshift(set);
         saveSettings();
     } catch (err) {
+        try {
+            const list = store();
+            const idx = list.indexOf(set);
+            if (idx >= 0) list.splice(idx, 1);
+        } catch { /* ignore */ }
         for (const k of written) await avatarStore.deleteAvatarBlob(`idb://${k}`).catch(() => {});
         throw new Error(`写入套系失败：${err?.message || err}`);
     }

@@ -18,6 +18,19 @@ let syncedAt = 0;
 const SYNC_TTL = 12 * 60 * 60 * 1000;
 
 const ALLOWED_TYPES = ['image/', 'audio/', 'video/', 'application/octet-stream'];
+const FETCH_TIMEOUT_MS = 30000;
+
+/** 带超时的 fetch：避免单个请求挂死永久占用上传并发槽（MAX_CONCURRENT = 2） */
+async function fetchWithTimeout(url, options = {}) {
+    if (typeof AbortController !== 'function') return fetch(url, options);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    try {
+        return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+}
 
 function ctx() {
     const c = (typeof globalThis !== 'undefined' ? globalThis.SillyTavern?.getContext?.() : null)
@@ -74,7 +87,7 @@ async function uploadOne(key, blob) {
     const name = cloudFileNameFor(key, extOf(blob));
     const data = await blobToBase64(blob);
     if (!data) return null;
-    const res = await fetch('/api/files/upload', {
+    const res = await fetchWithTimeout('/api/files/upload', {
         method: 'POST',
         headers: headers(true),
         body: JSON.stringify({ name: `${CLOUD_DIR}/${name}`, data }),
@@ -122,7 +135,7 @@ function candidatePaths(name) {
 async function verifyExisting(paths) {
     if (!paths.length) return [];
     try {
-        const res = await fetch('/api/files/verify', {
+        const res = await fetchWithTimeout('/api/files/verify', {
             method: 'POST',
             headers: headers(true),
             body: JSON.stringify({ urls: paths }),
@@ -138,7 +151,7 @@ async function verifyExisting(paths) {
 
 async function deletePath(path) {
     try {
-        const res = await fetch('/api/files/delete', {
+        const res = await fetchWithTimeout('/api/files/delete', {
             method: 'POST',
             headers: headers(true),
             body: JSON.stringify({ path }),
@@ -194,7 +207,7 @@ export async function listCloudKeys() {
     if (syncedKeys && Date.now() - syncedAt < SYNC_TTL) return Array.from(syncedKeys);
     let set = new Set((await registry()).getMirroredFileNames());
     try {
-        const res = await fetch('/api/files/list', {
+        const res = await fetchWithTimeout('/api/files/list', {
             method: 'POST',
             headers: headers(true),
             body: JSON.stringify({ prefix: '' }),
@@ -229,11 +242,13 @@ export async function fetchFromCloud(key) {
     const names = [...new Set([...known, ...EXTS.map((ext) => cloudFileNameFor(key, ext))])];
     for (const name of names) {
         try {
-            const res = await fetch(`/user/files/${CLOUD_DIR}/${name}`, { cache: 'no-store' });
+            const res = await fetchWithTimeout(`/user/files/${CLOUD_DIR}/${name}`, { cache: 'no-store' });
             if (!res.ok) continue;
             const blob = await res.blob();
             if (isAllowedBlob(blob)) return blob;
-        } catch { /* try next */ }
+        } catch (err) { /* try next */
+            if (err?.name === 'AbortError') break; // 当前回源请求已超时，不再逐个扩展名空等
+        }
     }
     return null;
 }
@@ -246,7 +261,7 @@ export function cloudUrlFor(key, ext = 'webp') {
 export async function listCloudEntries() {
     const entries = (await registry()).getMirroredEntries();
     try {
-        const res = await fetch('/api/files/list', {
+        const res = await fetchWithTimeout('/api/files/list', {
             method: 'POST',
             headers: headers(true),
             body: JSON.stringify({ prefix: '' }),
