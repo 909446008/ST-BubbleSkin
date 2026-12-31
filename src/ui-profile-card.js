@@ -46,6 +46,7 @@ export function createProfileCard({
     onDeleted,
     onOpenQueueTab = null,
     onOpenSetsTab = null,
+    onOpenAvatarStation = null,
     notify,
     onRerenderAll,
     renderModalContent,
@@ -70,6 +71,9 @@ export function createProfileCard({
 
     const row = document.createElement('div');
     row.className = `stbs-char-card stbs-char-row ${isPreviewing ? 'is-previewing' : ''} ${!enabled ? 'is-disabled' : ''}`;
+    row.dataset.charName = displayName;
+    row.dataset.charNorm = isDemo ? demoKey : normalizeName(displayName);
+    row.dataset.charKind = isDemo ? 'demo' : kind;
     row.innerHTML = `
         <div class="stbs-char-head">
             <span class="stbs-toggle stbs-ch-en ${enabled ? 'on' : ''}" role="switch" aria-checked="${enabled}" title="${enabled ? '已启用' : '已停用'}"></span>
@@ -183,6 +187,25 @@ export function createProfileCard({
 
         const pane = detail.querySelector('.stbs-char-pane');
         if (curTab === 'avatar') {
+            if (typeof onOpenAvatarStation === 'function') {
+                const stationBar = document.createElement('div');
+                stationBar.className = 'stbs-av-station-bar';
+                stationBar.innerHTML = '<span class="stbs-muted">可在独立浮窗里边调边看预览</span><button type="button" class="stbs-btn stbs-btn-sm stbs-av-station-open">打开头像工位</button>';
+                stationBar.querySelector('.stbs-av-station-open').onclick = () => {
+                    onOpenAvatarStation({
+                        toolKind: 'avatar-station',
+                        target: isDemo ? (demoKey === DEMO_CHAR_2_KEY ? 'demo2' : 'demo1') : (profile?.id || ('char-' + normalizeName(displayName))),
+                        title: isDemo ? (ov.displayName || displayName) : displayName,
+                        kind: isDemo ? 'demo' : kind,
+                        profile: ov,
+                        norm: isDemo ? demoKey : normalizeName(displayName),
+                        displayName,
+                        genderText: (ov.gender || gInfo.gender) === 'female' ? '女性' : ((ov.gender || gInfo.gender) === 'male' ? '男性' : '未知'),
+                        ensureOv: ensureProfile,
+                    });
+                };
+                pane.appendChild(stationBar);
+            }
             renderCharacterAvatarSection(pane, {
                 kind: isDemo ? 'demo' : kind,
                 profile: ov,

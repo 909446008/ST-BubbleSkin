@@ -10,16 +10,19 @@ import { generateFormatAndRulesWithAI, applyFormatBundleRules, copyTextToClipboa
 import { testParseText, buildBubbleElement } from './parser.js';
 import { emitBridgeEvent } from './bridge.js';
 import { injectFormatPromptToWorldInfo, injectFormatPromptToAuthorNote } from './format-inject.js';
+import { getDraft, setDraft, clearDraft, LEGACY_DRAFT_KEYS } from './draft-registry.js';
+import { getOverlayRoot } from './overlay-root.js';
 
-let aiStyleDraft = null;
-let aiPaletteDrafts = [];
-let aiFormatDraft = null;
+const STYLE_DRAFT_KEY = LEGACY_DRAFT_KEYS.style;
+const PALETTE_DRAFT_KEY = LEGACY_DRAFT_KEYS.palettes;
+const FORMAT_DRAFT_KEY = LEGACY_DRAFT_KEYS.format;
 
-export function getAiStyleDraft() { return aiStyleDraft; }
+export function getAiStyleDraft(instanceKey = STYLE_DRAFT_KEY) { return getDraft(instanceKey, 'style'); }
 
-export function renderInlineAiStyleCard(slot, { createAiStatusBanner, onSwapPalette, onPreviewChanged, onSaved, onClose, notify }) {
+export function renderInlineAiStyleCard(slot, { createAiStatusBanner, onSwapPalette, onPreviewChanged, onSaved, onClose, notify, draftKey = STYLE_DRAFT_KEY }) {
     const card = document.createElement('div');
     card.className = 'stbs-card stbs-ai-inline-card';
+    const styleDraft = getDraft(draftKey, 'style');
     card.innerHTML = `
         <div class="stbs-card-title">
             <span>AI 生成样式</span>
@@ -31,8 +34,8 @@ export function renderInlineAiStyleCard(slot, { createAiStatusBanner, onSwapPale
             <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-as-gen-req">生成</button>
             <button type="button" class="stbs-btn" id="stbs-as-gen-rand">随机生成</button>
         </div>
-        <div id="stbs-as-status" class="stbs-muted">${aiStyleDraft ? `${escapeHtml(aiStyleDraft.name)} · ${escapeHtml(aiStyleDraft.desc)}` : ''}</div>
-        <div id="stbs-as-actions" style="display:${aiStyleDraft ? 'flex' : 'none'}; gap:8px; flex-wrap:wrap;">
+        <div id="stbs-as-status" class="stbs-muted">${styleDraft ? `${escapeHtml(styleDraft.name)} · ${escapeHtml(styleDraft.desc)}` : ''}</div>
+        <div id="stbs-as-actions" style="display:${styleDraft ? 'flex' : 'none'}; gap:8px; flex-wrap:wrap;">
             <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-as-save">保存样式</button>
             <button type="button" class="stbs-btn" id="stbs-as-swap">换配色</button>
             <button type="button" class="stbs-btn" id="stbs-as-clear">放弃</button>
@@ -48,8 +51,9 @@ export function renderInlineAiStyleCard(slot, { createAiStatusBanner, onSwapPale
         const req = isRandom ? '' : card.querySelector('#stbs-as-req').value;
         statusEl.textContent = '生成中…';
         try {
-            aiStyleDraft = await generateStyleWithAI({ requirement: req });
-            statusEl.textContent = `${aiStyleDraft.name} · ${aiStyleDraft.desc}`;
+            const generated = await generateStyleWithAI({ requirement: req });
+            setDraft(draftKey, 'style', generated);
+            statusEl.textContent = `${generated.name} · ${generated.desc}`;
             actEl.style.display = 'flex';
             onPreviewChanged?.();
         } catch (err) {
@@ -60,18 +64,19 @@ export function renderInlineAiStyleCard(slot, { createAiStatusBanner, onSwapPale
     card.querySelector('#stbs-as-gen-req').onclick = () => runGen(false);
     card.querySelector('#stbs-as-gen-rand').onclick = () => runGen(true);
     card.querySelector('#stbs-as-swap').onclick = () => onSwapPalette?.();
-    card.querySelector('#stbs-as-clear').onclick = () => { aiStyleDraft = null; injectCustomStylesCss(); onPreviewChanged?.(); onClose?.(); };
+    card.querySelector('#stbs-as-clear').onclick = () => { clearDraft(draftKey, 'style'); injectCustomStylesCss(); onPreviewChanged?.(); onClose?.(); };
     card.querySelector('#stbs-as-save').onclick = () => {
-        if (!aiStyleDraft) return;
-        const saved = saveCustomStyleRecipe(aiStyleDraft);
-        aiStyleDraft = null;
+        const draft = getDraft(draftKey, 'style');
+        if (!draft) return;
+        const saved = saveCustomStyleRecipe(draft);
+        clearDraft(draftKey, 'style');
         emitBridgeEvent('palettes_changed', { styleId: saved.id });
         onSaved?.(saved);
         notify(`已保存样式：${saved.name}`, 'success');
     };
 }
 
-export function renderInlineAiPaletteCard(slot, { effMode, createAiStatusBanner, onImported, onClose, notify }) {
+export function renderInlineAiPaletteCard(slot, { effMode, createAiStatusBanner, onImported, onClose, notify, draftKey = PALETTE_DRAFT_KEY }) {
     const card = document.createElement('div');
     card.className = 'stbs-card stbs-ai-inline-card';
     card.innerHTML = `
@@ -99,9 +104,10 @@ export function renderInlineAiPaletteCard(slot, { effMode, createAiStatusBanner,
     const listEl = card.querySelector('#stbs-ap-preview-list');
 
     const paintDrafts = () => {
-        if (!aiPaletteDrafts?.length) { resWrap.style.display = 'none'; return; }
+        const drafts = getDraft(draftKey, 'palettes') || [];
+        if (!drafts.length) { resWrap.style.display = 'none'; return; }
         listEl.innerHTML = '';
-        aiPaletteDrafts.forEach((p, idx) => {
+        drafts.forEach((p, idx) => {
             const c = p[effMode] || p.dark;
             const box = document.createElement('div');
             box.className = 'stbs-preview-stage';
@@ -121,8 +127,10 @@ export function renderInlineAiPaletteCard(slot, { effMode, createAiStatusBanner,
     const runGen = async (isRandom) => {
         statusEl.textContent = '生成中…'; resWrap.style.display = 'none';
         try {
-            aiPaletteDrafts = await generatePalettesWithAI({ requirement: isRandom ? '' : card.querySelector('#stbs-ap-req').value, count: 3 });
-            statusEl.textContent = `已生成 ${aiPaletteDrafts.length} 套配色`;
+            const generated = await generatePalettesWithAI({ requirement: isRandom ? '' : card.querySelector('#stbs-ap-req').value, count: 3 });
+            const drafts = Array.isArray(generated) ? generated : [];
+            setDraft(draftKey, 'palettes', drafts);
+            statusEl.textContent = `已生成 ${drafts.length} 套配色`;
             paintDrafts();
         } catch (err) { statusEl.textContent = `生成失败：${err.message}`; }
     };
@@ -131,12 +139,13 @@ export function renderInlineAiPaletteCard(slot, { effMode, createAiStatusBanner,
     card.querySelector('#stbs-ap-gen-rand').onclick = () => runGen(true);
     card.querySelector('#stbs-ap-save-sel').onclick = () => {
         const picked = [];
-        listEl.querySelectorAll('.stbs-ap-chk:checked').forEach((chk) => { const p = aiPaletteDrafts[Number(chk.dataset.idx)]; if (p) picked.push(p); });
+        const drafts = getDraft(draftKey, 'palettes') || [];
+        listEl.querySelectorAll('.stbs-ap-chk:checked').forEach((chk) => { const p = drafts[Number(chk.dataset.idx)]; if (p) picked.push(p); });
         if (!picked.length) return notify('请至少选择一项', 'warning');
         const cur = getSettings();
         if (!Array.isArray(cur.customPalettes)) cur.customPalettes = [];
         picked.forEach((p) => { const i = cur.customPalettes.findIndex((x) => x.id === p.id); if (i >= 0) cur.customPalettes[i] = p; else cur.customPalettes.push(p); });
-        aiPaletteDrafts = [];
+        clearDraft(draftKey, 'palettes');
         saveSettings();
         emitBridgeEvent('palettes_changed', { count: picked.length });
         onImported?.(picked.length);
@@ -144,7 +153,7 @@ export function renderInlineAiPaletteCard(slot, { effMode, createAiStatusBanner,
     };
 }
 
-export function renderInlineAiFormatCard(slot, { effMode, createAiStatusBanner, onApplied, onClose, notify, onApplyPrompt }) {
+export function renderInlineAiFormatCard(slot, { effMode, createAiStatusBanner, onApplied, onClose, notify, onApplyPrompt, draftKey = FORMAT_DRAFT_KEY }) {
     const card = document.createElement('div');
     card.className = 'stbs-card stbs-ai-inline-card';
     card.innerHTML = `
@@ -180,9 +189,10 @@ export function renderInlineAiFormatCard(slot, { effMode, createAiStatusBanner, 
     const bubblePreview = card.querySelector('#stbs-fa-bubble-preview');
 
     const paintDraft = () => {
-        if (!aiFormatDraft) { resultWrap.style.display = 'none'; return; }
-        card.querySelector('#stbs-fa-title').textContent = aiFormatDraft.title;
-        promptTa.value = aiFormatDraft.promptText;
+        const draft = getDraft(draftKey, 'format');
+        if (!draft) { resultWrap.style.display = 'none'; return; }
+        card.querySelector('#stbs-fa-title').textContent = draft.title;
+        promptTa.value = draft.promptText;
         rulesPreview.innerHTML = '';
         const show = (tag, r) => {
             const row = document.createElement('div');
@@ -190,11 +200,11 @@ export function renderInlineAiFormatCard(slot, { effMode, createAiStatusBanner, 
             row.textContent = r.pattern ? `[${tag}] ${r.name} · ${r.pattern}` : `[${tag}] ${r.name} · ${r.openPattern} / ${r.closePattern}`;
             rulesPreview.appendChild(row);
         };
-        aiFormatDraft.blockRules.forEach((r) => show('块', r));
-        aiFormatDraft.dialogueRules.forEach((r) => show('对白', r));
-        aiFormatDraft.thoughtRules.forEach((r) => show('心声', r));
+        draft.blockRules.forEach((r) => show('块', r));
+        draft.dialogueRules.forEach((r) => show('对白', r));
+        draft.thoughtRules.forEach((r) => show('心声', r));
         bubblePreview.innerHTML = '';
-        const parsed = testParseText(aiFormatDraft.sampleOutput, { blockRules: aiFormatDraft.blockRules, dialogueRules: aiFormatDraft.dialogueRules, thoughtRules: aiFormatDraft.thoughtRules });
+        const parsed = testParseText(draft.sampleOutput, { blockRules: draft.blockRules, dialogueRules: draft.dialogueRules, thoughtRules: draft.thoughtRules });
         let hits = 0;
         parsed.forEach((item) => {
             if (item.kind === 'narration') {
@@ -212,7 +222,7 @@ export function renderInlineAiFormatCard(slot, { effMode, createAiStatusBanner, 
     card.querySelector('#stbs-fa-close').onclick = () => onClose?.();
     card.querySelector('#stbs-fa-gen').onclick = async () => {
         statusEl.textContent = '生成中…'; resultWrap.style.display = 'none';
-        try { aiFormatDraft = await generateFormatAndRulesWithAI({ requirement: card.querySelector('#stbs-fa-req').value }); paintDraft(); }
+        try { const generated = await generateFormatAndRulesWithAI({ requirement: card.querySelector('#stbs-fa-req').value }); setDraft(draftKey, 'format', generated); paintDraft(); }
         catch (err) { statusEl.textContent = `生成失败：${err.message}`; }
     };
     card.querySelector('#stbs-fa-copy-only').onclick = async () => {
@@ -220,11 +230,12 @@ export function renderInlineAiFormatCard(slot, { effMode, createAiStatusBanner, 
         notify(ok ? '已复制' : '复制失败', ok ? 'success' : 'warning');
     };
     card.querySelector('#stbs-fa-apply-copy').onclick = async () => {
-        if (!aiFormatDraft) return;
-        const added = applyFormatBundleRules(aiFormatDraft);
+        const draft = getDraft(draftKey, 'format');
+        if (!draft) return;
+        const added = applyFormatBundleRules(draft);
         const copied = await copyTextToClipboard(promptTa.value);
         onApplyPrompt?.(promptTa.value.trim());
-        aiFormatDraft = null;
+        clearDraft(draftKey, 'format');
         onApplied?.();
         notify(copied ? `已添加 ${added} 条规则并复制提示词` : `已添加 ${added} 条规则`, 'success');
     };
@@ -243,7 +254,7 @@ export function renderInlineAiFormatCard(slot, { effMode, createAiStatusBanner, 
             const r = injectBtn.getBoundingClientRect();
             menu.style.top = `${Math.min(window.innerHeight - 170, r.bottom + 6)}px`;
             menu.style.left = `${Math.max(8, Math.min(window.innerWidth - 230, r.left))}px`;
-            document.body.appendChild(menu);
+            getOverlayRoot().appendChild(menu);
             const close = (ev) => { if (!menu.contains(ev.target) && ev.target !== injectBtn) { menu.remove(); document.removeEventListener('pointerdown', close, true); } };
             document.addEventListener('pointerdown', close, true);
             menu.onclick = async (e) => {

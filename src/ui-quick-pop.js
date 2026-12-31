@@ -31,6 +31,8 @@ export function bindQuickPopoverTrigger(deps) {    if (bound) return;
         }
         const trigger = e.target.closest?.('.stbs-avatar, .stbs-name');
         if (!trigger) return;
+        // 工作台内经壁纸/预览气泡触发时不弹聊天气泡快调（点气泡定位角色卡在 P1b 接入）
+        if (trigger.closest('#stbs-workbench-root')) return;
         if (trigger.closest('#stbs-modal')) {
             if (trigger.classList.contains('stbs-avatar') && trigger.closest('.stbs-canvas-body')) {
                 const bbl = trigger.closest('.stbs-bubble');

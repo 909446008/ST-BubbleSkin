@@ -223,12 +223,13 @@ export async function deleteAvatarBlob(ref) {
 export async function listAllStoredAvatars() {
     try {
         const db = await openDb();
-        const items = await new Promise((resolve, reject) => {
+        const items = [];
+        await new Promise((resolve, reject) => {
             const tx = db.transaction(STORE_NAME, 'readonly');
             const req = tx.objectStore(STORE_NAME).openCursor();
             req.onsuccess = () => {
                 const cursor = req.result;
-                if (!cursor) { resolve(items); return; }
+                if (!cursor) { resolve(); return; }
                 const key = String(cursor.key);
                 const val = cursor.value;
                 items.push({

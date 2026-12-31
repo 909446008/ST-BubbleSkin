@@ -9,6 +9,7 @@ import { getSettings, saveSettings, restoreStandardRuleOnly, DEFAULT_BLOCK_DIALO
 import { getDynamicDefaultFormatPrompt, getEffectiveFormatPrompt, setFormatPromptOverride, isCustomFormatPrompt, copyTextToClipboard } from './prompt-studio.js';
 import { compileHumanTemplateToRule } from './parser.js';
 import { renderPromptStitchPanel } from './ui-prompt-stitch.js';
+import { getOverlayRoot } from './overlay-root.js';
 import { injectFormatPromptToWorldInfo, injectFormatPromptToAuthorNote, removeFormatPromptFromWorldInfo, removeFormatPromptFromAuthorNote, getFormatInjectStatus } from './format-inject.js';
 
 let promptSubMode = 'standard';
@@ -232,7 +233,7 @@ export function renderRulesPromptSub(body, deps) {
         const r = injectBtn.getBoundingClientRect();
         menu.style.top = `${Math.min(window.innerHeight - 170, r.bottom + 6)}px`;
         menu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
-        document.body.appendChild(menu);
+        getOverlayRoot().appendChild(menu);
         const close = (ev) => { if (!menu.contains(ev.target) && ev.target !== injectBtn) { menu.remove(); document.removeEventListener('pointerdown', close, true); } };
         document.addEventListener('pointerdown', close, true);
         menu.onclick = async (e) => {

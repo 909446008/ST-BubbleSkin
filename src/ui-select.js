@@ -5,6 +5,7 @@
  */
 
 import { escapeHtml } from './utils.js';
+import { getOverlayRoot } from './overlay-root.js';
 
 const CHEV_SVG = '<svg class="stbs-csel-chev" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 
@@ -53,7 +54,7 @@ function openPortalMenu(sel, triggerBtn) {
                 ${opts.map((o) => `<button type="button" class="stbs-csel-opt ${o.value === curVal ? 'active' : ''}" data-val="${escapeHtml(o.value)}" ${o.disabled ? 'disabled' : ''}><span>${escapeHtml(o.label)}</span>${o.value === curVal ? '<i>✓</i>' : ''}</button>`).join('')}
             </div>
         `;
-    document.body.appendChild(portal);
+    getOverlayRoot().appendChild(portal);
     triggerBtn.classList.add('is-open');
 
     const cleanup = () => {

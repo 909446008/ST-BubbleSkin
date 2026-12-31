@@ -5,6 +5,7 @@
 import { escapeHtml, shouldIgnoreEscClose } from './utils.js';
 import { getAllPalettes, getEnabledPalettes, getAllStyles, getEnabledStyles } from './palettes.js';
 import { getAllMotions } from './motion.js';
+import { getOverlayRoot } from './overlay-root.js';
 
 function pickDifferentRandom(pool, excludeId = '') {
     if (!Array.isArray(pool) || pool.length === 0) return null;
@@ -52,7 +53,7 @@ function mountPickerModal(title, bodyHtml, widthPx = 360) {
         ${bodyHtml}
     `;
     mask.appendChild(card);
-    document.body.appendChild(mask);
+    getOverlayRoot().appendChild(mask);
 
     const close = () => { mask.remove(); document.removeEventListener('keydown', onEsc); };
     const onEsc = (e) => { if (!shouldIgnoreEscClose(e)) close(); };

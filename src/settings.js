@@ -3,6 +3,7 @@
  */
 
 import { deepClone } from './utils.js';
+import { emit } from './view-bus.js';
 
 export const EXTENSION_KEY = 'st_bubble_skin';
 const LOCAL_FALLBACK_KEY = 'ST_BubbleSkin_Settings_v1';
@@ -583,6 +584,7 @@ export function saveSettings() {
         if (safeCopy.tts && typeof safeCopy.tts === 'object') safeCopy.tts.apiKey = '';
         localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(safeCopy));
     } catch { /* ignore quota */ }
+    emit('config:changed', { domains: ['all'], source: 'saveSettings' });
 }
 
 /**

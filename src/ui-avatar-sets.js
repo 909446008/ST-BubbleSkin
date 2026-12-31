@@ -7,6 +7,7 @@ import { getSettings } from './settings.js';
 import { getMoodBuckets } from './palettes.js';
 import { getProfilesList } from './profiles.js';
 import { normalizeName } from './utils.js';
+import { getOverlayRoot } from './overlay-root.js';
 import { resolveIdbAvatarUrl, isIdbRef } from './avatar-store.js';
 import { openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
 import { enqueueAvatarTasks } from './avatar-queue.js';
@@ -42,6 +43,10 @@ let editingExpanded = new Set();
 export function openAvatarSetsTab({ focus = '' } = {}) {
     if (focus) { focusName = focus; filterScope = 'all'; }
     return { main: 'sets', sub: 'list' };
+}
+
+export function setAvatarSetsFocus(name = '') {
+    focusName = String(name || '');
 }
 
 function setCoverThumb(el, ref) {
@@ -80,7 +85,7 @@ export function openNameDialog({ title = '保存套系', defaultName = '', tags 
             </div>
         </div>
     `;
-    document.body.appendChild(mask);
+    getOverlayRoot().appendChild(mask);
     const chosen = new Set(tags);
     const row = mask.querySelector('.stbs-avset-tagrow');
     const paint = () => {
@@ -248,7 +253,7 @@ function openItemMenu(anchor, set, deps) {
     const r = anchor.getBoundingClientRect();
     menu.style.top = `${Math.min(window.innerHeight - 200, r.bottom + 4)}px`;
     menu.style.left = `${Math.max(8, Math.min(window.innerWidth - 180, r.right - 170))}px`;
-    document.body.appendChild(menu);
+    getOverlayRoot().appendChild(menu);
     const close = (ev) => { if (!menu.contains(ev.target)) { menu.remove(); document.removeEventListener('pointerdown', close, true); } };
     document.addEventListener('pointerdown', close, true);
     menu.onclick = async (e) => {
@@ -414,7 +419,7 @@ function openSlotActions(anchor, { set, name, slotId, slotName, ref, notify, onR
     const r = anchor.getBoundingClientRect();
     menu.style.top = `${Math.min(window.innerHeight - 170, r.bottom + 4)}px`;
     menu.style.left = `${Math.max(8, Math.min(window.innerWidth - 230, r.left))}px`;
-    document.body.appendChild(menu);
+    getOverlayRoot().appendChild(menu);
     const close = (ev) => { if (!menu.contains(ev.target)) { menu.remove(); document.removeEventListener('pointerdown', close, true); } };
     document.addEventListener('pointerdown', close, true);
     menu.onclick = (e) => {

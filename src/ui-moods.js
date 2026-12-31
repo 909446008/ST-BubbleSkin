@@ -4,6 +4,7 @@
 
 import { escapeHtml, bindSoftConfirm } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
+import { getOverlayRoot } from './overlay-root.js';
 import {
     MOOD_SHAPES,
     getMoodBuckets,
@@ -203,7 +204,7 @@ export function renderCharsMoodSub(body, { mode, notify, onRerenderAll, renderMo
                 <div class="stbs-mmap-chips" id="stbs-mm-grid"></div>
             </div>
         `;
-        document.body.appendChild(mask);
+        getOverlayRoot().appendChild(mask);
         const close = () => { mask.remove(); document.removeEventListener('keydown', onEsc); };
         const onEsc = (e) => { if (e.key === 'Escape') close(); };
         document.addEventListener('keydown', onEsc);

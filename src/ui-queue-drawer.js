@@ -3,6 +3,7 @@
  */
 
 import { renderAvatarQueueSub, patchAvatarQueueRowsInPlace } from './ui-avatar-queue.js';
+import { getOverlayRoot } from './overlay-root.js';
 
 let drawerMask = null;
 let escHandler = null;
@@ -55,7 +56,7 @@ export function openQueueDrawer({ notify = () => {} } = {}) {
             <div class="stbs-qdrawer-body" id="stbs-qdrawer-body"></div>
         </div>
     `;
-    document.body.appendChild(drawerMask);
+    getOverlayRoot().appendChild(drawerMask);
     drawerMask.addEventListener('click', (e) => { if (e.target === drawerMask) closeQueueDrawer(); });
     drawerMask.querySelector('#stbs-qdrawer-close').onclick = closeQueueDrawer;
     escHandler = (e) => {

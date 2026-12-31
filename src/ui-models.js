@@ -16,10 +16,19 @@ import {
 let editingProfileId = '';
 let lastTestMap = {};
 
-export function renderAiModelHubSub(body, { notify, renderModalContent }) {
+export function getEditingAiProfileId() { return editingProfileId; }
+
+/**
+ * profileId 可选：传入且命中现有方案时按该方案读取/编辑并同步当前方案；
+ * 缺省（或未命中）回退模块级 editingProfileId，保持旧面板行为。
+ */
+export function renderAiModelHubSub(body, { notify, renderModalContent, profileId } = {}) {
     const s = getSettings();
     const profiles = getAiProfiles();
-    if (!editingProfileId || !profiles.some((p) => p.id === editingProfileId)) {
+    const requestedId = typeof profileId === 'string' && profileId ? profileId : '';
+    if (requestedId && profiles.some((p) => p.id === requestedId)) {
+        editingProfileId = requestedId;
+    } else if (!editingProfileId || !profiles.some((p) => p.id === editingProfileId)) {
         editingProfileId = s.aiDefaultProfileId || profiles[0].id;
     }
     const cur = profiles.find((p) => p.id === editingProfileId) || profiles[0];

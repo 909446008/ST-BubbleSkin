@@ -23,6 +23,14 @@ export function selectPromptTask(taskId) {
     }
 }
 
+export function getActivePromptSelection() {
+    return { taskId: activePromptTask, subId: activeAvatarSub };
+}
+
+export function setActivePromptSub(subId) {
+    if (subId) activeAvatarSub = subId;
+}
+
 export function renderAiPromptsSub(body, { notify, renderModalContent }) {
     const taskMeta = PROMPT_TASKS.find((t) => t.id === activePromptTask) || PROMPT_TASKS[0];
     activePromptTask = taskMeta.id;

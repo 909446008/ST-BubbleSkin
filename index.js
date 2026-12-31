@@ -22,11 +22,12 @@ import { syncMotionRootClasses, resolveBubbleMotion } from './src/motion.js';
 import { createAlignTracker, resetSessionSpeakerSides } from './src/layout.js';
 import { renderMessageElement } from './src/parser.js';
 import { initUI, syncUITheme } from './src/ui.js';
+import { setHostStreaming } from './src/ui-wallpaper-preview.js';
 import { installBubbleSkinBridge, emitBridgeEvent } from './src/bridge.js';
 import { getTtsConfig, speakNow, enqueueSpeak, stopSpeak } from './src/tts.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.33.6';
+const ASSET_VERSION = '2.33.7';
 let hostThemeObserver = null;
 let hostMediaQuery = null;
 let hostMediaListener = null;
@@ -581,10 +582,14 @@ function bindHostEvents() {
         });
     }
     if (eventTypes.STREAM_TOKEN_RECEIVED) {
-        eventSource.on(eventTypes.STREAM_TOKEN_RECEIVED, scheduleStreamRender);
+        eventSource.on(eventTypes.STREAM_TOKEN_RECEIVED, (...args) => {
+            setHostStreaming(true);
+            scheduleStreamRender(...args);
+        });
     }
     if (eventTypes.GENERATION_ENDED) {
         eventSource.on(eventTypes.GENERATION_ENDED, () => {
+            setHostStreaming(false);
             if (streamTimer) {
                 clearTimeout(streamTimer);
                 streamTimer = null;

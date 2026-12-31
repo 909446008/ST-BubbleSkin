@@ -4,6 +4,7 @@
 
 import { escapeHtml, shouldIgnoreEscClose } from './utils.js';
 import { saveStickerBlob } from './avatar-store.js';
+import { getOverlayRoot } from './overlay-root.js';
 import {
     ICONIFY_COLLECTIONS,
     QUICK_OFFLINE_ICONS,
@@ -50,7 +51,7 @@ export function openMoodIconPicker({ currentIcon = '', title = '选择图标', o
         </div>
     `;
     mask.appendChild(card);
-    document.body.appendChild(mask);
+    getOverlayRoot().appendChild(mask);
 
     const close = () => {
         mask.remove();

@@ -12,6 +12,7 @@ import { resolveIdbAvatarUrl } from './avatar-store.js';
 import { enqueueAvatarTasks, subscribeAvatarQueue, getAvatarQueueSnapshot, cancelAvatarTask } from './avatar-queue.js';
 import { renderStudioBatchPane } from './ui-mood-portrait.js';
 import { openAvatarLightbox } from './ui-avatar-lightbox.js';
+import { getOverlayRoot } from './overlay-root.js';
 
 let studioMask = null;
 let studioUnsub = null;
@@ -57,7 +58,7 @@ export function openAvatarStudioModal({
             <div class="stbs-studio-live" style="display:none;"></div>
         </div>
     `;
-    document.body.appendChild(mask);
+    getOverlayRoot().appendChild(mask);
     studioMask = mask;
     studioEscHandler = (e) => { if (!shouldIgnoreEscClose(e)) closeAvatarStudioModal(); };
     document.addEventListener('keydown', studioEscHandler);

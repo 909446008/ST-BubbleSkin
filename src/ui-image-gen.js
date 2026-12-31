@@ -18,10 +18,19 @@ import { generateAvatarImage, detectBaibaiStatus, detectZhihuijiStatus } from '.
 
 let editingImgId = '';
 
-export function renderAiImageEngineSub(body, { notify, renderModalContent }) {
+export function getEditingImageProfileId() { return editingImgId; }
+
+/**
+ * profileId 可选：传入且命中现有方案时按该方案读取/编辑并同步当前方案；
+ * 缺省（或未命中）回退模块级 editingImgId，保持旧面板行为。
+ */
+export function renderAiImageEngineSub(body, { notify, renderModalContent, profileId } = {}) {
     const s = getSettings();
     const profiles = getImageProfiles();
-    if (!editingImgId || !profiles.some((p) => p.id === editingImgId)) {
+    const requestedId = typeof profileId === 'string' && profileId ? profileId : '';
+    if (requestedId && profiles.some((p) => p.id === requestedId)) {
+        editingImgId = requestedId;
+    } else if (!editingImgId || !profiles.some((p) => p.id === editingImgId)) {
         editingImgId = s.imageDefaultProfileId || profiles[0].id;
     }
     const cur = profiles.find((p) => p.id === editingImgId) || profiles[0];

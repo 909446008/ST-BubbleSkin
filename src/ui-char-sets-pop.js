@@ -6,6 +6,7 @@ import { resolveIdbAvatarUrl, isIdbRef } from './avatar-store.js';
 import { getMoodBuckets } from './palettes.js';
 import { listAvatarSetsFor, getAvatarSetCoverRef, saveAsAvatarSet, applyAvatarSet, getActiveAvatarSetIdFor, detachAvatarSetFor } from './avatar-sets.js';
 import { openNameDialog } from './ui-avatar-sets.js';
+import { getOverlayRoot } from './overlay-root.js';
 
 let popEl = null;
 
@@ -55,7 +56,7 @@ export function openCharSetsPopover(anchor, { norm, displayName, kind = 'charact
             <button type="button" class="stbs-qs-act" data-act="manage">管理套系</button>
         </div>
     `;
-    document.body.appendChild(pop);
+    getOverlayRoot().appendChild(pop);
     popEl = pop;
     const r = anchor.getBoundingClientRect();
     const pw = 260;

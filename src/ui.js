@@ -2,7 +2,7 @@
  * ST-BubbleSkin v2.32.0 · 界面交互层
  */
 
-import { escapeHtml, detectHostThemeMode, sampleHostChatSurface, invalidateHostSurfaceCache, bindSoftConfirm } from './utils.js';
+import { escapeHtml, detectHostThemeMode, sampleHostChatSurface, invalidateHostSurfaceCache, bindSoftConfirm, normalizeName } from './utils.js';
 import {
     getSettings,
     saveSettings,
@@ -36,6 +36,17 @@ import {
 } from './parser.js';
 import { bindPanelGestures } from './panel-gestures.js';
 import { renderCharsUnifiedSub, renderUsersUnifiedSub } from './ui-characters.js';
+import { renderWorkbenchCharsView } from './ui-wb-chars-view.js';
+import { renderWorkbenchVisualView } from './ui-wb-visual-view.js';
+import { renderWorkbenchStylesView } from './ui-wb-styles-view.js';
+import { renderWorkbenchPalettesView } from './ui-wb-palettes-view.js';
+import { renderWorkbenchMoodView } from './ui-wb-mood-view.js';
+import { renderWorkbenchRulesView } from './ui-wb-rules-view.js';
+import { renderWorkbenchPromptsView } from './ui-wb-prompts-view.js';
+import { renderWorkbenchModelsView } from './ui-wb-models-view.js';
+import { renderWorkbenchImageView } from './ui-wb-image-view.js';
+import { renderWorkbenchTtsView } from './ui-wb-tts-view.js';
+import { renderWorkbenchSettingsView } from './ui-wb-settings-view.js';
 import { renderCharsMoodSub as renderCharsMoodPanel } from './ui-moods.js';
 import { bindAvatarQueueHooks, subscribeAvatarQueue, getAvatarQueueSnapshot } from './avatar-queue.js';
 import { openQueueDrawer, refreshQueueDrawer, closeQueueDrawer, isQueueDrawerOpen } from './ui-queue-drawer.js';
@@ -43,10 +54,10 @@ import { renderInlineAiStyleCard, renderInlineAiPaletteCard, renderInlineAiForma
 import { enhanceBubbleSelects, closeActiveBubbleSelect } from './ui-select.js';
 import { emitBridgeEvent } from './bridge.js';
 import { mountFab, updateFabQueueVisual, flashFabDoneDot } from './ui-fab.js';
-import { renderAiModelHubSub as renderAiModelPanel } from './ui-models.js';
-import { renderAiImageEngineSub } from './ui-image-gen.js';
+import { renderAiModelHubSub as renderAiModelPanel, getEditingAiProfileId } from './ui-models.js';
+import { renderAiImageEngineSub, getEditingImageProfileId } from './ui-image-gen.js';
 import { renderAiPromptsSub, selectPromptTask } from './ui-prompts.js';
-import { openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
+import { openAvatarLibraryDialog, renderAvatarLibraryPanel } from './ui-avatar-lightbox.js';
 import { renderThoughtAvatarPicker, renderMoodDisplayPicker, renderNarrationStylePicker, renderScenePresetPicker, renderAlignModePicker, renderTypographyPickers, renderStreamingStatusControl } from './ui-visual-pickers.js';
 import { createAlignTracker } from './layout.js';
 import { syncPanelSkin, syncPreviewCanvasHostTheme } from './host-skin.js';
@@ -57,9 +68,46 @@ import { renderRemotePaletteBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesUnifiedSub } from './ui-rules.js';
 import { renderTtsSettingsCard } from './ui-tts.js';
 import { getTtsConfig } from './tts.js';
-import { renderAvatarSetsSub, openAvatarSetsTab } from './ui-avatar-sets.js';
+import { renderAvatarSetsSub, openAvatarSetsTab, setAvatarSetsFocus } from './ui-avatar-sets.js';
+import { renderWorkbenchGallery, setGalleryView } from './ui-workbench-gallery.js';
+import {
+    openToolWindow,
+    closeToolWindow,
+    closeToolWindowsForHost,
+    escapeTopToolWindow,
+    attachToolRoot,
+    detachToolRoot,
+    getToolWindowSnapshot,
+    getOpenToolWindow,
+} from './ui-workbench-tools.js';
+import { mountQueueWidget } from './ui-workbench-queue-widget.js';
+import { getDraft, hasDraft, LEGACY_DRAFT_KEYS } from './draft-registry.js';
+import { renderCharacterAvatarSection } from './ui-char-avatars.js';
+import { makeToolInstanceKey } from './instance-key.js';
+import { registerAppMount } from './app-registry.js';
+import {
+    initWorkbench,
+    openWorkbench,
+    requestWorkbenchWallpaper,
+    isWorkbenchOpen,
+    isWorkbenchEligible,
+    refreshWorkbenchFocused,
+    notifyWorkbench,
+    syncWorkbenchTheme,
+    navigateWorkbench,
+    resetWorkbenchLayout,
+} from './ui-workbench-shell.js';
 
-const APP_VERSION = 'v2.33.6';
+const APP_VERSION = 'v2.33.7';
+
+const TOOL_DRAFT_KEYS = Object.freeze({
+    'ai-style': 'tool:ai-style:main',
+    'ai-palette': 'tool:ai-palette:main',
+    'ai-format': 'tool:ai-format:main',
+});
+
+let queueWidgetDestroy = null;
+let pendingFormatExtra = null;
 
 const MAIN_TABS = [
     {
@@ -148,6 +196,7 @@ let paletteFilter = 'all'; // all | enabled | custom
 function notify(msg, type = 'info') {
     const text = String(msg || '').trim();
     if (!text) return;
+    if (isWorkbenchOpen()) notifyWorkbench(text, type);
     if (type === 'error') {
         try {
             if (typeof globalThis.toastr !== 'undefined' && typeof globalThis.toastr.error === 'function') {
@@ -204,7 +253,7 @@ function syncHeaderQueuePill(snap) {
 export function initUI({ rerenderAll }) {
     onRerenderAll = rerenderAll;
     mountFab({
-        onOpenSettings: openSettingsModal,
+        onOpenSettings: openPanelEntry,
         onOpenQueue: openAvatarQueueTab,
         onSyncVisibility: syncFabVisibility,
     });
@@ -244,16 +293,520 @@ export function initUI({ rerenderAll }) {
         notify,
         onRerenderAll: () => onRerenderAll(),
         openCharsTab: () => {
+            if (isWorkbenchEligible()) {
+                openWorkbench({ appId: 'chars' });
+                return;
+            }
             activeMainTab = 'chars';
             activeSubByMain.chars = 'list';
             openSettingsModal();
         },
         openSetsTab: (focus) => {
+            if (openGalleryAlbum(focus || '')) return;
             openAvatarSetsTab({ focus });
             activeMainTab = 'sets';
             activeSubByMain.sets = 'list';
             openSettingsModal();
         },
+    });
+    registerWorkbenchAppMounts();
+    initWorkbench({
+        getEffectiveThemeMode: () => getEffectiveThemeMode(),
+        applyThemeMode: (tm) => {
+            const s = getSettings();
+            s.themeMode = tm === 'light' || tm === 'dark' ? tm : 'auto';
+            saveSettings();
+            syncUITheme({ forceHost: true });
+            emitBridgeEvent('theme_changed', { themeMode: s.themeMode, effMode: getEffectiveThemeMode() });
+        },
+        togglePanelSkin: () => {
+            const s = getSettings();
+            s.panelSkinMode = (s.panelSkinMode || 'host') === 'host' ? 'builtin' : 'host';
+            saveSettings();
+            syncUITheme({ forceHost: true });
+            emitBridgeEvent('theme_changed', { panelSkinMode: s.panelSkinMode, effMode: getEffectiveThemeMode() });
+            return s.panelSkinMode;
+        },
+        toggleFabVisible: () => {
+            const s = getSettings();
+            s.fabVisible = !s.fabVisible;
+            saveSettings();
+            syncFabVisibility();
+            return s.fabVisible;
+        },
+        toggleEnabled: () => {
+            const s = getSettings();
+            s.enabled = !s.enabled;
+            saveSettings();
+            syncFabVisibility();
+            return s.enabled;
+        },
+        onRerenderAll: () => { try { onRerenderAll(); } catch (e) { /* ignore */ } },
+        onWorkbenchOpened: (root) => {
+            try { attachToolRoot(root, { notify: (msg, type) => notifyWorkbench(msg, type) }); } catch { /* ignore */ }
+            try {
+                if (queueWidgetDestroy) queueWidgetDestroy();
+                queueWidgetDestroy = mountQueueWidget(root, {
+                    onShowInAlbum: () => { openGalleryAlbum(''); },
+                });
+            } catch (err) { console.warn('[stbs workbench] 队列挂件挂载失败', err); }
+        },
+        onWorkbenchClosed: () => {
+            try { if (queueWidgetDestroy) queueWidgetDestroy(); } catch { /* ignore */ }
+            queueWidgetDestroy = null;
+            try { detachToolRoot(); } catch { /* ignore */ }
+            pendingFormatExtra = null;
+            syncUITheme();
+            syncFabVisibility();
+            if (modalOverlay) renderModalContent();
+        },
+        escapeTopToolWindow: () => escapeTopToolWindow(),
+        onHostWindowClosing: ({ key, appId }) => { closeToolWindowsForHost({ hostKey: key || '', hostAppId: appId || '' }); },
+        onQueueBadgeClick: () => {
+            const btn = document.getElementById('stbs-wb-qw-toggle');
+            if (!btn) return false;
+            btn.click();
+            return true;
+        },
+        getWallpaperScenario: () => computeWallpaperScenario(),
+        getWallpaperDrafts: () => computeWallpaperDrafts(),
+        onWallpaperBubbleClick: (info) => handleWallpaperBubbleClick(info),
+    });
+}
+
+/* ==========================================================================
+ * 0.1 P1b 工作台：套系路由、工具窗、壁纸联动
+ * ========================================================================== */
+function openGalleryAlbum(focusName = '') {
+    setGalleryView({ tab: 'album', focusName });
+    if (!isWorkbenchEligible()) return false;
+    openWorkbench({ appId: 'gallery' });
+    try { refreshWorkbenchFocused(); } catch { /* ignore */ }
+    return true;
+}
+
+function wbRedrawWallpaper(reason = 'ui') {
+    try { requestWorkbenchWallpaper(reason); } catch { /* ignore */ }
+}
+
+function currentPreviewCharName() {
+    const s = getSettings();
+    if (previewFocusChar === DEMO_CHAR_KEY) return s.demoProfile?.displayName || DEMO_CHAR_NAME;
+    if (previewFocusChar === DEMO_CHAR_2_KEY) return s.demoProfile2?.displayName || DEMO_CHAR_2_NAME;
+    return previewFocusChar || s.demoProfile?.displayName || DEMO_CHAR_NAME;
+}
+
+function computeWallpaperScenario() {
+    if (!isWorkbenchOpen()) return { mode: 'default' };
+    let focused = '';
+    try { focused = window.__stbsWorkbench?.getWorkbenchSnapshot?.()?.focused || ''; } catch { focused = ''; }
+    const appId = focused.startsWith('app:') ? String(focused.split(':')[1] || '') : '';
+    if (appId === 'chars') return { mode: 'chars', name: currentPreviewCharName() };
+    if (appId === 'mood') return { mode: 'mood', name: currentPreviewCharName() };
+    if (appId === 'rules') return { mode: 'rules' };
+    if (appId === 'gallery') return { mode: 'gallery' };
+    if (appId === 'visual' || appId === 'styles' || appId === 'palettes') return { mode: 'multi' };
+    return { mode: 'default' };
+}
+
+function computeWallpaperDrafts() {
+    const style = getDraft(TOOL_DRAFT_KEYS['ai-style'], 'style') || getDraft(LEGACY_DRAFT_KEYS.style, 'style') || null;
+    const palettes = getDraft(TOOL_DRAFT_KEYS['ai-palette'], 'palettes') || getDraft(LEGACY_DRAFT_KEYS.palettes, 'palettes') || null;
+    const format = getDraft(TOOL_DRAFT_KEYS['ai-format'], 'format') || getDraft(LEGACY_DRAFT_KEYS.format, 'format') || null;
+    return { style, palettes, format };
+}
+
+function handleWallpaperBubbleClick(info) {
+    const name = String(info?.name || '').trim();
+    if (!name || name === '未知') return;
+    const s = getSettings();
+    const demo1 = s.demoProfile?.displayName || DEMO_CHAR_NAME;
+    const demo2 = s.demoProfile2?.displayName || DEMO_CHAR_2_NAME;
+    if (normalizeName(name) === normalizeName(demo1)) previewFocusChar = DEMO_CHAR_KEY;
+    else if (normalizeName(name) === normalizeName(demo2)) previewFocusChar = DEMO_CHAR_2_KEY;
+    else previewFocusChar = name;
+    previewFocusStyleId = '';
+    previewFocusPaletteId = '';
+    previewFocusMotionId = '';
+    try { openWorkbench({ appId: 'chars' }); } catch { /* ignore */ }
+    const focusName = name;
+    const mark = () => {
+        const root = document.getElementById('stbs-workbench-root');
+        if (!root) return;
+        const rows = Array.from(root.querySelectorAll('.stbs-win[data-app="chars"] .stbs-char-row, .stbs-win[data-app="chars"] .wbch-item'));
+        const row = rows.find((r) => normalizeName(r.dataset.charName || '') === normalizeName(focusName));
+        if (!row) return;
+        row.classList.add('is-wall-focus');
+        try { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { /* ignore */ }
+        setTimeout(() => { try { row.classList.remove('is-wall-focus'); } catch { /* ignore */ } }, 2200);
+    };
+    mark();
+    setTimeout(mark, 120);
+}
+
+function openAiStyleTool() {
+    const key = TOOL_DRAFT_KEYS['ai-style'];
+    return openToolWindow({
+        toolId: 'ai-style',
+        target: 'main',
+        title: 'AI 生成样式',
+        hostAppId: 'styles',
+        width: 420,
+        height: 600,
+        draftKey: key,
+        draftKind: 'style',
+        mount: (body, ctx) => {
+            const slot = document.createElement('div');
+            slot.className = 'stbs-tool-slot';
+            body.appendChild(slot);
+            renderInlineAiStyleCard(slot, {
+                createAiStatusBanner,
+                draftKey: key,
+                onSwapPalette: () => { aiStylePreviewPaletteIdx++; wbRedrawWallpaper('draft'); },
+                onPreviewChanged: () => { wbRedrawWallpaper('draft'); },
+                onSaved: () => {
+                    onRerenderAll();
+                    refreshWorkbenchDomains(['styles', 'palettes']);
+                    ctx.refresh();
+                    wbRedrawWallpaper('saved');
+                },
+                onClose: () => closeToolWindow(ctx.key),
+                notify,
+            });
+        },
+    });
+}
+
+function openAiPaletteTool() {
+    const key = TOOL_DRAFT_KEYS['ai-palette'];
+    return openToolWindow({
+        toolId: 'ai-palette',
+        target: 'main',
+        title: 'AI 生成配色',
+        hostAppId: 'palettes',
+        width: 430,
+        height: 640,
+        draftKey: key,
+        draftKind: 'palettes',
+        mount: (body, ctx) => {
+            const slot = document.createElement('div');
+            slot.className = 'stbs-tool-slot';
+            body.appendChild(slot);
+            renderInlineAiPaletteCard(slot, {
+                effMode: getEffectiveThemeMode(),
+                createAiStatusBanner,
+                draftKey: key,
+                onImported: () => {
+                    onRerenderAll();
+                    refreshWorkbenchDomains(['palettes', 'styles']);
+                    ctx.refresh();
+                    wbRedrawWallpaper('saved');
+                },
+                onClose: () => closeToolWindow(ctx.key),
+                notify,
+            });
+        },
+    });
+}
+
+function openAiFormatTool() {
+    const key = TOOL_DRAFT_KEYS['ai-format'];
+    return openToolWindow({
+        toolId: 'ai-format',
+        target: 'main',
+        title: 'AI 格式工坊',
+        hostAppId: 'rules',
+        width: 460,
+        height: 680,
+        draftKey: key,
+        draftKind: 'format',
+        mount: (body, ctx) => {
+            const slot = document.createElement('div');
+            slot.className = 'stbs-tool-slot';
+            body.appendChild(slot);
+            renderInlineAiFormatCard(slot, {
+                effMode: getEffectiveThemeMode(),
+                createAiStatusBanner,
+                draftKey: key,
+                onApplied: () => {
+                    onRerenderAll();
+                    refreshWorkbenchDomains(['rules']);
+                    ctx.refresh();
+                    wbRedrawWallpaper('saved');
+                },
+                onApplyPrompt: (promptText) => {
+                    try { pendingFormatExtra?.onApplyPrompt?.(promptText); } catch { /* ignore */ }
+                },
+                onClose: () => closeToolWindow(ctx.key),
+                notify,
+            });
+        },
+    });
+}
+
+function openAvatarStationTool(target) {
+    if (!target || typeof target !== 'object') return null;
+    const t = target;
+    return openToolWindow({
+        toolId: 'avatar-station',
+        target: t.target || 'unknown',
+        title: `头像工位 · ${t.displayName || ''}`,
+        hostAppId: 'chars',
+        width: 430,
+        height: 650,
+        draftKind: '',
+        mount: (body, ctx) => {
+            const sec = document.createElement('div');
+            sec.className = 'stbs-tool-avatar';
+            body.appendChild(sec);
+            renderCharacterAvatarSection(sec, {
+                kind: t.kind,
+                profile: t.profile,
+                norm: t.norm,
+                displayName: t.displayName,
+                genderText: t.genderText,
+                ensureOv: t.ensureOv,
+                onOpenQueueTab: () => openQueueDrawer({ notify }),
+                onChanged: () => {
+                    onRerenderAll();
+                    refreshWorkbenchDomains(['chars']);
+                    wbRedrawWallpaper('avatar');
+                    ctx.refresh();
+                },
+                notify,
+            });
+        },
+    });
+}
+
+function openPanelEntry() {
+    if (isWorkbenchEligible()) {
+        openWorkbench();
+        return;
+    }
+    openSettingsModal();
+}
+
+/* ==========================================================================
+ * 0. 桌面工作台 App 挂载（P1a：复用现有渲染内容，不重写表单）
+ * ========================================================================== */
+function wbRerender(deps) {
+    return () => {
+        try {
+            if (deps && typeof deps.refresh === 'function') deps.refresh();
+            else refreshWorkbenchFocused();
+        } catch { /* ignore */ }
+    };
+}
+
+function wbRefreshFocused() {
+    try { refreshWorkbenchFocused(); } catch { /* ignore */ }
+}
+
+function wbSetPreviewChar(target) {
+    const cur = getSettings();
+    const pickedName = (typeof target === 'object' && target)
+        ? String(target.name || '').trim()
+        : (target === DEMO_CHAR_KEY ? (cur.demoProfile?.displayName || DEMO_CHAR_NAME) : (target === DEMO_CHAR_2_KEY ? (cur.demoProfile2?.displayName || DEMO_CHAR_2_NAME) : String(target || '').trim()));
+    previewFocusChar = (typeof target === 'object' && target?.key) ? target.key : pickedName;
+    if (pickedName) {
+        const baseSample = (cur.previewSampleText && cur.previewSampleText.trim())
+            ? cur.previewSampleText
+            : buildDynamicDefaultSample(cur.ruleGroups, cur.demoProfile?.displayName || DEMO_CHAR_NAME, cur.demoProfile2?.displayName || DEMO_CHAR_2_NAME);
+        const rep = replaceActorInSampleText(baseSample, pickedName, cur.ruleGroups, previewSlotState);
+        if (rep.changed) {
+            cur.previewSampleText = rep.text;
+            saveSettings();
+            const ta = modalOverlay?.querySelector('#stbs-canvas-ta');
+            if (ta && previewEditorOpen) ta.value = rep.text;
+        }
+    }
+    previewFocusStyleId = '';
+    previewFocusPaletteId = '';
+    previewFocusMotionId = '';
+}
+
+function registerWorkbenchAppMounts() {
+    registerAppMount('visual', (host, deps) => {
+        host.innerHTML = '';
+        const rerender = wbRerender(deps);
+        renderWorkbenchVisualView(host, {
+            mode: getEffectiveThemeMode(),
+            notify,
+            onRerenderAll,
+            renderLiveCanvas: wbRefreshFocused,
+            syncFabVisibility,
+            syncMotionRootClasses,
+            exportConfig: () => { downloadJson('BubbleSkin-config.json', exportSettingsBundle()); notify('已导出配置'); },
+            importConfigFile: async (file) => {
+                importSettingsBundle(JSON.parse(await file.text()));
+                emitBridgeEvent('settings_imported', {});
+                syncFabVisibility();
+                onRerenderAll();
+                rerender();
+            },
+            openAvatarLibrary: () => openAvatarLibraryDialog({ notify }),
+            triggerRuleReparse,
+            previewFocusMotionId,
+            setPreviewFocusMotionId: (v) => { previewFocusMotionId = v; },
+            setPreviewFocusStyleId: (v) => { previewFocusStyleId = v; },
+            previewStreamDemo,
+            toggleStreamPreview: () => {
+                if (previewStreamDemoTimer) { clearTimeout(previewStreamDemoTimer); previewStreamDemoTimer = null; }
+                previewStreamDemo = !previewStreamDemo;
+                if (previewStreamDemo) {
+                    previewStreamDemoTimer = setTimeout(() => {
+                        previewStreamDemo = false;
+                        previewStreamDemoTimer = null;
+                        try { refreshWorkbenchFocused(); } catch { /* ignore */ }
+                    }, 6000);
+                }
+                return previewStreamDemo;
+            },
+        });
+    });
+
+    registerAppMount('styles', (host, deps) => {
+        host.innerHTML = '';
+        const rerender = wbRerender(deps);
+        renderWorkbenchStylesView(host, {
+            mode: getEffectiveThemeMode(),
+            previewFocusStyleId,
+            previewFocusPaletteId,
+            setPreviewFocusStyleId: (v) => { previewFocusStyleId = v; },
+            setManualStyleDraft: (v) => { manualStyleDraft = v; },
+            applyPreviewOverrides,
+            renderLiveCanvas: wbRefreshFocused,
+            renderModalContent: rerender,
+            onRerenderAll,
+            openInlineAiStyle: () => openAiStyleTool(),
+            downloadJson,
+            notify,
+        });
+    });
+
+    registerAppMount('palettes', (host) => {
+        host.innerHTML = '';
+        renderWorkbenchPalettesView(host, {
+            mode: getEffectiveThemeMode(),
+            previewFocusPaletteId,
+            setPreviewFocusPaletteId: (v) => { previewFocusPaletteId = v; },
+            applyPreviewOverrides,
+            renderLiveCanvas: wbRefreshFocused,
+            onRerenderAll,
+            openAiPalette: () => openAiPaletteTool(),
+            downloadJson,
+            notify,
+        });
+    });
+
+    registerAppMount('chars', (host, deps) => {
+        host.innerHTML = '';
+        const rerender = wbRerender(deps);
+        const props = {
+            mode: getEffectiveThemeMode(),
+            previewFocusChar,
+            setPreviewChar: (target) => { wbSetPreviewChar(target); rerender(); },
+            notify,
+            onRerenderAll,
+            renderModalContent: rerender,
+            onOpenQueueTab: () => openQueueDrawer({ notify }),
+            onOpenSetsTab: (nm) => { try { openGalleryAlbum(nm || ''); } catch { /* ignore */ } },
+            onOpenAvatarStation: (target) => {
+                try { openAvatarStationTool({ ...target, ensureOv: target.ensureOv }); } catch (err) { console.warn('[stbs workbench] 头像工位打开失败', err); }
+            },
+        };
+        renderWorkbenchCharsView(host, props);
+        enhanceBubbleSelects(host);
+    });
+
+    registerAppMount('mood', (host) => {
+        host.innerHTML = '';
+        renderWorkbenchMoodView(host, { mode: getEffectiveThemeMode(), notify, onRerenderAll });
+    });
+
+    registerAppMount('rules', (host) => {
+        host.innerHTML = '';
+        renderWorkbenchRulesView(host, {
+            mode: getEffectiveThemeMode(),
+            notify,
+            onRerenderAll,
+            triggerRuleReparse,
+            renderLiveCanvas: wbRefreshFocused,
+            createAiStatusBanner,
+            openInlineAiFormat: (slot, extra = {}) => {
+                pendingFormatExtra = extra || null;
+                return openAiFormatTool();
+            },
+            openStitchPromptEditor: () => {
+                selectPromptTask('promptStitch');
+                try { navigateWorkbench('ai', 'prompts'); } catch { /* ignore */ }
+            },
+        });
+    });
+
+    registerAppMount('gallery', async (host, deps) => {
+        const rerender = wbRerender(deps);
+        await renderWorkbenchGallery(host, {
+            notify,
+            onRerenderAll,
+            renderModalContent: rerender,
+            refreshRelated: (domains) => {
+                try { refreshWorkbenchDomains(domains); } catch { /* ignore */ }
+                wbRedrawWallpaper('gallery');
+            },
+            getMode: getEffectiveThemeMode,
+        });
+    });
+
+    registerAppMount('models', (host, deps) => {
+        host.innerHTML = '';
+        renderWorkbenchModelsView(host, {
+            profileId: deps?.profileId || '',
+            notify,
+            onRerenderAll,
+            refresh: wbRerender(deps),
+            openProfileWindow: (pid) => { try { openWorkbench({ appId: 'models', profileId: pid }); } catch { /* ignore */ } },
+        });
+    });
+
+    registerAppMount('image', (host, deps) => {
+        host.innerHTML = '';
+        renderWorkbenchImageView(host, {
+            profileId: deps?.profileId || '',
+            notify,
+            onRerenderAll,
+            refresh: wbRerender(deps),
+            openProfileWindow: (pid) => { try { openWorkbench({ appId: 'image', profileId: pid }); } catch { /* ignore */ } },
+        });
+    });
+
+    registerAppMount('tts', (host) => {
+        host.innerHTML = '';
+        renderWorkbenchTtsView(host, { notify, onRerenderAll });
+    });
+
+    registerAppMount('prompts', (host) => {
+        host.innerHTML = '';
+        renderWorkbenchPromptsView(host, { notify });
+    });
+
+    registerAppMount('settings', (host, deps) => {
+        host.innerHTML = '';
+        const rerender = wbRerender(deps);
+        renderWorkbenchSettingsView(host, {
+            appVersion: APP_VERSION,
+            notify,
+            resetLayout: () => { resetWorkbenchLayout(); },
+            exportConfig: () => { downloadJson('BubbleSkin-config.json', exportSettingsBundle()); notify('已导出配置'); },
+            importConfigFile: async (file) => {
+                importSettingsBundle(JSON.parse(await file.text()));
+                emitBridgeEvent('settings_imported', {});
+                syncFabVisibility();
+                onRerenderAll();
+                rerender();
+            },
+        });
     });
 }
 
@@ -263,6 +816,10 @@ function getEffectiveThemeMode() {
 }
 
 function navigateTo(mainId, subId = null) {
+    if (isWorkbenchOpen()) {
+        navigateWorkbench(mainId, subId);
+        return;
+    }
     activeMainTab = mainId;
     if (subId) activeSubByMain[mainId] = subId;
     renderModalContent({ resetScroll: true });
@@ -288,6 +845,7 @@ export function syncUITheme({ forceHost = false } = {}) {
     const isLight = effMode === 'light';
     document.documentElement.classList.toggle('stbs-ui-theme-light', isLight);
     if (modalOverlay) modalOverlay.classList.toggle('stbs-ui-light', isLight);
+    syncWorkbenchTheme({ isLight });
     const qp = document.getElementById('stbs-quick-pop');
     if (qp) qp.classList.toggle('stbs-ui-light', isLight);
     const fab = document.getElementById('stbs-fab');
@@ -567,6 +1125,11 @@ export function openSettingsModal() {
     modalOverlay.querySelectorAll('[data-main]').forEach((btn) => {
         btn.onclick = () => {
             const nextMain = btn.dataset.main;
+            if (nextMain === 'sets' && isWorkbenchOpen()) {
+                closeSettingsModal();
+                openGalleryAlbum('');
+                return;
+            }
             if (activeMainTab === nextMain) return;
             activeMainTab = nextMain;
             renderModalContent({ resetScroll: true });
@@ -693,6 +1256,17 @@ export function closeSettingsModal() {
     }
 }
 
+/**
+ * 保存 / 应用 / 导入后的统一刷新入口。
+ * P0 面板为 legacy 路径：保持旧的刷新顺序（先整块重绘气泡，再渲染面板内容）。
+ * 入参 domains 预留给窗口模式的局部刷新，P0 不改变旧行为。
+ */
+function refreshAfterChange(domains = ['all']) {
+    onRerenderAll();
+    renderModalContent();
+    return domains;
+}
+
 function renderModalContent({ resetScroll = false, animatePreview = false, skipPreview = false } = {}) {
     if (!modalOverlay) return;
     closeActiveBubbleSelect();
@@ -755,7 +1329,7 @@ function renderModalContent({ resetScroll = false, animatePreview = false, skipP
                 createAiStatusBanner,
                 onSwapPalette: () => { aiStylePreviewPaletteIdx++; renderLiveCanvas(); },
                 onPreviewChanged: () => renderLiveCanvas(),
-                onSaved: () => { onRerenderAll(); renderModalContent(); },
+                onSaved: () => refreshAfterChange(['styles', 'palettes']),
                 onClose: () => { slot.innerHTML = ''; slot.dataset.mode = ''; renderLiveCanvas(); },
                 notify,
             }),
@@ -775,7 +1349,7 @@ function renderModalContent({ resetScroll = false, animatePreview = false, skipP
             openInlineAiFormat: (slot, extra = {}) => renderInlineAiFormatCard(slot, {
                 effMode: getEffectiveThemeMode(),
                 createAiStatusBanner,
-                onApplied: () => { onRerenderAll(); renderModalContent(); },
+                onApplied: () => refreshAfterChange(['rules']),
                 onApplyPrompt: extra.onApplyPrompt,
                 onClose: () => { slot.innerHTML = ''; },
                 notify,
@@ -858,8 +1432,8 @@ function renderModalContent({ resetScroll = false, animatePreview = false, skipP
     } else if (activeMainTab === 'sets') {
         renderAvatarSetsSub(body, { notify, onRerenderAll, renderModalContent, mode: eff });
     } else if (activeMainTab === 'ai') {
-        if (currentSub === 'model') renderAiModelPanel(body, { notify, renderModalContent });
-        else if (currentSub === 'image') renderAiImageEngineSub(body, { notify, renderModalContent });
+        if (currentSub === 'model') renderAiModelPanel(body, { notify, renderModalContent, profileId: getEditingAiProfileId() });
+        else if (currentSub === 'image') renderAiImageEngineSub(body, { notify, renderModalContent, profileId: getEditingImageProfileId() });
         else if (currentSub === 'tts') renderTtsSettingsCard(body, { rerenderAll: onRerenderAll, notify });
         else if (currentSub === 'prompts') renderAiPromptsSub(body, { notify, renderModalContent });
     }
@@ -1373,7 +1947,7 @@ function renderVisualMotionSub(body) {
     });
 }
 
-function renderVisualPalettesSub(body) {
+function renderVisualPalettesSub(body, deps = {}) {
     const s = getSettings();
     const palettes = getAllPalettes();
     const effMode = getEffectiveThemeMode();
@@ -1406,13 +1980,17 @@ function renderVisualPalettesSub(body) {
     body.appendChild(palCard);
 
     palCard.querySelector('#stbs-go-ai-pal').onclick = () => {
+        if (typeof deps.openAiPalette === 'function') {
+            deps.openAiPalette();
+            return;
+        }
         const slot = palCard.querySelector('#stbs-pal-hub-slot');
         if (slot.dataset.mode === 'ai' && slot.innerHTML) { slot.innerHTML = ''; slot.dataset.mode = ''; return; }
         slot.dataset.mode = 'ai';
         renderInlineAiPaletteCard(slot, {
             effMode,
             createAiStatusBanner,
-            onImported: () => { onRerenderAll(); renderModalContent(); },
+            onImported: () => refreshAfterChange(['palettes', 'styles']),
             onClose: () => { slot.innerHTML = ''; slot.dataset.mode = ''; },
             notify,
         });
@@ -1535,7 +2113,8 @@ function renderVisualPalettesSub(body) {
                 cur.customPalettes = existingCustom;
                 saveSettings(); onRerenderAll(); renderModalContent();
                 if (warnings.length > 0) {
-                    const warnBox = modalOverlay?.querySelector('#stbs-pal-warn');
+                    const warnBox = modalOverlay?.querySelector('#stbs-pal-warn')
+                        || document.querySelector('.stbs-win[data-app="palettes"] #stbs-pal-warn');
                     if (warnBox) {
                         warnBox.innerHTML = `<div class="stbs-warn-box"><b>已导入 ${imported} 套配色（${warnings.length} 项对比度提示）</b><br>${warnings.map(escapeHtml).join('<br>')}</div>`;
                     }
@@ -1573,7 +2152,10 @@ function openPaletteEditor(palette, mode) {
             <button type="button" class="stbs-btn stbs-btn-primary" id="stbs-ed-save">保存</button>
         </div>
     `;
-    const body = modalOverlay.querySelector('#stbs-m-body');
+    const body = modalOverlay?.querySelector('#stbs-m-body')
+        || document.querySelector('.stbs-win[data-app="palettes"] .stbs-win-body')
+        || document.querySelector('.stbs-win.is-focused .stbs-win-body');
+    if (!body) return;
     body.prepend(editor);
     body.scrollTop = 0;
 

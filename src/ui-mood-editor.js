@@ -7,6 +7,7 @@ import { getSettings, saveSettings } from './settings.js';
 import { MOOD_SHAPES, normalizeMood, saveMoodBucketStyle, synthesizeMoodColorsFromHex } from './palettes.js';
 import { resolveMoodIcon, createMoodIconElement, normalizeIconMoodKey } from './mood-icons.js';
 import { openMoodIconPicker } from './ui-mood-icon-picker.js';
+import { getOverlayRoot } from './overlay-root.js';
 
 export function openMoodBucketEditorModal({ bucket, mode = 'dark', onSaved, notify }) {
     if (!bucket || typeof document === 'undefined') return;
@@ -72,7 +73,7 @@ export function openMoodBucketEditorModal({ bucket, mode = 'dark', onSaved, noti
         </div>
     `;
     mask.appendChild(card);
-    document.body.appendChild(mask);
+    getOverlayRoot().appendChild(mask);
 
     const prevBox = card.querySelector('#stbs-me-prev');
     const textInp = card.querySelector('#stbs-me-text');

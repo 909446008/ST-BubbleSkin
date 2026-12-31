@@ -5,6 +5,7 @@
 import { escapeHtml, shouldIgnoreEscClose, bindSoftConfirm } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
 import { resolveAssetOrAvatarUrl } from './aliases.js';
+import { getOverlayRoot } from './overlay-root.js';
 import {
     isIdbRef, idbRefToKey, resolveIdbAvatarUrl,
     listAllStoredAvatars, downloadAvatarByRef,
@@ -55,7 +56,7 @@ export function openAvatarLightbox({ ref, title = '头像预览', notify, onLock
         </div>
     `;
     mask.appendChild(card);
-    document.body.appendChild(mask);
+    getOverlayRoot().appendChild(mask);
 
     const img = card.querySelector('.stbs-av-lightbox-img');
     const resolvedRef = isIdbRef(ref) ? ref : resolveAssetOrAvatarUrl(ref);
@@ -104,7 +105,7 @@ export async function openAvatarLibraryDialog({ onPick, notify } = {}) {
     const card = document.createElement('div');
     card.className = 'stbs-avlib-card';
     mask.appendChild(card);
-    document.body.appendChild(mask);
+    getOverlayRoot().appendChild(mask);
 
     const onEsc = (e) => { if (!shouldIgnoreEscClose(e)) close(); };
     const close = () => { document.removeEventListener('keydown', onEsc); mask.remove(); };
@@ -252,7 +253,7 @@ export function openAvatarSourceDialog({ title = '设置头像', currentUrl = ''
         </div>
     `;
     mask.appendChild(card);
-    document.body.appendChild(mask);
+    getOverlayRoot().appendChild(mask);
 
     const close = () => { mask.remove(); document.removeEventListener('keydown', onEsc); };
     const onEsc = (e) => { if (!shouldIgnoreEscClose(e)) close(); };
@@ -282,4 +283,94 @@ export function openAvatarSourceDialog({ title = '设置头像', currentUrl = ''
     };
     card.querySelector('.stbs-as-apply').onclick = applyUrl;
     card.querySelector('.stbs-as-url').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); applyUrl(); } };
+}
+
+/**
+ * 图库 App 最小版内容：头像库网格（读 avatar-store，工作台「图库」窗口首次打开时才调用）
+ * 复用头像库弹窗的取数、缩略图、灯箱、锁定与下载逻辑；相簿分组与检查器在 P1b 正式版补齐。
+ */
+export async function renderAvatarLibraryPanel(container, { notify, activeOwner: initialOwner = '__all__' } = {}) {
+    if (!container || typeof document === 'undefined') return;
+    let activeOwner = initialOwner;
+    container.innerHTML = '';
+    const s = getSettings();
+    const items = await listAllStoredAvatars();
+    if (!container.isConnected) return;
+    const usedSet = collectUsedAvatarRefs(s);
+    const totalKb = Math.round(items.reduce((acc, x) => acc + (x.size || 0), 0) / 1024);
+    const unusedCount = items.filter((x) => !usedSet.has(x.ref) && !isKeyLocked(x.key)).length;
+
+    const ownerCounts = new Map();
+    const enriched = items.map((it) => {
+        const owner = inferAvatarOwner(it, s);
+        ownerCounts.set(owner, (ownerCounts.get(owner) || 0) + 1);
+        return { ...it, owner };
+    });
+    const owners = Array.from(ownerCounts.keys()).sort((a, b) => (a === '未归类' ? 1 : (b === '未归类' ? -1 : a.localeCompare(b, 'zh-CN'))));
+    if (activeOwner !== '__all__' && !ownerCounts.has(activeOwner)) activeOwner = '__all__';
+    const shownItems = activeOwner === '__all__' ? enriched : enriched.filter((x) => x.owner === activeOwner);
+
+    const head = document.createElement('div');
+    head.className = 'stbs-row stbs-wb-avlib-head';
+    head.innerHTML = `
+        <div>
+            <b style="font-size:13px; color:var(--stbs-ui-title);">本地头像库</b>
+            <span class="stbs-muted" style="margin-left:8px;">共 ${items.length} 张 · ${totalKb} KB</span>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <button type="button" class="stbs-btn stbs-btn-sm stbs-al-refresh">刷新</button>
+            <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-al-prune" ${unusedCount ? '' : 'disabled'}>清理未引用 (${unusedCount})</button>
+        </div>
+    `;
+    container.appendChild(head);
+    head.querySelector('.stbs-al-refresh').onclick = () => { renderAvatarLibraryPanel(container, { notify, activeOwner }); };
+    bindSoftConfirm(head.querySelector('.stbs-al-prune'), async () => {
+        const res = await pruneUnusedAvatars(collectUsedAvatarRefs(getSettings()), getSettings().lockedAvatarKeys || []);
+        if (notify) notify(`已清理 ${res.removed} 张，释放 ${Math.round(res.freedBytes / 1024)} KB`, 'success');
+        renderAvatarLibraryPanel(container, { notify, activeOwner });
+    }, { confirmText: '确认清理？' });
+
+    if (owners.length > 0) {
+        const ownerBar = document.createElement('div');
+        ownerBar.className = 'stbs-pills stbs-wb-avlib-owners';
+        ownerBar.innerHTML = `
+            <button type="button" class="stbs-pill ${activeOwner === '__all__' ? 'active' : ''}" data-ow="__all__">全部 (${items.length})</button>
+            ${owners.map((ow) => `<button type="button" class="stbs-pill ${activeOwner === ow ? 'active' : ''}" data-ow="${escapeHtml(ow)}">${escapeHtml(ow)} (${ownerCounts.get(ow)})</button>`).join('')}
+        `;
+        ownerBar.querySelectorAll('[data-ow]').forEach((b) => {
+            b.onclick = () => { renderAvatarLibraryPanel(container, { notify, activeOwner: b.dataset.ow }); };
+        });
+        container.appendChild(ownerBar);
+    }
+
+    const grid = document.createElement('div');
+    grid.className = 'stbs-avlib-grid stbs-wb-avlib-grid';
+    container.appendChild(grid);
+    if (!shownItems.length) {
+        grid.innerHTML = '<div class="stbs-muted" style="padding:20px 4px;">暂无头像</div>';
+        return;
+    }
+    shownItems.forEach((it) => {
+        const used = usedSet.has(it.ref);
+        const locked = isKeyLocked(it.key);
+        const cell = document.createElement('div');
+        cell.className = 'stbs-avlib-item';
+        cell.innerHTML = `
+            <div class="stbs-avlib-thumb" title="点击查看 256×256 原图">
+                <span class="stbs-avlib-badge">${locked ? '锁' : (used ? '在用' : '闲置')}</span>
+            </div>
+            <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-al-lock">${locked ? '解锁' : '锁定'}</button>
+                <button type="button" class="stbs-btn stbs-btn-sm stbs-al-dl">下载</button>
+            </div>
+        `;
+        const thumb = cell.querySelector('.stbs-avlib-thumb');
+        const applyUrl = (u) => { if (u) thumb.style.backgroundImage = `url("${u.replace(/"/g, '\\"')}")`; };
+        const cached = resolveIdbAvatarUrl(it.ref, applyUrl);
+        if (cached) applyUrl(cached);
+        thumb.onclick = () => openAvatarLightbox({ ref: it.ref, title: it.key, notify, onLockChanged: () => renderAvatarLibraryPanel(container, { notify, activeOwner }) });
+        cell.querySelector('.stbs-al-lock').onclick = () => { toggleKeyLock(it.key); renderAvatarLibraryPanel(container, { notify, activeOwner }); };
+        cell.querySelector('.stbs-al-dl').onclick = () => downloadAvatarByRef(it.ref, it.key);
+        grid.appendChild(cell);
+    });
 }
