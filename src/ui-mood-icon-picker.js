@@ -12,15 +12,20 @@ import {
     createMoodIconElement,
 } from './mood-icons.js';
 
-export function openMoodIconPicker({ currentIcon = '', title = '选择图标', onPick, onReset, notify } = {}) {
-    if (typeof document === 'undefined') return;
-    document.getElementById('stbs-icp-mask')?.remove();
+let openIcp = null;
 
+export function openMoodIconPicker({ currentIcon = '', title = '选择图标', onPick, onReset, notify, anchor = null } = {}) {
+    if (typeof document === 'undefined') return;
+    if (anchor && openIcp && openIcp.anchor === anchor) { try { openIcp.close(); } catch { /* ignore */ } return; }
+    if (openIcp) { try { openIcp.close(); } catch { /* ignore */ } }
+    if (!anchor) document.getElementById('stbs-icp-mask')?.remove();
+
+    const usePop = Boolean(anchor && anchor.getBoundingClientRect);
     const mask = document.createElement('div');
-    mask.id = 'stbs-icp-mask';
-    mask.className = 'stbs-av-lightbox-mask';
+    mask.className = usePop ? 'stbs-icp-pop' : 'stbs-av-lightbox-mask';
+    if (!usePop) mask.id = 'stbs-icp-mask';
     const card = document.createElement('div');
-    card.className = 'stbs-avlib-card';
+    card.className = usePop ? 'stbs-avlib-card stbs-icp-card' : 'stbs-avlib-card';
     card.innerHTML = `
         <div class="stbs-row">
             <strong style="font-size:14px;">${escapeHtml(title)}</strong>
@@ -52,14 +57,37 @@ export function openMoodIconPicker({ currentIcon = '', title = '选择图标', o
     `;
     mask.appendChild(card);
     getOverlayRoot().appendChild(mask);
+    const place = () => {
+        if (!usePop) return;
+        const r = anchor.getBoundingClientRect();
+        const w = Math.min(440, window.innerWidth - 16);
+        mask.style.width = `${w}px`;
+        const pr = mask.getBoundingClientRect();
+        const left = Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - w - 8));
+        let top = r.bottom + 6;
+        if (top + pr.height > window.innerHeight - 8) top = Math.max(8, r.top - pr.height - 6);
+        mask.style.left = `${Math.round(left)}px`;
+        mask.style.top = `${Math.round(top)}px`;
+    };
+    if (usePop) { mask.style.visibility = 'hidden'; place(); mask.style.visibility = 'visible'; }
 
+    let onDown = null;
     const close = () => {
         mask.remove();
         document.removeEventListener('keydown', onEsc);
+        if (onDown) document.removeEventListener('pointerdown', onDown, true);
+        if (openIcp && openIcp.el === mask) openIcp = null;
     };
     const onEsc = (e) => { if (!shouldIgnoreEscClose(e)) close(); };
+    onDown = (e) => {
+        if (mask.contains(e.target)) return;
+        if (anchor && (anchor === e.target || anchor.contains?.(e.target))) return;
+        close();
+    };
+    openIcp = { anchor, el: mask, close };
     document.addEventListener('keydown', onEsc);
-    mask.onclick = (e) => { if (e.target === mask) close(); };
+    if (usePop) setTimeout(() => { document.addEventListener('pointerdown', onDown, true); }, 0);
+    else mask.onclick = (e) => { if (e.target === mask) close(); };
     card.querySelector('#stbs-icp-close').onclick = close;
 
     const choose = (val) => {

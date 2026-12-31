@@ -3,6 +3,7 @@
  */
 
 import { getSettings, saveSettings } from './settings.js';
+import { FF_BREAKPOINTS, isCoarsePointer, readSharedFormFactor } from './form-factor.js';
 
 let fabPeekTimer = null;
 let fabDoneTimer = null;
@@ -10,7 +11,10 @@ let fabBusy = false;
 
 export function isMobileTouchViewport() {
     if (typeof window === 'undefined') return false;
-    return window.innerWidth <= 760 || Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+    const shared = readSharedFormFactor();
+    const phone = shared ? shared.breakpoints.phone : FF_BREAKPOINTS.phone;
+    const coarse = shared ? shared.isCoarsePointer() : isCoarsePointer();
+    return window.innerWidth <= phone || Boolean(coarse);
 }
 
 export function applyFabPosition(fab) {

@@ -1,6 +1,7 @@
 /**
  * ST-BubbleSkin · 轻量「头像生图工坊」浮层（单张 / 批量情绪双页签 + 实时后台预览条）
- * - 点击「开始生成」后任务进入全局后台队列，浮层保留供即时观看，点外部遮罩或 × 随时转入后台
+ * - 工作台里以「工具窗」打开（不遮挡、可并存、不锁死其它操作）；旧面板/手机维持居中弹层
+ * - 点击「开始生成」后任务进入全局后台队列，浮层保留供即时观看，关闭即转入后台
  */
 
 import { escapeHtml, shouldIgnoreEscClose } from './utils.js';
@@ -13,6 +14,9 @@ import { enqueueAvatarTasks, subscribeAvatarQueue, getAvatarQueueSnapshot, cance
 import { renderStudioBatchPane } from './ui-mood-portrait.js';
 import { openAvatarLightbox } from './ui-avatar-lightbox.js';
 import { getOverlayRoot } from './overlay-root.js';
+import { openVisionExtractTool, takeVisionDraft } from './ui-vision-extract.js';
+import { makeCopyIconButton } from './ui-copy-btn.js';
+import { openToolWindow } from './ui-workbench-tools.js';
 
 let studioMask = null;
 let studioUnsub = null;
@@ -24,49 +28,20 @@ export function closeAvatarStudioModal() {
     if (studioMask) { studioMask.remove(); studioMask = null; }
 }
 
-export function openAvatarStudioModal({
-    initialTab = 'single', // single | batch
-    kind = 'character',
-    profile = null,
-    norm = '',
-    displayName = '',
-    genderText = '未知',
-    ensureOv,
-    notify,
-    onOpenQueueTab = null,
-}) {
-    closeAvatarStudioModal();
+function tabsHtml(activeTab) {
+    return `
+        <div class="stbs-seg-groove stbs-studio-tabs">
+            <button type="button" class="${activeTab === 'single' ? 'active' : ''}" data-st="single">单张生图</button>
+            <button type="button" class="${activeTab === 'batch' ? 'active' : ''}" data-st="batch">批量情绪</button>
+        </div>`;
+}
+
+/** 把工坊的交互逻辑挂到任意容器上（弹层 / 工具窗共用） */
+function initStudio({ rootEl, bodyEl, liveEl, opts, initialTab, close, openVision }) {
+    const { kind, profile, norm = '', displayName = '', genderText = '未知', ensureOv, notify, onOpenQueueTab = null, visionDraft = null } = opts;
     let activeTab = initialTab === 'batch' ? 'batch' : 'single';
     const trackedIds = new Set();
-
-    const mask = document.createElement('div');
-    mask.className = 'stbs-av-lightbox-mask';
-    if (document.documentElement.classList.contains('stbs-ui-theme-light')) mask.classList.add('stbs-ui-light');
-    mask.innerHTML = `
-        <div class="stbs-av-lightbox-card stbs-studio-dlg" role="dialog" aria-label="头像生图工坊">
-            <div class="stbs-av-lightbox-head">
-                <div class="stbs-studio-head-l">
-                    <span class="stbs-av-lightbox-title">${escapeHtml(displayName || '角色')} · 生图</span>
-                    <div class="stbs-seg-groove stbs-studio-tabs">
-                        <button type="button" class="${activeTab === 'single' ? 'active' : ''}" data-st="single">单张生图</button>
-                        <button type="button" class="${activeTab === 'batch' ? 'active' : ''}" data-st="batch">批量情绪</button>
-                    </div>
-                </div>
-                <button type="button" class="stbs-av-lightbox-close" aria-label="关闭">×</button>
-            </div>
-            <div class="stbs-studio-body"></div>
-            <div class="stbs-studio-live" style="display:none;"></div>
-        </div>
-    `;
-    getOverlayRoot().appendChild(mask);
-    studioMask = mask;
-    studioEscHandler = (e) => { if (!shouldIgnoreEscClose(e)) closeAvatarStudioModal(); };
-    document.addEventListener('keydown', studioEscHandler);
-    mask.onclick = (e) => { if (e.target === mask) closeAvatarStudioModal(); };
-    mask.querySelector('.stbs-av-lightbox-close').onclick = closeAvatarStudioModal;
-
-    const bodyEl = mask.querySelector('.stbs-studio-body');
-    const liveEl = mask.querySelector('.stbs-studio-live');
+    const draft = visionDraft || takeVisionDraft(norm);
 
     const renderLiveStrip = (snap) => {
         const items = snap.records.filter((r) => trackedIds.has(r.id)).slice().reverse();
@@ -81,7 +56,7 @@ export function openAvatarStudioModal({
             <div class="stbs-mp-results"></div>
         `;
         const goq = liveEl.querySelector('.stbs-studio-goq');
-        if (goq) goq.onclick = () => { closeAvatarStudioModal(); onOpenQueueTab(); };
+        if (goq) goq.onclick = () => { close(); onOpenQueueTab(); };
         const grid = liveEl.querySelector('.stbs-mp-results');
         items.forEach((it) => {
             const cell = document.createElement('div');
@@ -136,10 +111,13 @@ export function openAvatarStudioModal({
             <div class="stbs-studio-sec">
                 <label class="stbs-studio-field">
                     <span>补充外貌参考（选填）</span>
-                    <textarea class="stbs-textarea stbs-ag-info" style="min-height:48px;" placeholder="发色、瞳色、服饰等补充细节"></textarea>
+                    <textarea class="stbs-textarea stbs-ag-info" style="min-height:48px;" placeholder="发色、瞳色、服饰等补充细节">${escapeHtml(draft ? [
+                        ...Object.values(draft.appearance || {}),
+                        draft.style ? `画风：${draft.style}` : '',
+                    ].filter(Boolean).join('，') : '')}</textarea>
                 </label>
                 <label class="stbs-studio-field">
-                    <span>生图提示词</span>
+                    <span class="stbs-field-copy"><span>生图提示词</span><span data-cp-slot></span></span>
                     <textarea class="stbs-textarea stbs-ag-prompt" style="min-height:74px;" placeholder="留空则生成时自动由 AI 编写"></textarea>
                 </label>
             </div>
@@ -153,6 +131,7 @@ export function openAvatarStudioModal({
         `;
         const stEl = bodyEl.querySelector('.stbs-ag-status');
         const pTa = bodyEl.querySelector('.stbs-ag-prompt');
+        bodyEl.querySelector('[data-cp-slot]')?.appendChild(makeCopyIconButton({ getText: () => pTa.value, notify, title: '复制生图提示词' }));
         const getSlotMeta = () => {
             const tv = bodyEl.querySelector('.stbs-ag-target').value;
             if (tv === '__main__') return { id: '__main__', label: '主头像', moodName: '平静自然' };
@@ -203,19 +182,143 @@ export function openAvatarStudioModal({
     };
 
     const renderBody = () => {
-        mask.querySelectorAll('.stbs-studio-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.st === activeTab));
+        rootEl.querySelectorAll('.stbs-studio-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.st === activeTab));
         if (activeTab === 'single') renderSinglePane();
         else renderStudioBatchPane(bodyEl, {
             kind, profile, norm, displayName, genderText, ensureOv, notify,
             onRerenderPane: renderBody,
             onEnqueued: (list) => { list.forEach((c) => trackedIds.add(c.id)); renderLiveStrip(getAvatarQueueSnapshot()); },
+            visionDraft: draft,
+            onOpenVision: openVision,
         });
     };
 
-    mask.querySelectorAll('.stbs-studio-tabs button').forEach((b) => {
+    rootEl.querySelectorAll('.stbs-studio-tabs button').forEach((b) => {
         b.onclick = () => { activeTab = b.dataset.st; renderBody(); };
     });
     renderBody();
-    studioUnsub = subscribeAvatarQueue((snap) => renderLiveStrip(snap));
+    const unsub = subscribeAvatarQueue((snap) => renderLiveStrip(snap));
     renderLiveStrip(getAvatarQueueSnapshot());
+    return { unsub, renderBody };
+}
+
+export function openAvatarStudioModal({
+    initialTab = 'single', // single | batch
+    kind = 'character',
+    profile = null,
+    norm = '',
+    displayName = '',
+    genderText = '未知',
+    ensureOv,
+    notify,
+    onOpenQueueTab = null,
+    visionDraft = null,
+}) {
+    closeAvatarStudioModal();
+    const mask = document.createElement('div');
+    mask.className = 'stbs-av-lightbox-mask';
+    if (document.documentElement.classList.contains('stbs-ui-theme-light')) mask.classList.add('stbs-ui-light');
+    mask.innerHTML = `
+        <div class="stbs-av-lightbox-card stbs-studio-dlg" role="dialog" aria-label="头像生图工坊">
+            <div class="stbs-av-lightbox-head">
+                <div class="stbs-studio-head-l">
+                    <span class="stbs-av-lightbox-title">${escapeHtml(displayName || '角色')} · 生图</span>
+                    ${tabsHtml(initialTab === 'batch' ? 'batch' : 'single')}
+                    <button type="button" class="stbs-btn stbs-btn-sm stbs-studio-vi">识图填写</button>
+                </div>
+                <button type="button" class="stbs-av-lightbox-close" aria-label="关闭">×</button>
+            </div>
+            <div class="stbs-studio-body"></div>
+            <div class="stbs-studio-live" style="display:none;"></div>
+        </div>
+    `;
+    getOverlayRoot().appendChild(mask);
+    studioMask = mask;
+    studioEscHandler = (e) => { if (!shouldIgnoreEscClose(e)) closeAvatarStudioModal(); };
+    document.addEventListener('keydown', studioEscHandler);
+    mask.onclick = (e) => { if (e.target === mask) closeAvatarStudioModal(); };
+    mask.querySelector('.stbs-av-lightbox-close').onclick = closeAvatarStudioModal;
+
+    const openVision = () => {
+        closeAvatarStudioModal();
+        return openVisionExtractTool({
+            norm, displayName, genderText, ensureOv, notify,
+            hostAppId: 'chars',
+            onUseForBatch: () => openAvatarStudioModal({
+                initialTab: 'batch', kind, profile: ensureOv(), norm, displayName, genderText,
+                ensureOv, notify, onOpenQueueTab,
+            }),
+            onUseForSingle: () => openAvatarStudioModal({
+                initialTab: 'single', kind, profile: ensureOv(), norm, displayName, genderText,
+                ensureOv, notify, onOpenQueueTab,
+            }),
+        });
+    };
+    mask.querySelector('.stbs-studio-vi')?.addEventListener('click', openVision);
+
+    const ctrl = initStudio({
+        rootEl: mask,
+        bodyEl: mask.querySelector('.stbs-studio-body'),
+        liveEl: mask.querySelector('.stbs-studio-live'),
+        opts: { kind, profile, norm, displayName, genderText, ensureOv, notify, onOpenQueueTab, visionDraft },
+        initialTab,
+        close: closeAvatarStudioModal,
+        openVision,
+    });
+    studioUnsub = ctrl.unsub;
+}
+
+/**
+ * 工作台内打开头像工坊：作为工具窗（不遮挡、可与其它窗口并排）；不在工作台时退回居中弹层
+ */
+export function openAvatarStudioTool(opts = {}) {
+    const wbRoot = typeof document !== 'undefined' ? document.getElementById('stbs-workbench-root') : null;
+    if (!wbRoot) return openAvatarStudioModal(opts);
+    const { initialTab = 'single', kind = 'character', profile = null, norm = '', displayName = '', genderText = '未知', ensureOv, notify, onOpenQueueTab = null, visionDraft = null } = opts;
+    if (typeof ensureOv !== 'function') return null;
+    const initial = initialTab === 'batch' ? 'batch' : 'single';
+    let unsub = null;
+    const openVision = () => {
+        return openVisionExtractTool({
+            norm, displayName, genderText, ensureOv, notify,
+            hostAppId: 'chars',
+            onUseForBatch: () => openAvatarStudioTool({ ...opts, initialTab: 'batch', profile: ensureOv(), visionDraft: undefined }),
+            onUseForSingle: () => openAvatarStudioTool({ ...opts, initialTab: 'single', profile: ensureOv(), visionDraft: undefined }),
+        });
+    };
+    return openToolWindow({
+        toolId: 'avatar-studio',
+        target: String(norm || 'unknown').replace(/[\s:]/g, '_') + '_' + initial,
+        title: `${displayName || '角色'} · 生图`,
+        hostAppId: 'chars',
+        hostKey: '',
+        width: 470,
+        height: 700,
+        draftKind: '',
+        notify,
+        onClose: () => { try { unsub?.(); } catch { /* ignore */ } unsub = null; },
+        mount: (body, ctx) => {
+            body.innerHTML = `
+                <div class="stbs-studio-tool">
+                    <div class="stbs-row" style="gap:8px; flex-wrap:wrap;">
+                        ${tabsHtml(initial)}
+                        <button type="button" class="stbs-btn stbs-btn-sm stbs-studio-vi" style="margin-left:auto;">识图填写</button>
+                    </div>
+                    <div class="stbs-studio-body"></div>
+                    <div class="stbs-studio-live" style="display:none;"></div>
+                </div>
+            `;
+            body.querySelector('.stbs-studio-vi')?.addEventListener('click', openVision);
+            const ctrl = initStudio({
+                rootEl: body,
+                bodyEl: body.querySelector('.stbs-studio-body'),
+                liveEl: body.querySelector('.stbs-studio-live'),
+                opts: { kind, profile, norm, displayName, genderText, ensureOv, notify, onOpenQueueTab, visionDraft },
+                initialTab: initial,
+                close: () => { try { ctx.close(); } catch { /* ignore */ } },
+                openVision,
+            });
+            unsub = ctrl.unsub;
+        },
+    });
 }

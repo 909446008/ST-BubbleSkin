@@ -1,4 +1,5 @@
 import { getWorkspace, updateWorkspace } from './workspace-store.js';
+import { FF_BREAKPOINTS } from './form-factor.js';
 
 /**
  * ST-BubbleSkin · 工作台视图通用小工具（P2b）
@@ -195,4 +196,161 @@ export function attachWbSideResizer(root, opts = {}) {
     }
     applyWidth(getWidth());
     return handle;
+}
+
+/* ---------------- 骨架工厂（P4a，12 窗共用；不改既有 DOM 结构与交互） ---------------- */
+
+/** 当前视图容器是否处于单窗窄态（< FF_BREAKPOINTS.narrowWindow） */
+export function wbIsNarrowWindow(root, host) {
+    return (root?.clientWidth || host?.clientWidth || 999) < FF_BREAKPOINTS.narrowWindow;
+}
+
+/**
+ * 检查器头部：返回按钮 / 前置元素（头像或缩略图）/ 标题区 / 动作区 / 附加层（更多菜单）。
+ * back=true 时输出统一返回按钮；其余结构与各窗现有 .wbch-head 完全一致。
+ */
+export function wbHeadHtml({ back = false, lead = '', name = '', sub = '', acts = '', extra = '' } = {}) {
+    return `<div class="wbch-head">`
+        + (back ? `<button type="button" class="wbch-back" data-act="back" aria-label="返回列表">${WB_ICO.chevL}</button>` : '')
+        + (lead || '')
+        + `<div class="wbch-head-txt"><div class="wbch-head-name">${name}</div><div class="wbch-head-sub">${sub}</div></div>`
+        + (acts ? `<div class="wbch-head-acts">${acts}</div>` : '')
+        + (extra || '')
+        + '</div>';
+}
+
+/** 列表内空态（.wbch-empty-inline） */
+export function wbEmptyInlineHtml(text) {
+    return `<div class="wbch-empty-inline">${text}</div>`;
+}
+
+/** 区块内空态（.wbv-empty） */
+export function wbEmptyTextHtml(text) {
+    return `<div class="wbv-empty">${text}</div>`;
+}
+
+/** 左栏分段导航（.wbv-item + data-tab）；外观 / 规则 / 语音 / 设置共用 */
+export function renderWbTabNav(navEl, items, activeId, onPick, opts = {}) {
+    const { withChevron = true, subOf = null, tagOf = null } = opts;
+    navEl.innerHTML = '';
+    items.forEach(([id, label, desc]) => {
+        const row = document.createElement('div');
+        row.className = `wbv-item ${activeId === id ? 'is-sel' : ''}`;
+        row.dataset.tab = id;
+        const tag = typeof tagOf === 'function' ? (tagOf(id, label, desc) || '') : '';
+        const sub = typeof subOf === 'function' ? subOf(id, label, desc) : desc;
+        row.innerHTML = `
+            <span class="wbv-item-txt">
+                <b class="wbv-item-name">${label}${tag}</b>
+                <small class="wbv-item-sub">${sub}</small>
+            </span>
+            ${withChevron ? `<span class="wbv-item-thumb" style="width:14px;height:14px;background:none;color:var(--stbs-ui-muted);">${WB_ICO.chevR}</span>` : ''}
+        `;
+        row.onclick = () => onPick(id);
+        navEl.appendChild(row);
+    });
+}
+
+/**
+ * 骨架工厂一：列表-检查器型（样式 / 配色 / 模型 / 生图 / 提示词 / 心情 / 角色）。
+ * 统一：窄窗判定、进入窄窗回列表、is-narrow / has-sel 切换、左栏 resizer 挂载、容器宽度监听。
+ * 用法：
+ *   const shell = createWbListInspectorShell({ root, host, view, resetOnNarrow, paint, roKey });
+ *   function paint() { const { narrow } = shell.begin(); ...shell.end(narrow, hasSel); ... }
+ *   shell.mount(); paint();
+ */
+export function createWbListInspectorShell({
+    root, host, view = {}, resetOnNarrow = null, narrowKey = '_narrow', paint = null, roKey = '', resizerOpts = {},
+} = {}) {
+    let ro = null;
+    function begin() {
+        const narrow = wbIsNarrowWindow(root, host);
+        const enteringNarrow = narrow && view[narrowKey] !== true;
+        view[narrowKey] = narrow;
+        if (enteringNarrow && typeof resetOnNarrow === 'function') resetOnNarrow(narrow);
+        return { narrow, enteringNarrow };
+    }
+    function end(narrow, hasSel) {
+        root.classList.toggle('is-narrow', narrow);
+        root.classList.toggle('has-sel', Boolean(hasSel));
+    }
+    function mount() {
+        attachWbSideResizer(root, resizerOpts);
+        if (typeof ResizeObserver !== 'undefined') {
+            try {
+                if (roKey && host && host[roKey]) host[roKey].disconnect();
+                let last = null;
+                ro = new ResizeObserver(() => {
+                    if (!root.isConnected) { try { ro.disconnect(); } catch { /* ignore */ } return; }
+                    const n = (root.clientWidth || 0) < FF_BREAKPOINTS.narrowWindow;
+                    if (n === last) return;
+                    last = n;
+                    if (typeof paint === 'function') paint();
+                });
+                ro.observe(root);
+                if (roKey && host) host[roKey] = ro;
+            } catch { /* ignore */ }
+        }
+        return ro;
+    }
+    function destroy() {
+        try { ro && ro.disconnect(); } catch { /* ignore */ }
+        ro = null;
+    }
+    return { begin, end, mount, destroy, isNarrowNow: () => wbIsNarrowWindow(root, host) };
+}
+
+/**
+ * 骨架工厂二：堆叠分段型（外观 / 规则 / 语音 / 设置）。
+ * 统一：is-stack 判定与切换、左栏 resizer 挂载、容器宽度监听。
+ * 用法：const shell = createWbStackShell({ root, host, paint, roKey }); function paint() { shell.begin(); ... } shell.mount();
+ */
+export function createWbStackShell({
+    root, host, paint = null, roKey = '', resizerOpts = {},
+} = {}) {
+    let ro = null;
+    function begin() {
+        const narrow = wbIsNarrowWindow(root, host);
+        root.classList.toggle('is-stack', narrow);
+        return narrow;
+    }
+    function mount() {
+        attachWbSideResizer(root, resizerOpts);
+        if (typeof ResizeObserver !== 'undefined') {
+            try {
+                if (roKey && host && host[roKey]) host[roKey].disconnect();
+                let last = null;
+                ro = new ResizeObserver(() => {
+                    if (!root.isConnected) { try { ro.disconnect(); } catch { /* ignore */ } return; }
+                    const n = (root.clientWidth || 0) < FF_BREAKPOINTS.narrowWindow;
+                    if (n === last) return;
+                    last = n;
+                    if (typeof paint === 'function') paint();
+                });
+                ro.observe(root);
+                if (roKey && host) host[roKey] = ro;
+            } catch { /* ignore */ }
+        }
+        return ro;
+    }
+    function destroy() {
+        try { ro && ro.disconnect(); } catch { /* ignore */ }
+        ro = null;
+    }
+    return { begin, mount, destroy };
+}
+
+/**
+ * 列表重建前记住滚动位置，微任务里恢复（innerHTML 清空会让 scrollTop 归零）。
+ * 放在 paintList / 列表重绘函数的开头调用即可。
+ */
+export function wbGuardScroll(el) {
+    if (!el) return;
+    const top = Number(el.scrollTop) || 0;
+    const left = Number(el.scrollLeft) || 0;
+    if (top === 0 && left === 0) return;
+    const restore = () => {
+        try { el.scrollTop = top; el.scrollLeft = left; } catch { /* ignore */ }
+    };
+    try { queueMicrotask(restore); } catch { /* ignore */ }
 }

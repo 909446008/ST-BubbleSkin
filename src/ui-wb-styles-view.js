@@ -12,8 +12,7 @@ import { buildBubbleElement } from './parser.js';
 import { injectCustomStylesCss, deleteCustomStyleRecipe, exportCustomStylesJson } from './styles.js';
 import { renderVisualStyleEditor } from './style-editor.js';
 import { renderRemoteStyleBrowser } from './ui-remote-browsers.js';
-import { WB_ICO, wbSegHtml, wbMoreHtml, bindWbMoreToggle, wbSwHtml, wbEmptyHtml } from './ui-wb-kit.js';
-import { attachWbSideResizer } from './ui-wb-kit.js';
+import { WB_ICO, wbSegHtml, wbMoreHtml, bindWbMoreToggle, wbSwHtml, wbEmptyHtml, wbHeadHtml, wbEmptyInlineHtml, createWbListInspectorShell, wbGuardScroll } from './ui-wb-kit.js';
 
 const STYLE_CURATED_PALETTE_MAP = {
     pill: 'wisteria-mist', card: 'glacier-ink', glass: 'cyan-mirror', double: 'indigo-starlight',
@@ -96,7 +95,11 @@ export function renderWorkbenchStylesView(host, props = {}) {
         <section class="wbv-main" id="wbv-sty-main"></section>
     `;
     host.appendChild(root);
-    attachWbSideResizer(root);
+    const shell = createWbListInspectorShell({
+        root, host, view, paint: () => paint(), roKey: '__wbvStylesRO',
+        resetOnNarrow: () => { view.selId = ''; },
+    });
+    shell.mount();
     const $ = (s) => root.querySelector(s);
     const listEl = $('#wbv-sty-list');
     const mainEl = $('#wbv-sty-main');
@@ -118,9 +121,10 @@ export function renderWorkbenchStylesView(host, props = {}) {
         const styles = getAllStyles();
         const disabled = new Set(getSettings().disabledStyles || []);
         const list = filteredStyles();
+        wbGuardScroll(listEl);
         listEl.innerHTML = '';
         if (!list.length) {
-            listEl.innerHTML = '<div class="wbch-empty-inline">没有匹配的样式</div>';
+            listEl.innerHTML = wbEmptyInlineHtml('没有匹配的样式');
             return;
         }
         list.forEach((st, idx) => {
@@ -181,17 +185,15 @@ export function renderWorkbenchStylesView(host, props = {}) {
         const on = !disabled.has(st.id);
         const cardPal = resolvePaletteForStyleCard(st, idx, palettes, uniformPal());
         mainEl.innerHTML = `
-            <div class="wbch-head">
-                <button type="button" class="wbch-back" data-act="back" aria-label="返回列表">${WB_ICO.chevL}</button>
-                <div class="wbch-head-txt">
-                    <div class="wbch-head-name">
+            ${wbHeadHtml({
+                back: true,
+                name: `
                         <b>${escapeHtml(st.name)}</b>
                         <button type="button" class="wbch-badge ${on ? 'is-on' : 'is-off'}" data-act="toggle">${on ? '已启用' : '已停用'}</button>
                         ${st.isCustom ? '<em class="wbch-tag">自建</em>' : '<em class="wbch-tag">内置</em>'}
-                    </div>
-                    <div class="wbch-head-sub">${escapeHtml(st.badge || '')}${st.desc ? ' · ' + escapeHtml(st.desc) : ''}</div>
-                </div>
-                <div class="wbch-head-acts">
+                    `,
+                sub: `${escapeHtml(st.badge || '')}${st.desc ? ' · ' + escapeHtml(st.desc) : ''}`,
+                acts: `
                     <button type="button" class="wbch-primary" data-act="focus">${previewFocusStyleId === st.id ? '取消预览聚焦' : '用于预览'}</button>
                     ${wbMoreHtml([
                         { act: 'ai', label: 'AI 生成样式' },
@@ -199,8 +201,8 @@ export function renderWorkbenchStylesView(host, props = {}) {
                         { act: 'export', label: '导出自定义样式' },
                         ...(st.isCustom ? [{ act: 'edit', label: '编辑样式' }, { act: 'del', label: '删除样式', danger: true }] : []),
                     ], view.moreOpen, 'wbv-sty-more')}
-                </div>
-            </div>
+                `,
+            })}
             <div id="wbv-sty-editor-slot"></div>
             <div id="wbv-sty-hub-slot"></div>
             <div class="wbch-sec">
@@ -318,16 +320,12 @@ export function renderWorkbenchStylesView(host, props = {}) {
     }
 
     function paint() {
-        const narrow = (root.clientWidth || host.clientWidth || 999) < 560;
-        const enteringNarrow = narrow && view._narrow !== true;
-        view._narrow = narrow;
+        const { narrow } = shell.begin();
         const list = filteredStyles();
-        if (enteringNarrow) view.selId = '';
         if (!narrow && (!view.selId || !list.some((s) => s.id === view.selId))) view.selId = list[0]?.id || '';
         if (narrow && view.selId && !list.some((s) => s.id === view.selId)) view.selId = '';
         const hasSel = Boolean(view.selId && list.some((s) => s.id === view.selId));
-        root.classList.toggle('is-narrow', narrow);
-        root.classList.toggle('has-sel', hasSel);
+        shell.end(narrow, hasSel);
         paintList();
         paintMain();
     }
@@ -343,19 +341,5 @@ export function renderWorkbenchStylesView(host, props = {}) {
         if (slot) slot.scrollIntoView({ block: 'start' });
     };
 
-    if (typeof ResizeObserver !== 'undefined') {
-        try {
-            if (host.__wbvStylesRO) host.__wbvStylesRO.disconnect();
-            let last = null;
-            const ro = new ResizeObserver(() => {
-                const n = (root.clientWidth || 0) < 560;
-                if (n === last) return;
-                last = n;
-                paint();
-            });
-            ro.observe(root);
-            host.__wbvStylesRO = ro;
-        } catch { /* ignore */ }
-    }
     paint();
 }

@@ -12,8 +12,7 @@ import { getProfilesList } from './profiles.js';
 import { getAllStyles, getAllPalettes } from './palettes.js';
 import { loadQueueRecords } from './avatar-queue-store.js';
 import { WORKSPACE_STORAGE_KEY } from './workspace-store.js';
-import { WB_ICO } from './ui-wb-kit.js';
-import { attachWbSideResizer } from './ui-wb-kit.js';
+import { renderWbTabNav, createWbStackShell } from './ui-wb-kit.js';
 
 const view = { tab: 'layout', diagNote: '' };
 
@@ -45,23 +44,13 @@ export function renderWorkbenchSettingsView(host, props = {}) {
         <section class="wbv-main" id="wbv-set-main"></section>
     `;
     host.appendChild(root);
-    attachWbSideResizer(root);
+    const shell = createWbStackShell({ root, host, paint: () => paint(), roKey: '__wbvSetRO' });
+    shell.mount();
     const navEl = root.querySelector('#wbv-set-nav');
     const mainEl = root.querySelector('#wbv-set-main');
 
     function paintNav() {
-        navEl.innerHTML = '';
-        TABS.forEach(([id, label, desc]) => {
-            const row = document.createElement('div');
-            row.className = `wbv-item ${view.tab === id ? 'is-sel' : ''}`;
-            row.dataset.tab = id;
-            row.innerHTML = `
-                <span class="wbv-item-txt"><b class="wbv-item-name">${label}</b><small class="wbv-item-sub">${desc}</small></span>
-                <span class="wbv-item-thumb" style="width:14px;height:14px;background:none;color:var(--stbs-ui-muted);">${WB_ICO.chevR}</span>
-            `;
-            row.onclick = () => { view.tab = id; view.diagNote = ''; paint(); };
-            navEl.appendChild(row);
-        });
+        renderWbTabNav(navEl, TABS, view.tab, (id) => { view.tab = id; view.diagNote = ''; paint(); });
     }
 
     function diagRows() {
@@ -178,25 +167,10 @@ export function renderWorkbenchSettingsView(host, props = {}) {
     }
 
     function paint() {
-        const narrow = (root.clientWidth || host.clientWidth || 999) < 560;
-        root.classList.toggle('is-stack', narrow);
+        shell.begin();
         paintNav();
         paintMain();
     }
 
-    if (typeof ResizeObserver !== 'undefined') {
-        try {
-            if (host.__wbvSetRO) host.__wbvSetRO.disconnect();
-            let last = null;
-            const ro = new ResizeObserver(() => {
-                const n = (root.clientWidth || 0) < 560;
-                if (n === last) return;
-                last = n;
-                paint();
-            });
-            ro.observe(root);
-            host.__wbvSetRO = ro;
-        } catch { /* ignore */ }
-    }
     paint();
 }

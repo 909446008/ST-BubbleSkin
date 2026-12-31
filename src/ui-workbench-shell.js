@@ -16,10 +16,12 @@ import { getAiProfiles } from './ai-client.js';
 import { getImageProfiles } from './image-profiles.js';
 import { escapeHtml, shouldIgnoreEscClose } from './utils.js';
 import { createWindowManager } from './ui-window-manager.js';
+import { makeInstanceKey } from './instance-key.js';
 import { createWallpaperPreview } from './ui-wallpaper-preview.js';
 import { WORKBENCH_ROOT_ID, bindWorkbenchOverlayHost, releaseWorkbenchOverlayHost } from './ui-overlay-host.js';
+import { FF_BREAKPOINTS } from './form-factor.js';
 
-export const WORKBENCH_MIN_WIDTH = 1080;
+export const WORKBENCH_MIN_WIDTH = FF_BREAKPOINTS.desktop;
 
 const DOCK_ICONS = {
     visual: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/></svg>',
@@ -107,6 +109,7 @@ function resolveSubtitle(rec) {
                 || list.find((p) => p.id === (s.aiDefaultProfileId || '')) || list[0];
             return cur?.name || '';
         }
+        if (rec.appId === 'chars') return rec.profileId === 'users' ? '用户' : '';
         if (rec.appId === 'image') {
             const s = getSettings();
             const list = getImageProfiles();
@@ -208,12 +211,10 @@ export function openWorkbench(options = {}) {
         getEffMode: () => getEffMode(),
         getScenario: () => { try { return runtime?.getWallpaperScenario?.() || {}; } catch { return {}; } },
         getDrafts: () => { try { return runtime?.getWallpaperDrafts?.() || {}; } catch { return {}; } },
-        onBubbleClick: (info) => {
-            try { if (state?.overview) exitOverview(); } catch { /* ignore */ }
-            try { runtime?.onWallpaperBubbleClick?.(info); } catch (err) { console.error('[stbs workbench] 壁纸气泡点击异常', err); }
-        },
     });
     s.wallpaper.mount(root.querySelector('#stbs-wb-wallpaper'));
+    wallpaperSig = computeWallpaperSig();
+    scenarioSig = computeScenarioSig();
 
     s.wm = createWindowManager({
         root,
@@ -223,7 +224,17 @@ export function openWorkbench(options = {}) {
         getMount: (appId) => getAppMount(appId),
         createDeps: (rec) => createWindowDeps(rec),
         resolveSubtitle: (rec) => resolveSubtitle(rec),
-        onInteracting: (active) => { try { state?.wallpaper?.setInteracting(Boolean(active)); } catch { /* ignore */ } },
+        onInteracting: (active) => {
+            try { state?.wallpaper?.setInteracting(Boolean(active)); } catch { /* ignore */ }
+            try {
+                const on = Boolean(active);
+                document.body.classList.toggle('stbs-wb-interacting', on);
+                if (!on) {
+                    const sel = window.getSelection?.();
+                    if (sel && !sel.isCollapsed && state?.root && sel.anchorNode && state.root.contains(sel.anchorNode)) sel.removeAllRanges();
+                }
+            } catch { /* ignore */ }
+        },
         onChange: () => handleStateChange(),
     });
 
@@ -238,9 +249,8 @@ export function openWorkbench(options = {}) {
     bindShellEvents(s);
 
     busOff = onBus('config:changed', () => handleConfigChanged());
-    const offFocus = onBus('focus:changed', () => {
-        try { state?.wallpaper?.requestRedraw('focus'); } catch { /* ignore */ }
-    });
+    // 焦点变化只在「壁纸场景真的变了」（角色 / 心情 / 规则 / 图库等）时重绘，且气泡重建已禁入场动画
+    const offFocus = onBus('focus:changed', () => handleFocusChanged());
     const offDraft = onBus('draft:changed', () => {
         try { s.wallpaper?.requestRedraw('draft'); } catch { /* ignore */ }
     });
@@ -404,12 +414,14 @@ function updateHeader() {
     if (skinBtn) {
         const host = (sset.panelSkinMode || 'host') !== 'builtin';
         skinBtn.classList.toggle('is-on', host);
+        skinBtn.setAttribute('aria-pressed', host ? 'true' : 'false');
         skinBtn.title = host ? '面板皮肤：跟随酒馆（点击切至内置）' : '面板皮肤：内置皮肤（点击跟随酒馆）';
     }
     const fabBtn = root.querySelector('#stbs-wb-fab-btn');
     if (fabBtn) {
         const on = sset.fabVisible !== false;
         fabBtn.classList.toggle('is-on', on);
+        fabBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
         fabBtn.title = on ? '悬浮入口：已显示（点击隐藏）' : '悬浮入口：已隐藏（点击显示）';
     }
     const masterBtn = root.querySelector('#stbs-wb-master-btn');
@@ -502,10 +514,10 @@ function updateQueueBadge(snap) {
 
 function persistWorkspace() {
     if (!state?.wm) return;
-    updateWorkspace({
-        windows: state.wm.snapshotWindows(),
-        focused: state.wm.getFocusedKey(),
-    });
+    const wins = state.wm.snapshotWindows();
+    const geom = { ...(getWorkspace().winGeom || {}) };
+    for (const w of wins) geom[w.key] = { x: w.x, y: w.y, w: w.w, h: w.h, tier: w.tier };
+    updateWorkspace({ windows: wins, focused: state.wm.getFocusedKey(), winGeom: geom });
     emitBus('workspace:changed', {});
 }
 
@@ -514,6 +526,45 @@ function handleStateChange() {
     persistWorkspace();
     updateHeader();
     if (state.openMenu) renderWindowMenu();
+}
+
+// 不影响壁纸预览的设置字段（点这些开关不必重建壁纸，避免桌面闪一下）
+const WALLPAPER_IGNORE_KEYS = new Set([
+    'cloudMirrorIds', 'panelSkinMode', 'fabVisible', 'fabPos', 'renderLimit', 'olderFloorMode', 'modalRect',
+    'aliasAiInfer', 'aliasSessionCache',
+    'aiProfiles', 'aiDefaultProfileId', 'aiRoutes', 'aiPrompts',
+    'imageProfiles', 'imageDefaultProfileId', 'imageAutoReadContext',
+    'lockedAvatarKeys', 'avatarHistoryLimitPerChar', 'profilesMigratedV221',
+    'memorySync', 'chatCharacterInfo', 'tts', 'formatInject', 'formatPromptOverride', 'rulePromptOverride',
+    'userMatchPersona', 'userMatchSelf', 'userMatchYou', 'userMatchPronouns',
+]);
+let wallpaperSig = '';
+let scenarioSig = '';
+
+function computeScenarioSig() {
+    try { return JSON.stringify(runtime?.getWallpaperScenario?.() || {}); } catch { return ''; }
+}
+
+function handleFocusChanged() {
+    if (!isWorkbenchOpen()) return;
+    if (state?.overview) return;
+    const sig = computeScenarioSig();
+    if (sig !== scenarioSig) {
+        scenarioSig = sig;
+        state.wallpaper?.requestRedraw('scenario');
+    }
+}
+
+function computeWallpaperSig() {
+    try {
+        const s = getSettings();
+        const out = {};
+        for (const k of Object.keys(s)) {
+            if (WALLPAPER_IGNORE_KEYS.has(k)) continue;
+            out[k] = s[k];
+        }
+        return JSON.stringify(out);
+    } catch { return ''; }
 }
 
 function handleConfigChanged() {
@@ -528,7 +579,11 @@ function handleConfigChanged() {
         s.wm.refresh(rec.key);
     }
     s.wm.refreshTitles();
-    s.wallpaper?.requestRedraw('config');
+    const sig = computeWallpaperSig();
+    if (sig !== wallpaperSig) {
+        wallpaperSig = sig;
+        s.wallpaper?.requestRedraw('config');
+    }
     updateHeader();
 }
 
@@ -609,31 +664,21 @@ export function enterOverview() {
     if (s.ovTimer) { clearTimeout(s.ovTimer); s.ovTimer = null; }
     s.root.classList.remove('is-ov-leaving');
     const items = collectOverviewItems();
-    if (items.length === 0) {
-        notifyWorkbench('当前没有打开的窗口');
-        return false;
-    }
+    // 没有窗口时点桌面不做任何事，也不再弹「当前没有打开的窗口」提示
+    if (items.length === 0) return false;
     const wa = s.wm.getWorkArea();
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const it of items) {
-        minX = Math.min(minX, it.x); minY = Math.min(minY, it.y);
-        maxX = Math.max(maxX, it.x + it.w); maxY = Math.max(maxY, it.y + it.h);
-    }
-    const bw = Math.max(1, maxX - minX);
-    const bh = Math.max(1, maxY - minY);
-    const scale = Math.max(0.3, Math.min(0.78, Math.min((wa.width * 0.86) / bw, (wa.height * 0.82) / bh)));
-    const originX = wa.left + (wa.width - bw * scale) / 2;
-    const originY = wa.top + (wa.height - bh * scale) / 2;
+    // 桌面上点一下：所有窗口滑到最近的水平边缘外，把整个桌面与壁纸预览露出来
     s.overview = true;
     s.ovItems = items;
     s.ovPointer = null;
     s.root.classList.add('is-overview');
     void s.root.offsetWidth;
-    for (const it of items) {
-        const tx = originX + (it.x - minX) * scale - (it.w * (1 - scale)) / 2;
-        const ty = originY + (it.y - minY) * scale - (it.h * (1 - scale)) / 2;
-        it.el.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0) scale(${scale.toFixed(4)})`;
-    }
+    items.forEach((it) => {
+        const centerX = it.x + it.w / 2;
+        const goLeft = centerX < wa.left + wa.width / 2;
+        const targetX = goLeft ? -(it.w + 36) : (wa.width + 36);
+        it.el.style.transform = `translate3d(${Math.round(targetX)}px, ${Math.round(it.y)}px, 0)`;
+    });
     renderDockStates();
     emitBus('overview:changed', { active: true });
     return true;
@@ -760,7 +805,15 @@ export function openApp(appId, opts = {}) {
     const meta = getAppMeta(appId);
     if (!meta) return null;
     const profileId = typeof opts.profileId === 'string' ? opts.profileId : '';
-    return state.wm.openApp(appId, { ...opts, profileId });
+    let geom = opts.geom;
+    if (!geom) {
+        try {
+            const key = makeInstanceKey('app', appId, profileId);
+            const saved = key ? getWorkspace().winGeom?.[key] : null;
+            if (saved) geom = saved;
+        } catch { /* ignore */ }
+    }
+    return state.wm.openApp(appId, { ...opts, profileId, geom });
 }
 
 export function handleDockClick(appId) {
@@ -820,9 +873,12 @@ export function notifyWorkbench(msg, type = 'info') {
     if (!text || !isWorkbenchOpen()) return false;
     const host = state.root.querySelector('#stbs-wb-toasts');
     if (!host) return false;
+    const prev = host.lastElementChild;
+    if (prev && prev.dataset.msg === text) return true;
     while (host.children.length >= 2) host.firstElementChild.remove();
     const el = document.createElement('div');
     el.className = `stbs-wb-toast is-${type}`;
+    el.dataset.msg = text;
     el.textContent = text;
     host.appendChild(el);
     requestAnimationFrame(() => { try { el.classList.add('is-show'); } catch { /* ignore */ } });

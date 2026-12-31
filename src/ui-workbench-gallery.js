@@ -20,8 +20,10 @@ import { renderAvatarSetsSub, openAvatarSetsTab, setAvatarSetsFocus } from './ui
 import { listAvatarSets } from './avatar-sets.js';
 import { attachWbSideResizer } from './ui-wb-kit.js';
 import { getWorkspace, updateWorkspace } from './workspace-store.js';
+import { FF_BREAKPOINTS } from './form-factor.js';
 
 const VIEW_KEY = 'gallery:view';
+const ICON_IMAGE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 17l5-4.4 4 3.4 3-2.5 4 3.5"/></svg>';
 const view = { tab: 'all', owner: '__all__', selectedRef: '', keyword: '' };
 
 function isKeyLocked(key) {
@@ -184,6 +186,7 @@ export async function renderWorkbenchGallery(host, deps = {}) {
     };
 
     host.innerHTML = '';
+    host.classList.add('has-wbg');
     const root = document.createElement('div');
     root.className = 'stbs-wbg';
     root.dataset.tab = view.tab;
@@ -220,6 +223,32 @@ export async function renderWorkbenchGallery(host, deps = {}) {
     let loadError = '';
     let ownerCounts = new Map();
     let owners = [];
+
+    const isNarrowNow = () => (root.clientWidth || host.clientWidth || 999) < FF_BREAKPOINTS.narrowWindow;
+    const syncNarrow = () => {
+        root.classList.toggle('is-narrow', isNarrowNow());
+        const hasSel = Boolean(view.selectedRef && items.some((x) => x.ref === view.selectedRef));
+        root.classList.toggle('has-sel', hasSel);
+    };
+    if (typeof ResizeObserver !== 'undefined') {
+        try {
+            let lastNarrow = null;
+            let roTimer = 0;
+            const ro = new ResizeObserver(() => {
+                if (roTimer) return;
+                roTimer = setTimeout(() => {
+                    roTimer = 0;
+                    const n = isNarrowNow();
+                    if (n === lastNarrow) return;
+                    lastNarrow = n;
+                    syncNarrow();
+                }, 0);
+            });
+            ro.observe(root);
+            try { host.__stbsGalleryRO?.disconnect?.(); } catch { /* ignore */ }
+            host.__stbsGalleryRO = ro;
+        } catch { /* ignore */ }
+    }
 
     const enrich = () => {
         const s = getSettings();
@@ -300,15 +329,15 @@ export async function renderWorkbenchGallery(host, deps = {}) {
             return;
         }
         toolbarEl.style.display = '';
+        const showOwners = items.length > 0 && owners.length > 1;
         toolbarEl.innerHTML = `
             <input class="stbs-input stbs-wbg-search" placeholder="搜索文件名或角色" value="${escapeHtml(view.keyword)}" />
-            <div class="stbs-pills stbs-wbg-owners">
-                <button type="button" class="stbs-pill ${view.owner === '__all__' ? 'active' : ''}" data-wbg-ow="__all__">全部</button>
-                ${owners.map((ow) => `<button type="button" class="stbs-pill ${view.owner === ow ? 'active' : ''}" data-wbg-ow="${escapeHtml(ow)}">${escapeHtml(ow)}</button>`).join('')}
+            <div class="stbs-wbg-owners">
+                ${showOwners ? `<button type="button" class="stbs-pill ${view.owner === '__all__' ? 'active' : ''}" data-wbg-ow="__all__">全部角色</button>${owners.map((ow) => `<button type="button" class="stbs-pill ${view.owner === ow ? 'active' : ''}" data-wbg-ow="${escapeHtml(ow)}">${escapeHtml(ow)}</button>`).join('')}` : ''}
             </div>
             <div class="stbs-wbg-acts">
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-wbg-refresh">刷新</button>
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger" id="stbs-wbg-prune" ${unusedCount() ? '' : 'disabled'}>清理未引用 (${unusedCount()})</button>
+                <button type="button" class="stbs-btn stbs-btn-sm ${unusedCount() ? 'stbs-btn-danger' : ''}" id="stbs-wbg-prune" ${unusedCount() ? '' : 'disabled'}>清理未引用 (${unusedCount()})</button>
             </div>
         `;
         const search = toolbarEl.querySelector('.stbs-wbg-search');
@@ -328,20 +357,57 @@ export async function renderWorkbenchGallery(host, deps = {}) {
         }, { confirmText: '确认清理？' });
     }
 
+    function bindEmptyActions() {
+        contentEl.querySelectorAll('[data-wbg-goto]').forEach((btn) => {
+            btn.onclick = () => {
+                const next = btn.dataset.wbgGoto;
+                view.tab = next;
+                root.dataset.tab = next;
+                if (next === 'album') {
+                    openAvatarSetsTab({ focus: '' });
+                    setAvatarSetsFocus('');
+                }
+                paint();
+            };
+        });
+        contentEl.querySelectorAll('[data-wbg-refresh]').forEach((btn) => {
+            btn.onclick = async () => { await loadItems(); if (host.isConnected) paint(); };
+        });
+        contentEl.querySelectorAll('[data-wbg-clear]').forEach((btn) => {
+            btn.onclick = () => { view.keyword = ''; paint(); };
+        });
+    }
+
     function paintGrid() {
         const list = visibleItems();
         contentEl.innerHTML = '';
         if (loading) {
-            contentEl.innerHTML = '<div class="stbs-muted" style="padding:24px 6px;">读取头像库…</div>';
+            contentEl.innerHTML = '<div class="stbs-wbg-empty"><div class="stbs-wbg-empty-ico">' + ICON_IMAGE + '</div><div class="stbs-wbg-empty-title">正在读取头像库…</div></div>';
             return;
         }
         if (loadError) {
-            contentEl.innerHTML = `<div class="stbs-wbg-empty"><div>头像库读取失败</div><div class="stbs-muted">${escapeHtml(loadError)}</div></div>`;
+            contentEl.innerHTML = `<div class="stbs-wbg-empty"><div class="stbs-wbg-empty-ico">${ICON_IMAGE}</div><div class="stbs-wbg-empty-title">头像库读取失败</div><div class="stbs-wbg-empty-desc">${escapeHtml(loadError)}</div><div class="stbs-wbg-empty-acts"><button type="button" class="stbs-btn stbs-btn-sm" data-wbg-refresh>重试</button></div></div>`;
+            bindEmptyActions();
             return;
         }
         if (!list.length) {
-            const emptyTxt = view.tab === 'unused' ? '没有未引用的头像' : (view.tab === 'recent' ? '还没有生成记录' : '暂无头像');
-            contentEl.innerHTML = `<div class="stbs-wbg-empty"><div>${emptyTxt}</div><div class="stbs-muted">生成头像或从套系导入后会出现在这里</div></div>`;
+            const q = view.keyword.trim();
+            const meta = q && view.tab !== 'album'
+                ? { title: '没有匹配的头像', desc: '换个关键词试试，或清空搜索查看全部头像。', goto: 'all' }
+                : view.tab === 'unused'
+                ? { title: '没有未引用的头像', desc: '当前头像都被角色、套系或心情图标引用着。', goto: null }
+                : (view.tab === 'recent'
+                    ? { title: '还没有最近记录', desc: '在角色窗或头像工坊里生成一次头像后，最近使用会记录在这里。', goto: items.length ? 'all' : 'album' }
+                    : (view.tab === 'album'
+                        ? { title: '还没有套系', desc: '在相簿里保存一套角色头像，之后可以一键切换。', goto: null }
+                        : { title: '图库还是空的', desc: '在角色窗或头像工坊生成头像、从相册导入或保存套系后，会自动收进这里。', goto: 'album' }));
+            const primary = q && view.tab !== 'album'
+                ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" data-wbg-clear>清空搜索</button>'
+                : view.tab === 'all'
+                ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" data-wbg-goto="album">打开相簿</button>'
+                : (meta.goto ? `<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" data-wbg-goto="${meta.goto}">${meta.goto === 'all' ? '查看全部头像' : '打开相簿'}</button>` : '');
+            contentEl.innerHTML = `<div class="stbs-wbg-empty"><div class="stbs-wbg-empty-ico">${ICON_IMAGE}</div><div class="stbs-wbg-empty-title">${meta.title}</div><div class="stbs-wbg-empty-desc">${meta.desc}</div><div class="stbs-wbg-empty-acts">${primary}<button type="button" class="stbs-btn stbs-btn-sm" data-wbg-refresh>刷新</button></div></div>`;
+            bindEmptyActions();
             return;
         }
         const grid = document.createElement('div');
@@ -371,7 +437,6 @@ export async function renderWorkbenchGallery(host, deps = {}) {
             };
             grid.appendChild(cell);
         });
-        paintInspector();
     }
 
     function paintInspector() {
@@ -381,8 +446,9 @@ export async function renderWorkbenchGallery(host, deps = {}) {
         }
         inspEl.innerHTML = '';
         const it = items.find((x) => x.ref === view.selectedRef);
+        root.classList.toggle('has-sel', Boolean(it));
         if (!it) {
-            inspEl.innerHTML = '<div class="stbs-wbg-insp-empty"><div>未选择头像</div><div class="stbs-muted">点左侧网格中的头像查看引用关系与操作</div></div>';
+            inspEl.innerHTML = `<div class="stbs-wbg-insp-empty"><div class="stbs-wbg-insp-empty-ico">${ICON_IMAGE}</div><b>未选择头像</b><span>点左侧头像查看引用关系与操作</span></div>`;
             return;
         }
         const locked = isKeyLocked(it.key);
@@ -491,10 +557,14 @@ export async function renderWorkbenchGallery(host, deps = {}) {
             toolbarEl.style.display = 'none';
             paintAlbum();
             inspEl.innerHTML = '';
+            root.classList.remove('has-sel');
+            syncNarrow();
             return;
         }
         paintToolbar();
         paintGrid();
+        paintInspector();
+        syncNarrow();
     }
 
     paintNav();

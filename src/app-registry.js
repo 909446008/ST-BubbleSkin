@@ -35,7 +35,7 @@ const APP_DEFINITIONS = [
     { id: 'visual', title: '外观', singleton: true, multiInstanceByProfile: false, domains: ['visual', 'layout'], groups: ['general', 'typography', 'motion'] },
     { id: 'styles', title: '样式', singleton: true, multiInstanceByProfile: false, domains: ['styles'], groups: [] },
     { id: 'palettes', title: '配色', singleton: true, multiInstanceByProfile: false, domains: ['palettes'], groups: [] },
-    { id: 'chars', title: '角色', singleton: true, multiInstanceByProfile: false, domains: ['chars', 'users'], groups: ['chars', 'users'] },
+    { id: 'chars', title: '角色', singleton: false, multiInstanceByProfile: true, domains: ['chars', 'users'], groups: ['chars', 'users'] },
     { id: 'mood', title: '心情', singleton: true, multiInstanceByProfile: false, domains: ['mood', 'chars'], groups: ['buckets', 'pills'] },
     { id: 'rules', title: '规则', singleton: true, multiInstanceByProfile: false, domains: ['rules'], groups: ['parse', 'format'] },
     { id: 'gallery', title: '图库', singleton: true, multiInstanceByProfile: false, domains: ['gallery', 'sets'], groups: ['all', 'albums', 'recent', 'unused'] },

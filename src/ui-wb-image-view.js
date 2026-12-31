@@ -6,6 +6,7 @@
  */
 
 import { escapeHtml, bindSoftConfirm } from './utils.js';
+import { makeCopyIconButton } from './ui-copy-btn.js';
 import { getSettings, saveSettings } from './settings.js';
 import {
     DEFAULT_HEAD_NATURAL,
@@ -17,8 +18,7 @@ import {
     deleteImageProfile,
 } from './image-profiles.js';
 import { generateAvatarImage, detectBaibaiStatus, detectZhihuijiStatus } from './image-gen.js';
-import { WB_ICO, wbSegHtml, wbMoreHtml, wbSwHtml } from './ui-wb-kit.js';
-import { attachWbSideResizer } from './ui-wb-kit.js';
+import { WB_ICO, wbSegHtml, wbMoreHtml, wbSwHtml, wbEmptyHtml, wbHeadHtml, wbEmptyInlineHtml, createWbListInspectorShell, wbGuardScroll } from './ui-wb-kit.js';
 
 const view = { selId: '', q: '', moreOpen: false, showKey: false, busy: '', testOut: '', testImg: '' };
 
@@ -55,7 +55,11 @@ export function renderWorkbenchImageView(host, props = {}) {
         <section class="wbv-main" id="wbv-ig-main"></section>
     `;
     host.appendChild(root);
-    attachWbSideResizer(root);
+    const shell = createWbListInspectorShell({
+        root, host, view, paint: () => paint(), roKey: '__wbvIgRO',
+        resetOnNarrow: () => { view.selId = ''; },
+    });
+    shell.mount();
     const listEl = root.querySelector('#wbv-ig-list');
     const mainEl = root.querySelector('#wbv-ig-main');
     const searchEl = root.querySelector('#wbv-ig-search');
@@ -83,8 +87,9 @@ export function renderWorkbenchImageView(host, props = {}) {
         const s = getSettings();
         const cur = currentProfile(auto);
         const list = filtered();
+        wbGuardScroll(listEl);
         listEl.innerHTML = '';
-        if (!list.length) listEl.innerHTML = '<div class="wbch-empty-inline">没有匹配的方案</div>';
+        if (!list.length) listEl.innerHTML = wbEmptyInlineHtml('没有匹配的方案');
         list.forEach((p) => {
             const row = document.createElement('div');
             row.className = `wbv-item ${cur && p.id === cur.id ? 'is-sel' : ''}`;
@@ -107,7 +112,7 @@ export function renderWorkbenchImageView(host, props = {}) {
         const cur = currentProfile(false);
         mainEl.innerHTML = '';
         if (!cur) {
-            mainEl.innerHTML = '<div class="wbch-empty"><b>选择一个生图方案</b><span>或点击左侧「+ 新增」创建</span></div>';
+            mainEl.innerHTML = wbEmptyHtml('选择一个生图方案', '或点击左侧「+ 新增」创建');
             return;
         }
         const isBaibai = cur.engine === 'baibai';
@@ -121,24 +126,22 @@ export function renderWorkbenchImageView(host, props = {}) {
         const wDefault = isZhihuiji ? 832 : 512;
 
         mainEl.innerHTML = `
-            <div class="wbch-head">
-                <button type="button" class="wbch-back" data-act="back" aria-label="返回列表">${WB_ICO.chevL}</button>
-                <div class="wbch-head-txt">
-                    <div class="wbch-head-name">
+            ${wbHeadHtml({
+                back: true,
+                name: `
                         <b>${escapeHtml(cur.name)}</b>
                         ${isDefault ? '<em class="wbch-tag wbch-tag-user">默认引擎</em>' : ''}
                         ${cur.id === profileId ? '<em class="wbch-tag">本窗口</em>' : ''}
-                    </div>
-                    <div class="wbch-head-sub">${escapeHtml(engineLabel(cur.engine))} · 提示词风格：${cur.promptStyle === 'tags' ? 'Tag 标签' : '自然语言'}</div>
-                </div>
-                <div class="wbch-head-acts">
+                    `,
+                sub: `${escapeHtml(engineLabel(cur.engine))} · 提示词风格：${cur.promptStyle === 'tags' ? 'Tag 标签' : '自然语言'}`,
+                acts: `
                     ${wbMoreHtml([
                         { act: 'setdef', label: '设为默认引擎', hidden: isDefault },
                         { act: 'newwin', label: '在新窗口打开', hidden: cur.id === profileId || typeof openProfileWindow !== 'function' },
                         { act: 'del', label: '删除方案', danger: true, hidden: profiles.length <= 1 },
                     ], view.moreOpen, 'wbv-ig-more')}
-                </div>
-            </div>
+                `,
+            })}
 
             <div class="wbch-sec">
                 <div class="wbch-sec-t">方案</div>
@@ -218,11 +221,12 @@ export function renderWorkbenchImageView(host, props = {}) {
 
             <div class="wbch-sec">
                 <div class="wbch-sec-t">固定正向头部提示词
+                    <span data-cp-head></span>
                     <button type="button" class="wbch-link" data-act="resethead">${isBridge ? '填入内置模板' : '恢复内置'}</button>
                 </div>
                 <textarea class="stbs-textarea wbv-textarea" data-f="head" style="min-height:72px;" placeholder="${isBridge ? '留空则完全沿用原扩展内的固定提示词' : ''}">${escapeHtml(cur.headPrompt || '')}</textarea>
                 ${!isZhihuiji ? `
-                <div class="wbv-card-t" style="margin-top:4px;"><span>固定反向提示词</span></div>
+                <div class="wbv-card-t" style="margin-top:4px;"><span>固定反向提示词</span><span data-cp-neg></span></div>
                 <textarea class="stbs-textarea wbv-textarea" data-f="neg" style="min-height:60px;" placeholder="${isBridge ? '留空则沿用原扩展内的负面提示词' : ''}">${escapeHtml(cur.negativePrompt || '')}</textarea>` : ''}
             </div>
 
@@ -263,6 +267,8 @@ export function renderWorkbenchImageView(host, props = {}) {
         bindVal('[data-f="cfg"]', (v) => { cur.cfg = Number(v) || 5; });
         bindVal('[data-f="head"]', (v) => { cur.headPrompt = v; });
         bindVal('[data-f="neg"]', (v) => { cur.negativePrompt = v; });
+        mainEl.querySelector('[data-cp-head]')?.appendChild(makeCopyIconButton({ getText: () => mainEl.querySelector('[data-f="head"]').value, notify: props.notify, title: '复制固定正向头部提示词' }));
+        mainEl.querySelector('[data-cp-neg]')?.appendChild(makeCopyIconButton({ getText: () => mainEl.querySelector('[data-f="neg"]')?.value || '', notify: props.notify, title: '复制固定反向提示词' }));
 
         const handlers = {
             back: () => { view.selId = ''; view.moreOpen = false; paint(); },
@@ -331,15 +337,11 @@ export function renderWorkbenchImageView(host, props = {}) {
     }
 
     function paint() {
-        const narrow = (root.clientWidth || host.clientWidth || 999) < 560;
-        const enteringNarrow = narrow && view._narrow !== true;
-        view._narrow = narrow;
-        if (enteringNarrow) view.selId = '';
-        root.classList.toggle('is-narrow', narrow);
+        const { narrow } = shell.begin();
         paintList(!narrow);
         const list = filtered();
         const hasSel = Boolean(view.selId && list.some((p) => p.id === view.selId));
-        root.classList.toggle('has-sel', hasSel);
+        shell.end(narrow, hasSel);
         paintMain();
     }
 
@@ -352,19 +354,5 @@ export function renderWorkbenchImageView(host, props = {}) {
         paint();
     };
 
-    if (typeof ResizeObserver !== 'undefined') {
-        try {
-            if (host.__wbvIgRO) host.__wbvIgRO.disconnect();
-            let last = null;
-            const ro = new ResizeObserver(() => {
-                const n = (root.clientWidth || 0) < 560;
-                if (n === last) return;
-                last = n;
-                paint();
-            });
-            ro.observe(root);
-            host.__wbvIgRO = ro;
-        } catch { /* ignore */ }
-    }
     paint();
 }

@@ -23,6 +23,7 @@ function cover(el, ref) {
 }
 
 export function openCharSetsPopover(anchor, { norm, displayName, kind = 'character', notify, onRerenderAll, onOpenSetsTab }) {
+    if (popEl && popEl.__anchor === anchor) { closeSetsPopover(); return; }
     closeSetsPopover();
     const target = norm || displayName;
     const sets = listAvatarSetsFor(target);
@@ -57,6 +58,7 @@ export function openCharSetsPopover(anchor, { norm, displayName, kind = 'charact
         </div>
     `;
     getOverlayRoot().appendChild(pop);
+    pop.__anchor = anchor;
     popEl = pop;
     const r = anchor.getBoundingClientRect();
     const pw = 260;
@@ -65,7 +67,7 @@ export function openCharSetsPopover(anchor, { norm, displayName, kind = 'charact
     pop.style.left = `${Math.round(left)}px`;
     pop.style.top = `${Math.round(top)}px`;
 
-    const refresh = () => openCharSetsPopover(anchor, { norm, displayName, kind, notify, onRerenderAll, onOpenSetsTab });
+    const refresh = () => { closeSetsPopover(); openCharSetsPopover(anchor, { norm, displayName, kind, notify, onRerenderAll, onOpenSetsTab }); };
     pop.querySelector('.stbs-cs-close').onclick = closeSetsPopover;
     pop.querySelectorAll('.stbs-cs-item').forEach((el) => {
         const s = sets.find((x) => x.id === el.dataset.sid);
@@ -80,7 +82,9 @@ export function openCharSetsPopover(anchor, { norm, displayName, kind = 'charact
     });
     pop.querySelector('[data-act="save"]').onclick = (ev) => {
         ev.stopPropagation();
+        closeSetsPopover();
         openNameDialog({
+            anchor,
             title: '存为套系',
             defaultName: `${displayName} · 套系`,
             onSubmit: ({ name, tags, scope }) => {
@@ -88,7 +92,8 @@ export function openCharSetsPopover(anchor, { norm, displayName, kind = 'charact
                     const set = saveAsAvatarSet({ name, tags, scope, names: [target] });
                     notify(`已保存「${set.name}」`, 'success');
                     onRerenderAll();
-                    refresh();
+                    closeSetsPopover();
+                    openCharSetsPopover(anchor, { norm, displayName, kind, notify, onRerenderAll, onOpenSetsTab });
                 } catch (err) { notify(err.message, 'error'); return false; }
             },
         });

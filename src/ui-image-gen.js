@@ -4,6 +4,7 @@
  */
 
 import { escapeHtml, bindSoftConfirm } from './utils.js';
+import { makeCopyIconButton } from './ui-copy-btn.js';
 import { getSettings, saveSettings } from './settings.js';
 import {
     DEFAULT_HEAD_NATURAL,
@@ -122,6 +123,7 @@ export function renderAiImageEngineSub(body, { notify, renderModalContent, profi
             <div style="display:flex; flex-direction:column; gap:4px;">
                 <div class="stbs-row">
                     <span class="stbs-muted">固定正向头部提示词${isBridge ? '（可选）' : ''}</span>
+                    <span data-cp-head></span>
                     <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-ig-reset-head">${isBridge ? '填入内置模板' : '恢复内置'}</button>
                 </div>
                 <textarea class="stbs-textarea" id="stbs-ig-head" style="min-height:54px;" placeholder="${isBridge ? '留空则完全沿用原扩展内的固定提示词' : ''}">${escapeHtml(cur.headPrompt || '')}</textarea>
@@ -130,6 +132,7 @@ export function renderAiImageEngineSub(body, { notify, renderModalContent, profi
             ${!isZhihuiji ? `
                 <div style="display:flex; flex-direction:column; gap:4px;">
                     <span class="stbs-muted">固定反向提示词${isBridge ? '（可选）' : ''}</span>
+                    <span data-cp-neg></span>
                     <textarea class="stbs-textarea" id="stbs-ig-neg" style="min-height:48px;" placeholder="${isBridge ? '留空则沿用原扩展内的负面提示词' : ''}">${escapeHtml(cur.negativePrompt || '')}</textarea>
                 </div>
             ` : ''}
@@ -168,6 +171,8 @@ export function renderAiImageEngineSub(body, { notify, renderModalContent, profi
     bindVal('#stbs-ig-cfg', (v) => { cur.cfg = Number(v) || 5; });
     bindVal('#stbs-ig-head', (v) => { cur.headPrompt = v; });
     bindVal('#stbs-ig-neg', (v) => { cur.negativePrompt = v; });
+    body.querySelector('[data-cp-head]')?.appendChild(makeCopyIconButton({ getText: () => body.querySelector('#stbs-ig-head').value, notify, title: '复制固定正向头部提示词' }));
+    body.querySelector('[data-cp-neg]')?.appendChild(makeCopyIconButton({ getText: () => body.querySelector('#stbs-ig-neg')?.value || '', notify, title: '复制固定反向提示词' }));
 
     const eyeBtn = card.querySelector('#stbs-ig-eye');
     const keyEl = card.querySelector('#stbs-ig-key');

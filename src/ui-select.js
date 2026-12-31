@@ -6,6 +6,7 @@
 
 import { escapeHtml } from './utils.js';
 import { getOverlayRoot } from './overlay-root.js';
+import { FF_BREAKPOINTS } from './form-factor.js';
 
 const CHEV_SVG = '<svg class="stbs-csel-chev" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 
@@ -25,7 +26,7 @@ function getSelectedLabel(sel) {
 }
 
 function isMobileView() {
-    return typeof window !== 'undefined' && window.innerWidth <= 760;
+    return typeof window !== 'undefined' && window.innerWidth <= FF_BREAKPOINTS.phone;
 }
 
 function openPortalMenu(sel, triggerBtn) {

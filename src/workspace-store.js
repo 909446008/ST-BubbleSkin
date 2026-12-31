@@ -97,7 +97,24 @@ export function createDefaultWorkspace() {
         layoutPreset: 'default',
         sideWidth: SIDE_WIDTH_DEFAULT,
         galleryNavWidth: GALLERY_NAV_WIDTH_DEFAULT,
+        winGeom: {},
     };
+}
+
+function sanitizeWinGeom(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    for (const [k, v] of Object.entries(raw)) {
+        if (!isValidInstanceKey(k) || !v || typeof v !== 'object' || Array.isArray(v)) continue;
+        out[k] = {
+            x: clampNumber(v.x, 80, -10000, 10000),
+            y: clampNumber(v.y, 70, -10000, 10000),
+            w: clampNumber(v.w, 720, 200, 8000),
+            h: clampNumber(v.h, 540, 160, 8000),
+            tier: TIERS.has(v.tier) ? v.tier : 'regular',
+        };
+    }
+    return out;
 }
 
 /**
@@ -132,6 +149,7 @@ export function normalizeWorkspace(raw) {
         layoutPreset,
         sideWidth: clampNumber(raw.sideWidth, defaults.sideWidth, SIDE_WIDTH_MIN, SIDE_WIDTH_MAX),
         galleryNavWidth: clampNumber(raw.galleryNavWidth, defaults.galleryNavWidth, GALLERY_NAV_WIDTH_MIN, GALLERY_NAV_WIDTH_MAX),
+        winGeom: sanitizeWinGeom(raw.winGeom),
     };
 }
 

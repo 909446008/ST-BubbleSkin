@@ -15,8 +15,7 @@ import {
     speakNow,
     stopSpeak,
 } from './tts.js';
-import { WB_ICO, wbSegHtml, wbSwHtml } from './ui-wb-kit.js';
-import { attachWbSideResizer } from './ui-wb-kit.js';
+import { wbSegHtml, wbSwHtml, renderWbTabNav, createWbStackShell } from './ui-wb-kit.js';
 
 const view = { tab: 'switch', status: '', statusKind: '' };
 
@@ -51,7 +50,8 @@ export function renderWorkbenchTtsView(host, props = {}) {
         <section class="wbv-main" id="wbv-tts-main"></section>
     `;
     host.appendChild(root);
-    attachWbSideResizer(root);
+    const shell = createWbStackShell({ root, host, paint: () => paint(), roKey: '__wbvTtsRO' });
+    shell.mount();
     const navEl = root.querySelector('#wbv-tts-nav');
     const mainEl = root.querySelector('#wbv-tts-main');
 
@@ -60,21 +60,7 @@ export function renderWorkbenchTtsView(host, props = {}) {
     }
 
     function paintNav() {
-        navEl.innerHTML = '';
-        TABS.forEach(([id, label, desc]) => {
-            const row = document.createElement('div');
-            row.className = `wbv-item ${view.tab === id ? 'is-sel' : ''}`;
-            row.dataset.tab = id;
-            row.innerHTML = `
-                <span class="wbv-item-txt">
-                    <b class="wbv-item-name">${label}</b>
-                    <small class="wbv-item-sub">${desc}</small>
-                </span>
-                <span class="wbv-item-thumb" style="width:14px;height:14px;background:none;color:var(--stbs-ui-muted);">${WB_ICO.chevR}</span>
-            `;
-            row.onclick = () => { view.tab = id; paint(); };
-            navEl.appendChild(row);
-        });
+        renderWbTabNav(navEl, TABS, view.tab, (id) => { view.tab = id; paint(); });
         root.querySelector('#wbv-tts-channel').textContent = `当前通道：${getEffectiveTtsChannel().label}`;
         const statusEl = root.querySelector('#wbv-tts-status');
         statusEl.textContent = view.status;
@@ -282,8 +268,7 @@ export function renderWorkbenchTtsView(host, props = {}) {
     }
 
     function paint() {
-        const narrow = (root.clientWidth || host.clientWidth || 999) < 560;
-        root.classList.toggle('is-stack', narrow);
+        shell.begin();
         paintNav();
         paintMain();
     }
@@ -298,19 +283,5 @@ export function renderWorkbenchTtsView(host, props = {}) {
         };
     });
 
-    if (typeof ResizeObserver !== 'undefined') {
-        try {
-            if (host.__wbvTtsRO) host.__wbvTtsRO.disconnect();
-            let last = null;
-            const ro = new ResizeObserver(() => {
-                const n = (root.clientWidth || 0) < 560;
-                if (n === last) return;
-                last = n;
-                paint();
-            });
-            ro.observe(root);
-            host.__wbvTtsRO = ro;
-        } catch { /* ignore */ }
-    }
     paint();
 }

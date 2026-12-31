@@ -8,6 +8,7 @@
 
 import { makeInstanceKey } from './instance-key.js';
 import { emit } from './view-bus.js';
+import { enhanceBubbleSelects } from './ui-select.js';
 
 export const TIER_SIZES = Object.freeze({
     compact: Object.freeze({ w: 380, h: 500 }),
@@ -32,6 +33,8 @@ function clampNumber(v, min, max) {
     if (max < min) return min;
     return Math.min(max, Math.max(min, n));
 }
+
+export const WM_VERSION = 'select-enhance-v3'; // 探针用：验证页面加载的是修复后模块
 
 export function createWindowManager(options = {}) {
     const root = options.root || null;
@@ -99,6 +102,7 @@ export function createWindowManager(options = {}) {
             mounted: false,
             el: null,
             bodyEl: null,
+            selObserver: null,
             zOrder: Number.isFinite(Number(data.zOrder)) ? Number(data.zOrder) : 12,
             seq: ++seqCounter,
             scrollTop: 0,
@@ -172,10 +176,14 @@ export function createWindowManager(options = {}) {
                 <div class="stbs-win-bar-pad" aria-hidden="true"></div>
             </header>
             <div class="stbs-win-body" data-win-body="1"></div>
+            <div class="stbs-win-rz stbs-win-rz-n" data-win-rz="n"></div>
+            <div class="stbs-win-rz stbs-win-rz-s" data-win-rz="s"></div>
             <div class="stbs-win-rz stbs-win-rz-e" data-win-rz="e"></div>
             <div class="stbs-win-rz stbs-win-rz-w" data-win-rz="w"></div>
-            <div class="stbs-win-rz stbs-win-rz-s" data-win-rz="s"></div>
+            <div class="stbs-win-rz stbs-win-rz-ne" data-win-rz="ne"></div>
+            <div class="stbs-win-rz stbs-win-rz-nw" data-win-rz="nw"></div>
             <div class="stbs-win-rz stbs-win-rz-se" data-win-rz="se"></div>
+            <div class="stbs-win-rz stbs-win-rz-sw" data-win-rz="sw"></div>
         `;
         rec.el = el;
         rec.bodyEl = el.querySelector('.stbs-win-body');
@@ -189,7 +197,16 @@ export function createWindowManager(options = {}) {
         const mountFn = getMount(rec.appId);
         if (typeof mountFn === 'function') {
             try {
-                mountFn(rec.bodyEl, createDeps(rec));
+                const ret = mountFn(rec.bodyEl, createDeps(rec));
+                // 窗口内容统一增强下拉选择器：视图渲染可能分多帧异步填充，
+                // 这里用 MutationObserver 兜底——任何新出现的 stbs-select 都会被自动增强（幂等）
+                rec.selObserver = bindSelectEnhancer(rec.bodyEl);
+                enhanceBubbleSelects(rec.bodyEl);
+                Promise.resolve(ret).catch((err) => {
+                    try { console.error('[stbs workbench] 窗口内容异步挂载失败', rec.key, err); } catch { /* ignore */ }
+                }).then(() => {
+                    if (rec.mounted && rec.bodyEl) enhanceBubbleSelects(rec.bodyEl);
+                });
             } catch (err) {
                 try { console.error('[stbs workbench] 窗口内容挂载失败', rec.key, err); } catch { /* ignore */ }
             }
@@ -200,10 +217,37 @@ export function createWindowManager(options = {}) {
 
     function unmountDom(rec) {
         if (rec.bodyEl) rec.scrollTop = rec.bodyEl.scrollTop || rec.scrollTop || 0;
+        try { rec.selObserver?.disconnect(); } catch { /* ignore */ }
+        rec.selObserver = null;
         if (rec.el) rec.el.remove();
         rec.el = null;
         rec.bodyEl = null;
         rec.mounted = false;
+    }
+
+    function recMounted(bodyEl) {
+        for (const r of records.values()) if (r.bodyEl === bodyEl) return r.mounted === true;
+        return false;
+    }
+
+    /**
+     * 窗口 body 选择器自动增强观察器：视图渲染多为异步分帧，
+     * mount 时机增强会跑在 select 落 DOM 之前——观察子树新增节点补增强。
+     * 回调必须 debounce：视图一次性渲染大量节点时逐条增强会造成回调风暴。
+     */
+    function bindSelectEnhancer(bodyEl) {
+        if (typeof MutationObserver === 'undefined') return null;
+        let timer = null;
+        const run = () => {
+            timer = null;
+            if (recMounted(bodyEl)) enhanceBubbleSelects(bodyEl);
+        };
+        const obs = new MutationObserver(() => {
+            if (timer) return;
+            timer = setTimeout(run, 150);
+        });
+        obs.observe(bodyEl, { childList: true, subtree: true });
+        return obs;
     }
 
     /* ---------------- 焦点 / 层级 ---------------- */
@@ -339,6 +383,7 @@ export function createWindowManager(options = {}) {
             }
             const wa = getWorkArea();
             let x = orig.x;
+            let y = orig.y;
             let w = orig.w;
             let h = orig.h;
             if (dir.includes('w')) {
@@ -348,10 +393,15 @@ export function createWindowManager(options = {}) {
             } else if (dir.includes('e')) {
                 w = clampNumber(orig.w + dx, WINDOW_MIN_W, wa.width - orig.x);
             }
-            if (dir.includes('s')) {
+            if (dir.includes('n')) {
+                const bottom = orig.y + orig.h;
+                h = clampNumber(orig.h - dy, WINDOW_MIN_H, bottom - wa.top);
+                y = bottom - h;
+            } else if (dir.includes('s')) {
                 h = clampNumber(orig.h + dy, WINDOW_MIN_H, Math.max(WINDOW_MIN_H, wa.top + wa.height - orig.y));
             }
             rec.x = Math.round(x);
+            rec.y = Math.round(y);
             rec.w = Math.round(w);
             rec.h = Math.round(h);
             applyGeometry(rec);
@@ -395,17 +445,20 @@ export function createWindowManager(options = {}) {
             return key;
         }
         const wa = getWorkArea();
-        const tier = TIER_IDS.includes(opts.tier) ? opts.tier : 'regular';
+        const g = opts.geom && typeof opts.geom === 'object' ? opts.geom : null;
+        const tier = TIER_IDS.includes(opts.tier) ? opts.tier : (g && TIER_IDS.includes(g.tier) ? g.tier : 'regular');
         const size = TIER_SIZES[tier];
         let w = Math.min(size.w, wa.width);
         let h = Math.min(size.h, wa.height);
+        if (g && Number.isFinite(Number(g.w))) w = clampNumber(g.w, WINDOW_MIN_W, wa.width);
+        if (g && Number.isFinite(Number(g.h))) h = clampNumber(g.h, WINDOW_MIN_H, wa.height);
         if (Number.isFinite(Number(opts.w))) w = clampNumber(opts.w, WINDOW_MIN_W, wa.width);
         if (Number.isFinite(Number(opts.h))) h = clampNumber(opts.h, WINDOW_MIN_H, wa.height);
         let x;
         let y;
-        if (opts.geom && Number.isFinite(Number(opts.geom.x))) {
-            x = clampNumber(opts.geom.x, 0, Math.max(0, wa.width - w));
-            y = clampNumber(opts.geom.y, wa.top, wa.top + Math.max(0, wa.height - h));
+        if (g && Number.isFinite(Number(g.x))) {
+            x = clampNumber(g.x, 0, Math.max(0, wa.width - w));
+            y = clampNumber(g.y, wa.top, wa.top + Math.max(0, wa.height - h));
         } else {
             const visCount = ordered().filter((r) => !r.minimized).length;
             const step = visCount % 6;
@@ -603,13 +656,32 @@ export function createWindowManager(options = {}) {
         const mountFn = getMount(rec.appId);
         if (typeof mountFn !== 'function') return false;
         const top = rec.bodyEl.scrollTop;
+        // 刷新前记住列表容器（左栏列表）的滚动位置，重挂载后还原，避免选中/开关后跳回顶部
+        const savedScrolls = Array.from(rec.bodyEl.querySelectorAll('.wbv-list, .wbch-list')).map((el) => ({ top: el.scrollTop, left: el.scrollLeft }));
         rec.bodyEl.textContent = '';
+        let asyncMount = null;
         try {
-            mountFn(rec.bodyEl, createDeps(rec));
+            asyncMount = mountFn(rec.bodyEl, createDeps(rec));
         } catch (err) {
             try { console.error('[stbs workbench] 窗口刷新失败', rec.key, err); } catch { /* ignore */ }
         }
+        // 局部刷新重建内容后同样补一次增强，避免刷新一轮 select 退回原生样式
+        // mount 可能为 async，完成后再补一次兜底
+        enhanceBubbleSelects(rec.bodyEl);
+        Promise.resolve(asyncMount).catch((err) => {
+            try { console.error('[stbs workbench] 窗口异步刷新失败', rec.key, err); } catch { /* ignore */ }
+        }).then(() => {
+            if (rec.mounted && rec.bodyEl) {
+                enhanceBubbleSelects(rec.bodyEl);
+                rec.bodyEl.scrollTop = top;
+            }
+        });
         rec.bodyEl.scrollTop = top;
+        Array.from(rec.bodyEl.querySelectorAll('.wbv-list, .wbch-list')).forEach((el, i) => {
+            const sv = savedScrolls[i];
+            if (!sv) return;
+            try { el.scrollTop = sv.top; el.scrollLeft = sv.left; } catch { /* ignore */ }
+        });
         applyTitle(rec);
         return true;
     }

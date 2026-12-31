@@ -15,7 +15,8 @@ import {
     resolveIdbAvatarUrl, collectUsedAvatarRefs,
 } from './avatar-store.js';
 import { openAvatarLightbox, openAvatarLibraryDialog, openAvatarSourceDialog } from './ui-avatar-lightbox.js';
-import { openAvatarStudioModal } from './ui-avatar-studio.js';
+import { openAvatarStudioModal, openAvatarStudioTool } from './ui-avatar-studio.js';
+import { openVisionExtractTool } from './ui-vision-extract.js';
 
 const ICO_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 20h14"/></svg>';
 const ICO_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
@@ -69,17 +70,29 @@ export function renderWbAvatarGrid(container, {
             <span class="wbav-tools-acts">
                 <button type="button" class="wbav-tool" data-tool="single" title="打开生图工作台 · 单张">单张生图</button>
                 <button type="button" class="wbav-tool" data-tool="batch" title="打开生图工作台 · 批量情绪">批量生图</button>
+                <button type="button" class="wbav-tool" data-tool="vision" title="上传或粘贴图片识别外貌与画风">识图填写</button>
             </span>
         </div>
         <div class="wbav-grid" id="wbav-grid"></div>
     `;
     container.appendChild(wrap);
 
-    const openStudio = (tab) => openAvatarStudioModal({
-        initialTab: tab, kind, profile, norm, displayName, genderText, ensureOv, notify, onOpenQueueTab,
-    });
+    const openStudio = (tab) => {
+        const inWb = typeof document !== 'undefined' && document.getElementById('stbs-workbench-root');
+        return (inWb ? openAvatarStudioTool : openAvatarStudioModal)({
+            initialTab: tab, kind, profile, norm, displayName, genderText, ensureOv, notify, onOpenQueueTab,
+        });
+    };
     wrap.querySelector('[data-tool="single"]').onclick = () => openStudio('single');
     wrap.querySelector('[data-tool="batch"]').onclick = () => openStudio('batch');
+    wrap.querySelector('[data-tool="vision"]').onclick = () => openVisionExtractTool({
+        norm, displayName, genderText, kind, ensureOv, notify,
+        hostAppId: 'chars',
+        onApplied: () => onChanged?.(),
+        onChanged: () => onChanged?.(),
+        onUseForBatch: () => openStudio('batch'),
+        onUseForSingle: () => openStudio('single'),
+    });
 
     const grid = wrap.querySelector('#wbav-grid');
 
@@ -108,7 +121,8 @@ export function renderWbAvatarGrid(container, {
             await safeDeleteIfUnused(oldRef);
             onChanged();
         };
-        const openMainPicker = () => openAvatarSourceDialog({
+        const openMainPicker = (anchor) => openAvatarSourceDialog({
+            anchor,
             title: `主头像 · ${displayName}`,
             currentUrl: mainRef,
             onFile: async (file) => {
@@ -118,11 +132,11 @@ export function renderWbAvatarGrid(container, {
             onUrl: (u) => setMainRef(u),
             onLibrary: () => openAvatarLibraryDialog({ notify, onPick: (picked) => setMainRef(picked) }),
         });
-        cell.querySelector('[data-a="up"]').onclick = (e) => { e.stopPropagation(); openMainPicker(); };
+        cell.querySelector('[data-a="up"]').onclick = (e) => { e.stopPropagation(); openMainPicker(e.currentTarget); };
         cell.onclick = (e) => {
             if (e.target.closest('button')) return;
             if (mainRef) openAvatarLightbox({ ref: mainRef, title: displayName, notify });
-            else openMainPicker();
+            else openMainPicker(cell);
         };
         const del = cell.querySelector('[data-a="del"]');
         if (del) {
@@ -165,7 +179,8 @@ export function renderWbAvatarGrid(container, {
             await safeDeleteIfUnused(oldRef);
             onChanged();
         };
-        const openMoodPicker = () => openAvatarSourceDialog({
+        const openMoodPicker = (anchor) => openAvatarSourceDialog({
+            anchor,
             title: `${displayName} · ${b.name}`,
             currentUrl: ref,
             onFile: async (file) => {
@@ -175,11 +190,11 @@ export function renderWbAvatarGrid(container, {
             onUrl: (u) => setMoodRef(u),
             onLibrary: () => openAvatarLibraryDialog({ notify, onPick: (picked) => setMoodRef(picked) }),
         });
-        cell.querySelector('[data-a="up"]').onclick = (e) => { e.stopPropagation(); openMoodPicker(); };
+        cell.querySelector('[data-a="up"]').onclick = (e) => { e.stopPropagation(); openMoodPicker(e.currentTarget); };
         cell.onclick = (e) => {
             if (e.target.closest('button')) return;
             if (ref) openAvatarLightbox({ ref, title: `${displayName} · ${b.name}`, notify });
-            else openMoodPicker();
+            else openMoodPicker(cell);
         };
         const del = cell.querySelector('[data-a="del"]');
         if (del) {

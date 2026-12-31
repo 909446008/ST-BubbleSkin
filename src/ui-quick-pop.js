@@ -13,6 +13,8 @@ import { renderVisualStyleEditor } from './style-editor.js';
 import { isIdbRef, resolveIdbAvatarUrl } from './avatar-store.js';
 import { enqueueAvatarTasks } from './avatar-queue.js';
 import { openAvatarLightbox } from './ui-avatar-lightbox.js';
+import { FF_BREAKPOINTS } from './form-factor.js';
+import { enhanceBubbleSelects } from './ui-select.js';
 
 let quickPop = null;
 let quickBackdrop = null;
@@ -98,9 +100,9 @@ function openQuickPopover(bubble, rect, displayName, norm, { getEffectiveThemeMo
             <button type="button" class="stbs-qp-close" aria-label="关闭">×</button>
         </div>
         ${isAliased ? '<div class="stbs-qp-row"><button type="button" class="stbs-btn stbs-btn-sm" id="stbs-qp-unalias">拆开别名归并</button></div>' : ''}
-        <div class="stbs-qp-row"><label>配色</label><select id="stbs-qp-palette"><option value="">自动</option>${palettes.map((p) => `<option value="${escapeHtml(p.id)}" ${ov.paletteId === p.id ? 'selected' : ''}>${escapeHtml(p.name)}${p.enabled ? '' : '（已停用）'}</option>`).join('')}</select></div>
-        <div class="stbs-qp-row"><label>样式</label><select id="stbs-qp-style"><option value="">自动</option>${styles.map((st) => `<option value="${escapeHtml(st.id)}" ${ov.styleId === st.id ? 'selected' : ''}>${escapeHtml(st.name)}</option>`).join('')}</select></div>
-        <div class="stbs-qp-row"><label>${bblType === 'thought' ? '心声动效' : '对白动效'}</label><select id="stbs-qp-motion"><option value="">跟随全局</option><option value="none" ${curMotion === 'none' ? 'selected' : ''}>关闭</option>${motions.map((mt) => `<option value="${escapeHtml(mt.id)}" ${curMotion === mt.id ? 'selected' : ''}>${escapeHtml(mt.name)}</option>`).join('')}</select></div>
+        <div class="stbs-qp-row"><label>配色</label><select id="stbs-qp-palette" class="stbs-select"><option value="">自动</option>${palettes.map((p) => `<option value="${escapeHtml(p.id)}" ${ov.paletteId === p.id ? 'selected' : ''}>${escapeHtml(p.name)}${p.enabled ? '' : '（已停用）'}</option>`).join('')}</select></div>
+        <div class="stbs-qp-row"><label>样式</label><select id="stbs-qp-style" class="stbs-select"><option value="">自动</option>${styles.map((st) => `<option value="${escapeHtml(st.id)}" ${ov.styleId === st.id ? 'selected' : ''}>${escapeHtml(st.name)}</option>`).join('')}</select></div>
+        <div class="stbs-qp-row"><label>${bblType === 'thought' ? '心声动效' : '对白动效'}</label><select id="stbs-qp-motion" class="stbs-select"><option value="">跟随全局</option><option value="none" ${curMotion === 'none' ? 'selected' : ''}>关闭</option>${motions.map((mt) => `<option value="${escapeHtml(mt.id)}" ${curMotion === mt.id ? 'selected' : ''}>${escapeHtml(mt.name)}</option>`).join('')}</select></div>
         <div class="stbs-qp-row"><label>头像图片链接（留空自动）</label><input class="stbs-input" id="stbs-qp-avatar" placeholder="https://..." value="${escapeHtml(ov.avatarUrl || '')}" /></div>
         <div class="stbs-qp-row"><label>性别</label><div class="stbs-qp-gender-group">${[['female', '女'], ['male', '男'], ['unknown', '未知']].map(([g, lb]) => `<button type="button" class="stbs-qp-gbtn ${curGender === g ? 'active' : ''}" data-g="${g}">${lb}</button>`).join('')}</div></div>
         <div id="stbs-qp-custom-slot"></div>
@@ -109,7 +111,7 @@ function openQuickPopover(bubble, rect, displayName, norm, { getEffectiveThemeMo
         <div id="stbs-qp-gen-status" class="stbs-muted" style="margin-bottom:4px;"></div>
         <div class="stbs-qp-actions"><button type="button" class="stbs-btn-primary" id="stbs-qp-gen-av">生成头像</button><button type="button" id="stbs-qp-custom-style">定制样式</button><button type="button" id="stbs-qp-reroll">随机</button><button type="button" id="stbs-qp-open-all">更多</button></div>
     `;
-    if (window.innerWidth <= 640) {
+    if (window.innerWidth <= FF_BREAKPOINTS.quickSheet) {
         quickBackdrop = document.createElement('div');
         quickBackdrop.id = 'stbs-quick-backdrop';
         quickBackdrop.onclick = closeQuickPopover;
@@ -117,7 +119,9 @@ function openQuickPopover(bubble, rect, displayName, norm, { getEffectiveThemeMo
     }
     document.body.appendChild(pop);
     quickPop = pop;
-    if (window.innerWidth > 640) {
+    // 配色/样式/动效下拉统一走皮肤选择器（挂 stbs-select 后增强）
+    enhanceBubbleSelects(pop);
+    if (window.innerWidth > FF_BREAKPOINTS.quickSheet) {
         const pr = pop.getBoundingClientRect();
         const left = Math.max(10, Math.min(rect.left, window.innerWidth - pr.width - 10));
         const top = rect.bottom + 8 + pr.height > window.innerHeight - 10 ? Math.max(10, rect.top - pr.height - 8) : rect.bottom + 8;
@@ -184,7 +188,7 @@ function openQuickPopover(bubble, rect, displayName, norm, { getEffectiveThemeMo
     pop.querySelector('#stbs-qp-style').onchange = (ev) => { const t = ensureOv(); if (ev.target.value) t.styleId = ev.target.value; else delete t.styleId; saveSettings(); onRerenderAll(); };
     pop.querySelector('#stbs-qp-motion').onchange = (ev) => { const t = ensureOv(); const k = bblType === 'thought' ? 'thoughtMotion' : 'dialogueMotion'; if (ev.target.value) t[k] = ev.target.value; else delete t[k]; saveSettings(); onRerenderAll(); };
     pop.querySelectorAll('.stbs-qp-gbtn').forEach((btn) => { btn.onclick = () => { ensureOv().gender = btn.dataset.g; saveSettings(); pop.querySelectorAll('.stbs-qp-gbtn').forEach((b) => b.classList.toggle('active', b === btn)); onRerenderAll(); }; });
-    pop.querySelector('#stbs-qp-reroll').onclick = () => { const t = ensureOv(); delete t.paletteId; delete t.styleId; delete t.dialogueMotion; delete t.thoughtMotion; t.rerollSalt = (Number(t.rerollSalt) || 0) + 1; saveSettings(); ['#stbs-qp-palette', '#stbs-qp-style', '#stbs-qp-motion'].forEach((id) => { pop.querySelector(id).value = ''; }); onRerenderAll(); notify(`已更新「${displayName}」的外观`); };
+    pop.querySelector('#stbs-qp-reroll').onclick = () => { const t = ensureOv(); delete t.paletteId; delete t.styleId; delete t.dialogueMotion; delete t.thoughtMotion; t.rerollSalt = (Number(t.rerollSalt) || 0) + 1; saveSettings(); ['#stbs-qp-palette', '#stbs-qp-style', '#stbs-qp-motion'].forEach((id) => { pop.querySelector(id).value = ''; }); enhanceBubbleSelects(pop); onRerenderAll(); notify(`已更新「${displayName}」的外观`); };
     pop.querySelector('#stbs-qp-open-all').onclick = () => { closeQuickPopover(); openCharsTab(); };
 
     const setsToggle = pop.querySelector('#stbs-qp-sets-toggle');

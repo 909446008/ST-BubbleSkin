@@ -12,6 +12,7 @@ import {
 } from './avatar-store.js';
 import { openAvatarLightbox, openAvatarLibraryDialog, openAvatarSourceDialog } from './ui-avatar-lightbox.js';
 import { openAvatarStudioModal } from './ui-avatar-studio.js';
+import { openVisionExtractTool } from './ui-vision-extract.js';
 
 const ICO_CLOUD_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M12 12v9"/><path d="m8.5 15.5 3.5-3.5 3.5 3.5"/></svg>';
 
@@ -62,6 +63,7 @@ export function renderCharacterAvatarSection(container, {
         <div class="stbs-av-gen-bar">
             <button type="button" class="stbs-btn stbs-btn-sm stbs-av-open-single">单张生图</button>
             <button type="button" class="stbs-btn stbs-btn-sm stbs-av-open-batch">批量情绪生图</button>
+            <button type="button" class="stbs-btn stbs-btn-sm stbs-av-open-vision">识图填写</button>
         </div>
         <div class="stbs-row" style="gap:10px; align-items:center;">
             <div class="stbs-main-av-card" id="stbs-main-av-card" title="${mainRef ? '点击查看大图' : '点击设置主头像'}">
@@ -87,6 +89,12 @@ export function renderCharacterAvatarSection(container, {
     });
     wrap.querySelector('.stbs-av-open-single').onclick = () => openStudio('single');
     wrap.querySelector('.stbs-av-open-batch').onclick = () => openStudio('batch');
+    wrap.querySelector('.stbs-av-open-vision').onclick = () => openVisionExtractTool({
+        norm, displayName, genderText, kind, ensureOv, notify,
+        hostAppId: 'chars',
+        onUseForBatch: () => openStudio('batch'),
+        onUseForSingle: () => openStudio('single'),
+    });
 
     const setMainRef = async (nextRef) => {
         const t = ensureOv();

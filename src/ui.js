@@ -38,6 +38,7 @@ import { bindPanelGestures } from './panel-gestures.js';
 import { renderCharsUnifiedSub, renderUsersUnifiedSub } from './ui-characters.js';
 import { renderWorkbenchCharsView } from './ui-wb-chars-view.js';
 import { renderWorkbenchVisualView } from './ui-wb-visual-view.js';
+import { FF_BREAKPOINTS } from './form-factor.js';
 import { renderWorkbenchStylesView } from './ui-wb-styles-view.js';
 import { renderWorkbenchPalettesView } from './ui-wb-palettes-view.js';
 import { renderWorkbenchMoodView } from './ui-wb-mood-view.js';
@@ -98,7 +99,7 @@ import {
     resetWorkbenchLayout,
 } from './ui-workbench-shell.js';
 
-const APP_VERSION = 'v2.33.8';
+const APP_VERSION = 'v2.33.9';
 
 const TOOL_DRAFT_KEYS = Object.freeze({
     'ai-style': 'tool:ai-style:main',
@@ -645,7 +646,10 @@ function registerWorkbenchAppMounts() {
                 onRerenderAll();
                 rerender();
             },
-            openAvatarLibrary: () => openAvatarLibraryDialog({ notify }),
+            openAvatarLibrary: () => {
+                if (isWorkbenchEligible()) { openWorkbench({ appId: 'gallery' }); return; }
+                openAvatarLibraryDialog({ notify });
+            },
             triggerRuleReparse,
             previewFocusMotionId,
             setPreviewFocusMotionId: (v) => { previewFocusMotionId = v; },
@@ -705,6 +709,8 @@ function registerWorkbenchAppMounts() {
         const rerender = wbRerender(deps);
         const props = {
             mode: getEffectiveThemeMode(),
+            initialKind: deps && deps.profileId === 'users' ? 'users' : '',
+            openInNewWindow: (kind) => { try { openWorkbench({ appId: 'chars', profileId: kind === 'users' ? 'users' : '' }); } catch { /* ignore */ } },
             previewFocusChar,
             setPreviewChar: (target) => { wbSetPreviewChar(target); rerender(); },
             notify,
@@ -1044,14 +1050,14 @@ export function openSettingsModal() {
     `;
 
     prevBodyOverflow = document.body.style.overflow;
-    if (window.innerWidth <= 760) document.body.style.overflow = 'hidden';
+    if (window.innerWidth <= FF_BREAKPOINTS.phone) document.body.style.overflow = 'hidden';
     document.body.appendChild(modalOverlay);
 
     const modalEl = modalOverlay.querySelector('#stbs-modal');
     cleanupGestures = bindPanelGestures(modalOverlay, modalEl, { onClose: closeSettingsModal });
 
     modalOverlay.addEventListener('click', (e) => {
-        if (e.target === modalOverlay && window.innerWidth <= 760) closeSettingsModal();
+        if (e.target === modalOverlay && window.innerWidth <= FF_BREAKPOINTS.phone) closeSettingsModal();
     });
     modalOverlay.querySelector('#stbs-m-close').onclick = closeSettingsModal;
     modalOverlay.querySelector('#stbs-hdr-qpill').onclick = () => openQueueDrawer({ notify });

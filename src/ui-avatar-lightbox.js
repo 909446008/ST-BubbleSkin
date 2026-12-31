@@ -4,6 +4,7 @@
 
 import { escapeHtml, shouldIgnoreEscClose, bindSoftConfirm } from './utils.js';
 import { getSettings, saveSettings } from './settings.js';
+import { openToolWindow } from './ui-workbench-tools.js';
 import { resolveAssetOrAvatarUrl } from './aliases.js';
 import { getOverlayRoot } from './overlay-root.js';
 import {
@@ -97,6 +98,23 @@ export function openAvatarLightbox({ ref, title = '头像预览', notify, onLock
  */
 export async function openAvatarLibraryDialog({ onPick, notify } = {}) {
     if (typeof document === 'undefined') return;
+    const wbRoot = document.getElementById('stbs-workbench-root');
+    if (onPick && wbRoot) {
+        openToolWindow({
+            root: wbRoot,
+            notify,
+            toolId: 'avatar-library',
+            target: 'pick',
+            title: '从头像库选用',
+            width: 560,
+            height: 600,
+            mount: (body, ctx) => {
+                body.classList.add('stbs-avlib-tool');
+                renderAvatarLibraryPanel(body, { notify, onPick: (ref) => { try { onPick(ref); } finally { ctx.close(); } } });
+            },
+        });
+        return;
+    }
     document.getElementById('stbs-avlib-mask')?.remove();
 
     const mask = document.createElement('div');
@@ -224,16 +242,21 @@ export async function openAvatarLibraryDialog({ onPick, notify } = {}) {
 /**
  * 统一头像来源选择弹层：本地文件 / 粘贴图片链接 / 从本地头像库选用
  */
-export function openAvatarSourceDialog({ title = '设置头像', currentUrl = '', onFile, onUrl, onLibrary } = {}) {
+let openSrcPop = null;
+
+export function openAvatarSourceDialog({ title = '设置头像', currentUrl = '', onFile, onUrl, onLibrary, anchor = null } = {}) {
     if (typeof document === 'undefined') return;
+    if (anchor && openSrcPop && openSrcPop.anchor === anchor) { try { openSrcPop.close(); } catch { /* ignore */ } return; }
+    if (openSrcPop) { try { openSrcPop.close(); } catch { /* ignore */ } }
     document.getElementById('stbs-avsrc-mask')?.remove();
 
+    const usePop = Boolean(anchor && anchor.getBoundingClientRect);
     const mask = document.createElement('div');
-    mask.id = 'stbs-avsrc-mask';
-    mask.className = 'stbs-av-lightbox-mask';
+    mask.id = usePop ? '' : 'stbs-avsrc-mask';
+    mask.className = usePop ? 'stbs-avset-dlg-pop stbs-avsrc-pop' : 'stbs-av-lightbox-mask';
     const card = document.createElement('div');
     card.className = 'stbs-av-lightbox-card';
-    card.style.width = 'min(340px, calc(100vw - 28px))';
+    card.style.width = usePop ? '100%' : 'min(340px, calc(100vw - 28px))';
     const initialUrl = (currentUrl && !isIdbRef(currentUrl)) ? currentUrl : '';
     card.innerHTML = `
         <div class="stbs-row">
@@ -254,11 +277,34 @@ export function openAvatarSourceDialog({ title = '设置头像', currentUrl = ''
     `;
     mask.appendChild(card);
     getOverlayRoot().appendChild(mask);
-
-    const close = () => { mask.remove(); document.removeEventListener('keydown', onEsc); };
+    if (usePop) {
+        const r = anchor.getBoundingClientRect();
+        const w = Math.min(340, window.innerWidth - 16);
+        mask.style.width = `${w}px`;
+        const pr = mask.getBoundingClientRect();
+        const left = Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - w - 8));
+        let top = r.bottom + 6;
+        if (top + pr.height > window.innerHeight - 8) top = Math.max(8, r.top - pr.height - 6);
+        mask.style.left = `${Math.round(left)}px`;
+        mask.style.top = `${Math.round(top)}px`;
+    }
+    let onDown = null;
+    const close = () => {
+        mask.remove();
+        document.removeEventListener('keydown', onEsc);
+        if (onDown) document.removeEventListener('pointerdown', onDown, true);
+        if (openSrcPop && openSrcPop.el === mask) openSrcPop = null;
+    };
     const onEsc = (e) => { if (!shouldIgnoreEscClose(e)) close(); };
+    onDown = (e) => {
+        if (mask.contains(e.target)) return;
+        if (anchor && (anchor === e.target || anchor.contains?.(e.target))) return;
+        close();
+    };
+    openSrcPop = { anchor, el: mask, close };
     document.addEventListener('keydown', onEsc);
-    mask.onclick = (e) => { if (e.target === mask) close(); };
+    if (usePop) setTimeout(() => { document.addEventListener('pointerdown', onDown, true); }, 0);
+    else mask.onclick = (e) => { if (e.target === mask) close(); };
     card.querySelector('.stbs-as-close').onclick = close;
 
     card.querySelector('.stbs-as-file').onclick = () => {
@@ -289,7 +335,7 @@ export function openAvatarSourceDialog({ title = '设置头像', currentUrl = ''
  * 图库 App 最小版内容：头像库网格（读 avatar-store，工作台「图库」窗口首次打开时才调用）
  * 复用头像库弹窗的取数、缩略图、灯箱、锁定与下载逻辑；相簿分组与检查器在 P1b 正式版补齐。
  */
-export async function renderAvatarLibraryPanel(container, { notify, activeOwner: initialOwner = '__all__' } = {}) {
+export async function renderAvatarLibraryPanel(container, { notify, activeOwner: initialOwner = '__all__', onPick = null } = {}) {
     if (!container || typeof document === 'undefined') return;
     let activeOwner = initialOwner;
     container.innerHTML = '';
@@ -323,11 +369,11 @@ export async function renderAvatarLibraryPanel(container, { notify, activeOwner:
         </div>
     `;
     container.appendChild(head);
-    head.querySelector('.stbs-al-refresh').onclick = () => { renderAvatarLibraryPanel(container, { notify, activeOwner }); };
+    head.querySelector('.stbs-al-refresh').onclick = () => { renderAvatarLibraryPanel(container, { notify, activeOwner, onPick }); };
     bindSoftConfirm(head.querySelector('.stbs-al-prune'), async () => {
         const res = await pruneUnusedAvatars(collectUsedAvatarRefs(getSettings()), getSettings().lockedAvatarKeys || []);
         if (notify) notify(`已清理 ${res.removed} 张，释放 ${Math.round(res.freedBytes / 1024)} KB`, 'success');
-        renderAvatarLibraryPanel(container, { notify, activeOwner });
+        renderAvatarLibraryPanel(container, { notify, activeOwner, onPick });
     }, { confirmText: '确认清理？' });
 
     if (owners.length > 0) {
@@ -338,7 +384,7 @@ export async function renderAvatarLibraryPanel(container, { notify, activeOwner:
             ${owners.map((ow) => `<button type="button" class="stbs-pill ${activeOwner === ow ? 'active' : ''}" data-ow="${escapeHtml(ow)}">${escapeHtml(ow)} (${ownerCounts.get(ow)})</button>`).join('')}
         `;
         ownerBar.querySelectorAll('[data-ow]').forEach((b) => {
-            b.onclick = () => { renderAvatarLibraryPanel(container, { notify, activeOwner: b.dataset.ow }); };
+            b.onclick = () => { renderAvatarLibraryPanel(container, { notify, activeOwner: b.dataset.ow, onPick }); };
         });
         container.appendChild(ownerBar);
     }
@@ -360,6 +406,7 @@ export async function renderAvatarLibraryPanel(container, { notify, activeOwner:
                 <span class="stbs-avlib-badge">${locked ? '锁' : (used ? '在用' : '闲置')}</span>
             </div>
             <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                ${onPick ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary stbs-al-pick" style="flex:1;">选用</button>' : ''}
                 <button type="button" class="stbs-btn stbs-btn-sm stbs-al-lock">${locked ? '解锁' : '锁定'}</button>
                 <button type="button" class="stbs-btn stbs-btn-sm stbs-al-dl">下载</button>
             </div>
@@ -368,9 +415,11 @@ export async function renderAvatarLibraryPanel(container, { notify, activeOwner:
         const applyUrl = (u) => { if (u) thumb.style.backgroundImage = `url("${u.replace(/"/g, '\\"')}")`; };
         const cached = resolveIdbAvatarUrl(it.ref, applyUrl);
         if (cached) applyUrl(cached);
-        thumb.onclick = () => openAvatarLightbox({ ref: it.ref, title: it.key, notify, onLockChanged: () => renderAvatarLibraryPanel(container, { notify, activeOwner }) });
-        cell.querySelector('.stbs-al-lock').onclick = () => { toggleKeyLock(it.key); renderAvatarLibraryPanel(container, { notify, activeOwner }); };
+        thumb.onclick = () => openAvatarLightbox({ ref: it.ref, title: it.key, notify, onLockChanged: () => renderAvatarLibraryPanel(container, { notify, activeOwner, onPick }) });
+        cell.querySelector('.stbs-al-lock').onclick = () => { toggleKeyLock(it.key); renderAvatarLibraryPanel(container, { notify, activeOwner, onPick }); };
         cell.querySelector('.stbs-al-dl').onclick = () => downloadAvatarByRef(it.ref, it.key);
+        const pickBtn = cell.querySelector('.stbs-al-pick');
+        if (pickBtn) pickBtn.onclick = () => { if (onPick) onPick(it.ref); };
         grid.appendChild(cell);
     });
 }

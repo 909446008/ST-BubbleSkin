@@ -4,10 +4,11 @@
 
 import { getSettings, saveSettings } from './settings.js';
 import { shouldIgnoreEscClose } from './utils.js';
+import { FF_BREAKPOINTS } from './form-factor.js';
 
 const MIN_W = 360;
 const MIN_H = 440;
-const MOBILE_BP = 760;
+const MOBILE_BP = FF_BREAKPOINTS.phone;
 
 function clampDesktopRect(rect) {
     const vw = window.innerWidth;

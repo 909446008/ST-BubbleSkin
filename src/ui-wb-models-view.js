@@ -16,8 +16,7 @@ import {
     fetchAvailableModels,
     testAiConnection,
 } from './ai-client.js';
-import { WB_ICO, wbSegHtml, wbMoreHtml } from './ui-wb-kit.js';
-import { attachWbSideResizer } from './ui-wb-kit.js';
+import { WB_ICO, wbSegHtml, wbMoreHtml, wbEmptyHtml, wbHeadHtml, wbEmptyInlineHtml, createWbListInspectorShell, wbGuardScroll } from './ui-wb-kit.js';
 
 const view = { selId: '', q: '', moreOpen: false, showKey: false, busy: '', testMap: {} };
 
@@ -46,7 +45,11 @@ export function renderWorkbenchModelsView(host, props = {}) {
         <section class="wbv-main" id="wbv-md-main"></section>
     `;
     host.appendChild(root);
-    attachWbSideResizer(root);
+    const shell = createWbListInspectorShell({
+        root, host, view, paint: () => paint(), roKey: '__wbvMdRO',
+        resetOnNarrow: () => { view.selId = ''; },
+    });
+    shell.mount();
     const listEl = root.querySelector('#wbv-md-list');
     const mainEl = root.querySelector('#wbv-md-main');
     const searchEl = root.querySelector('#wbv-md-search');
@@ -71,8 +74,9 @@ export function renderWorkbenchModelsView(host, props = {}) {
         const s = getSettings();
         const cur = currentProfile(auto);
         const list = filtered();
+        wbGuardScroll(listEl);
         listEl.innerHTML = '';
-        if (!list.length) listEl.innerHTML = '<div class="wbch-empty-inline">没有匹配的方案</div>';
+        if (!list.length) listEl.innerHTML = wbEmptyInlineHtml('没有匹配的方案');
         list.forEach((p) => {
             const row = document.createElement('div');
             row.className = `wbv-item ${cur && p.id === cur.id ? 'is-sel' : ''}`;
@@ -95,7 +99,7 @@ export function renderWorkbenchModelsView(host, props = {}) {
         const cur = currentProfile();
         mainEl.innerHTML = '';
         if (!cur) {
-            mainEl.innerHTML = '<div class="wbch-empty"><b>还没有模型方案</b><span>点击左侧「+ 新增」创建一个</span></div>';
+            mainEl.innerHTML = wbEmptyHtml('还没有模型方案', '点击左侧「+ 新增」创建一个');
             return;
         }
         const isCustom = cur.provider === 'custom_openai';
@@ -104,25 +108,23 @@ export function renderWorkbenchModelsView(host, props = {}) {
         const testRes = view.testMap[cur.id] || null;
         const busy = view.busy;
         mainEl.innerHTML = `
-            <div class="wbch-head">
-                <button type="button" class="wbch-back" data-act="back" aria-label="返回列表">${WB_ICO.chevL}</button>
-                <div class="wbch-head-txt">
-                    <div class="wbch-head-name">
+            ${wbHeadHtml({
+                back: true,
+                name: `
                         <b>${escapeHtml(cur.name)}</b>
                         ${isDefault ? '<em class="wbch-tag wbch-tag-user">默认模型</em>' : ''}
                         ${cur.id === profileId ? '<em class="wbch-tag">本窗口</em>' : ''}
-                    </div>
-                    <div class="wbch-head-sub">${isCustom ? '自定义接口（OpenAI 兼容）' : '当前聊天接口'}${testRes ? ` · <span class="wbv-pill ${testRes.ok ? 'is-ok' : 'is-err'}">${testRes.ok ? `已连接 ${testRes.latencyMs} ms` : escapeHtml(testRes.error || '连接失败')}</span>` : ''}</div>
-                </div>
-                <div class="wbch-head-acts">
+                    `,
+                sub: `${isCustom ? '自定义接口（OpenAI 兼容）' : '当前聊天接口'}${testRes ? ` · <span class="wbv-pill ${testRes.ok ? 'is-ok' : 'is-err'}">${testRes.ok ? `已连接 ${testRes.latencyMs} ms` : escapeHtml(testRes.error || '连接失败')}</span>` : ''}`,
+                acts: `
                     <button type="button" class="wbch-primary" data-act="test" ${busy ? 'disabled' : ''}>${busy === 'test' ? '测试中…' : '测试连接'}</button>
                     ${wbMoreHtml([
                         { act: 'setdef', label: isDefault ? '已是默认模型' : '设为默认模型', hidden: isDefault },
                         { act: 'newwin', label: '在新窗口打开', hidden: cur.id === profileId || typeof openProfileWindow !== 'function' },
                         { act: 'del', label: '删除方案', danger: true, hidden: profiles.length <= 1 },
                     ], view.moreOpen, 'wbv-md-more')}
-                </div>
-            </div>
+                `,
+            })}
 
             <div class="wbch-sec">
                 <div class="wbch-sec-t">方案</div>
@@ -286,15 +288,11 @@ export function renderWorkbenchModelsView(host, props = {}) {
     }
 
     function paint() {
-        const narrow = (root.clientWidth || host.clientWidth || 999) < 560;
-        const enteringNarrow = narrow && view._narrow !== true;
-        view._narrow = narrow;
-        if (enteringNarrow) view.selId = '';
-        root.classList.toggle('is-narrow', narrow);
+        const { narrow } = shell.begin();
         paintList(!narrow);
         const list = filtered();
         const hasSel = Boolean(view.selId && list.some((p) => p.id === view.selId));
-        root.classList.toggle('has-sel', hasSel);
+        shell.end(narrow, hasSel);
         paintMain();
     }
 
@@ -307,19 +305,5 @@ export function renderWorkbenchModelsView(host, props = {}) {
         paint();
     };
 
-    if (typeof ResizeObserver !== 'undefined') {
-        try {
-            if (host.__wbvMdRO) host.__wbvMdRO.disconnect();
-            let last = null;
-            const ro = new ResizeObserver(() => {
-                const n = (root.clientWidth || 0) < 560;
-                if (n === last) return;
-                last = n;
-                paint();
-            });
-            ro.observe(root);
-            host.__wbvMdRO = ro;
-        } catch { /* ignore */ }
-    }
     paint();
 }

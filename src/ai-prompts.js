@@ -26,6 +26,7 @@ export const PROMPT_TASKS = [
     { id: 'alias', label: '别名识别', vars: '{{name}} {{known}} {{context}}' },
     { id: 'aliasSuggest', label: '别称推荐', vars: '{{name}} {{gender}}' },
     { id: 'appearance', label: '外观提取', vars: '{{name}} {{gender}} {{context}}' },
+    { id: 'visionExtract', label: '识图提取外貌与画风', vars: '{{name}} {{gender}}' },
 ];
 
 export const DEFAULT_AI_PROMPTS = {
@@ -209,6 +210,20 @@ export const DEFAULT_AI_PROMPTS = {
             role: 'user',
             enabled: true,
             content: '【当前启用的格式规则】\n{{rules}}\n\n【本次出场人物（请全部用到）】\n{{characters}}\n\n请直接输出剧情样例正文：',
+        },
+    ],
+    visionExtract: [
+        {
+            id: 'vi-sys-1',
+            role: 'system',
+            enabled: true,
+            content: '你是角色立绘分析助手。观察附图中人物的外貌衣着与画面画风，严格输出单个合法 JSON 对象，不要输出解释、Markdown 代码块或额外文字。字段固定为：{"appearance":{"identity":"","hair":"","face":"","outfit":"","extra":""},"style":"","warnings":[]}。appearance 只写人物本身可复现的客观特征（性别年龄、发型发色、五官长相、服装装扮、标志特征），不要写画质、画风、镜头或情绪动作；style 只写画风与渲染表现（如赛璐璐、厚涂、水彩、像素、线条、光影、色调、材质、背景处理），用一段可复用的自然语言或标签；warnings 仅在图中出现多人、主体不明确、脸部遮挡严重、并非人物立绘或画质过低时给出简短中文提醒，否则为空数组。',
+        },
+        {
+            id: 'vi-usr-1',
+            role: 'user',
+            enabled: true,
+            content: '目标角色：{{name}}\n性别参考：{{gender}}\n\n请识别附图，按约定 JSON 输出外貌与画风：',
         },
     ],
 };

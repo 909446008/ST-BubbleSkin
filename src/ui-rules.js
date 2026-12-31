@@ -7,6 +7,7 @@
 import { escapeHtml, bindSoftConfirm } from './utils.js';
 import { getSettings, saveSettings, restoreStandardRuleOnly, DEFAULT_BLOCK_DIALOGUE_TYPES, DEFAULT_BLOCK_THOUGHT_TYPES } from './settings.js';
 import { getDynamicDefaultFormatPrompt, getEffectiveFormatPrompt, setFormatPromptOverride, isCustomFormatPrompt, copyTextToClipboard } from './prompt-studio.js';
+import { makeCopyIconButton } from './ui-copy-btn.js';
 import { compileHumanTemplateToRule } from './parser.js';
 import { renderPromptStitchPanel } from './ui-prompt-stitch.js';
 import { getOverlayRoot } from './overlay-root.js';
@@ -155,6 +156,7 @@ export function renderRulesPromptSub(body, deps) {
         <div class="stbs-card-title">
             <span>格式提示词</span>
             <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                <span data-cp-slot></span>
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-prompt-restore" title="恢复为默认提示词">恢复默认</button>
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-go-ai-format">AI 定制</button>
                 <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary" id="stbs-prompt-inject">注入 ▾</button>
@@ -166,6 +168,7 @@ export function renderRulesPromptSub(body, deps) {
     body.appendChild(card);
     const ta = card.querySelector('#stbs-prompt-text');
     ta.value = getEffectiveFormatPrompt();
+    card.querySelector('[data-cp-slot]')?.appendChild(makeCopyIconButton({ getText: () => ta.value, notify: deps.notify, title: '复制格式提示词' }));
 
     let saveTimer = null;
     ta.addEventListener('input', () => {

@@ -10,8 +10,7 @@ import { getAllPalettes, validatePalette, normalizeImportedPalette, exportPalett
 import { buildBubbleElement } from './parser.js';
 import { emitBridgeEvent } from './bridge.js';
 import { renderRemotePaletteBrowser } from './ui-remote-browsers.js';
-import { WB_ICO, wbSegHtml, wbMoreHtml, wbSwHtml, wbEmptyHtml } from './ui-wb-kit.js';
-import { attachWbSideResizer } from './ui-wb-kit.js';
+import { WB_ICO, wbSegHtml, wbMoreHtml, wbSwHtml, wbEmptyHtml, wbHeadHtml, wbEmptyInlineHtml, createWbListInspectorShell, wbGuardScroll } from './ui-wb-kit.js';
 
 const view = { selId: '', q: '', filter: 'all', moreOpen: false, hubOpen: false, editing: false, warn: [] };
 
@@ -45,7 +44,11 @@ export function renderWorkbenchPalettesView(host, props = {}) {
         <section class="wbv-main" id="wbv-pal-main"></section>
     `;
     host.appendChild(root);
-    attachWbSideResizer(root);
+    const shell = createWbListInspectorShell({
+        root, host, view, paint: () => paint(), roKey: '__wbvPalRO',
+        resetOnNarrow: () => { view.selId = ''; },
+    });
+    shell.mount();
     const listEl = root.querySelector('#wbv-pal-list');
     const mainEl = root.querySelector('#wbv-pal-main');
     const searchEl = root.querySelector('#wbv-pal-search');
@@ -63,9 +66,10 @@ export function renderWorkbenchPalettesView(host, props = {}) {
     function paintList() {
         const all = getAllPalettes();
         const list = filtered();
+        wbGuardScroll(listEl);
         listEl.innerHTML = '';
         if (!list.length) {
-            listEl.innerHTML = '<div class="wbch-empty-inline">没有匹配的配色</div>';
+            listEl.innerHTML = wbEmptyInlineHtml('没有匹配的配色');
         }
         list.forEach((p) => {
             const c = p[mode] || p.dark || {};
@@ -113,18 +117,16 @@ export function renderWorkbenchPalettesView(host, props = {}) {
             ? `<div class="wbv-card" style="border-color:var(--wb-accent-line);"><div class="wbv-card-t">导入提示</div><div class="wbv-note">${view.warn.map(escapeHtml).join('<br>')}</div></div>`
             : '';
         mainEl.innerHTML = `
-            <div class="wbch-head">
-                <button type="button" class="wbch-back" data-act="back" aria-label="返回列表">${WB_ICO.chevL}</button>
-                <span class="wbv-item-thumb" style="width:40px;height:40px;border-radius:10px;"><i style="background:${escapeHtml(c.accent || '#888')};width:14px;height:14px;"></i></span>
-                <div class="wbch-head-txt">
-                    <div class="wbch-head-name">
+            ${wbHeadHtml({
+                back: true,
+                lead: `<span class="wbv-item-thumb" style="width:40px;height:40px;border-radius:10px;"><i style="background:${escapeHtml(c.accent || '#888')};width:14px;height:14px;"></i></span>`,
+                name: `
                         <b>${escapeHtml(p.name)}</b>
                         <button type="button" class="wbch-badge ${p.enabled ? 'is-on' : 'is-off'}" data-act="toggle">${p.enabled ? '已启用' : '已停用'}</button>
                         ${p.isBuiltin ? '<em class="wbch-tag">内置</em>' : '<em class="wbch-tag">自建</em>'}
-                    </div>
-                    <div class="wbch-head-sub">${mode === 'light' ? '浅色' : '深色'}配色 · ${escapeHtml(p.id)}</div>
-                </div>
-                <div class="wbch-head-acts">
+                    `,
+                sub: `${mode === 'light' ? '浅色' : '深色'}配色 · ${escapeHtml(p.id)}`,
+                acts: `
                     <button type="button" class="wbch-primary" data-act="focus">${focusOn ? '取消预览聚焦' : '用于预览'}</button>
                     ${wbMoreHtml([
                         { act: 'ai', label: 'AI 生成配色' },
@@ -134,8 +136,8 @@ export function renderWorkbenchPalettesView(host, props = {}) {
                         { act: 'reset', label: '重置默认配色' },
                         ...(!p.isBuiltin ? [{ act: 'del', label: '删除配色', danger: true }] : []),
                     ], view.moreOpen, 'wbv-pal-more')}
-                </div>
-            </div>
+                `,
+            })}
             ${warnHtml}
             <div id="wbv-pal-hub-slot"></div>
             <div class="wbch-sec">
@@ -303,16 +305,12 @@ export function renderWorkbenchPalettesView(host, props = {}) {
     }
 
     function paint() {
-        const narrow = (root.clientWidth || host.clientWidth || 999) < 560;
-        const enteringNarrow = narrow && view._narrow !== true;
-        view._narrow = narrow;
+        const { narrow } = shell.begin();
         const list = filtered();
-        if (enteringNarrow) view.selId = '';
         if (!narrow && (!view.selId || !list.some((p) => p.id === view.selId))) view.selId = list[0]?.id || '';
         if (narrow && view.selId && !list.some((p) => p.id === view.selId)) view.selId = '';
         const hasSel = Boolean(view.selId && list.some((p) => p.id === view.selId));
-        root.classList.toggle('is-narrow', narrow);
-        root.classList.toggle('has-sel', hasSel);
+        shell.end(narrow, hasSel);
         paintList();
         paintMain();
     }
@@ -320,19 +318,5 @@ export function renderWorkbenchPalettesView(host, props = {}) {
     searchEl.value = view.q;
     searchEl.oninput = () => { view.q = searchEl.value; paintList(); };
 
-    if (typeof ResizeObserver !== 'undefined') {
-        try {
-            if (host.__wbvPalRO) host.__wbvPalRO.disconnect();
-            let last = null;
-            const ro = new ResizeObserver(() => {
-                const n = (root.clientWidth || 0) < 560;
-                if (n === last) return;
-                last = n;
-                paint();
-            });
-            ro.observe(root);
-            host.__wbvPalRO = ro;
-        } catch { /* ignore */ }
-    }
     paint();
 }

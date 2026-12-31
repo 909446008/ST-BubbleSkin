@@ -22,14 +22,14 @@ import { resolveAvatarImageUrl, suggestAliasesWithAI } from './aliases.js';
 import { openCharSetsPopover } from './ui-char-sets-pop.js';
 import { mountThumbImg } from './ui-char-avatars.js';
 import { renderWbAvatarGrid } from './ui-wb-avatar-grid.js';
-import { attachWbSideResizer } from './ui-wb-kit.js';
+import { wbEmptyHtml, wbHeadHtml, createWbListInspectorShell, wbGuardScroll } from './ui-wb-kit.js';
 import { rerollCharacterTrueRandom, openCharPalettePicker, openCharStylePicker, openCharMotionPicker } from './ui-char-pickers.js';
 import { getChatCharacterInfo, saveManualCharacterNote, syncExternalCharacterInfo, getActiveChatIdStrict } from './external-memory.js';
 import { ALL_TTS_VOICES, speakNow } from './tts.js';
 import { renderMemorySyncBar } from './ui-memory-sync.js';
 import { autoSyncSessionCharacters } from './session-char-sync.js';
 
-const view = {
+const DEFAULT_VIEW = {
     kind: 'chars',      // chars | users
     scope: 'chat',      // 角色范围：chat | global | all
     userScope: 'all',   // 用户范围：all | chat | global
@@ -41,11 +41,28 @@ const view = {
     footMoreOpen: false,
     moreOpen: false,
 };
+const viewStates = new WeakMap();
+let lastViewState = { ...DEFAULT_VIEW };
+function getHostView(host, initialKind) {
+    let v = host && typeof host === 'object' ? viewStates.get(host) : null;
+    if (!v) {
+        v = { ...DEFAULT_VIEW };
+        if (initialKind === 'users') v.kind = 'users';
+        if (host && typeof host === 'object') viewStates.set(host, v);
+    }
+    lastViewState = v;
+    return v;
+}
 
 const ICO_CHEV_L = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>';
 const ICO_CHEV_R = '<svg class="wbch-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
 const ICO_DICE = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg>';
 const ICO_SPARK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>';
+
+const ICO_ALIGN_L = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h12M4 12h8M4 18h16"/></svg>';
+const ICO_ALIGN_C = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M4 18h16"/></svg>';
+const ICO_ALIGN_R = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M12 12h8M4 18h16"/></svg>';
+const ICO_POPOUT = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="12" height="12" rx="2"/><path d="M9 15l9-9M14 6h4v4"/></svg>';
 
 function countActiveByName(list) {
     const map = new Map();
@@ -57,10 +74,11 @@ function countActiveByName(list) {
     return map;
 }
 
-export function getWorkbenchCharsViewState() { return { ...view }; }
+export function getWorkbenchCharsViewState() { return { ...lastViewState }; }
 
 export function renderWorkbenchCharsView(host, deps = {}) {
     if (!host) return;
+    const view = getHostView(host, deps.initialKind || '');
     const {
         mode = 'dark',
         setPreviewChar = null,
@@ -85,6 +103,7 @@ export function renderWorkbenchCharsView(host, deps = {}) {
                 <input class="stbs-input wbch-add-in" id="wbch-add-in" placeholder="添加角色名（支持重名）" autocomplete="off" />
                 <button type="button" class="stbs-btn stbs-btn-sm" id="wbch-add-ok">添加</button>
             </div>
+            <div class="wbch-kind-seg" id="wbch-kind-seg" role="tablist" aria-label="角色 / 用户"></div>
             <div class="wbch-scope" id="wbch-scope" role="tablist"></div>
             <div class="wbch-list" id="wbch-list"></div>
             <div class="wbch-foot">
@@ -97,7 +116,6 @@ export function renderWorkbenchCharsView(host, deps = {}) {
                     <div class="wbch-msync" id="wbch-msync"></div>
                 </div>
                 <div class="wbch-foot-row">
-                    <button type="button" class="wbch-foot-btn" id="wbch-users-btn"></button>
                     <button type="button" class="wbch-foot-more" id="wbch-foot-more" title="批量与同步" aria-haspopup="true" aria-expanded="false">⋯</button>
                 </div>
             </div>
@@ -105,7 +123,10 @@ export function renderWorkbenchCharsView(host, deps = {}) {
         <section class="wbch-main" id="wbch-main" aria-live="polite"></section>
     `;
     host.appendChild(root);
-    attachWbSideResizer(root);
+    const shell = createWbListInspectorShell({
+        root, host, view, paint: () => paint(), roKey: '__wbchRO',
+    });
+    shell.mount();
     const $ = (sel) => root.querySelector(sel);
     const listEl = $('#wbch-list');
     const scopeEl = $('#wbch-scope');
@@ -280,17 +301,21 @@ export function renderWorkbenchCharsView(host, deps = {}) {
         if (avRef) mountThumbImg(avBox, avRef);
         row.querySelector('[data-sw]').onclick = (e) => {
             e.stopPropagation();
+            const keepTop = listEl.scrollTop;
             const t = item.ensure();
             t.enabled = t.enabled === false;
             saveSettings();
             if (!item.isDemo) onRerenderAll();
             paint();
+            const liveList = (host.querySelector && host.querySelector('#wbch-list')) || listEl;
+            if (liveList && keepTop > 0) { try { liveList.scrollTop = keepTop; } catch { /* ignore */ } }
         };
         row.onclick = () => selectItem(item);
         return row;
     }
 
     function paintList(items, selItem) {
+        wbGuardScroll(listEl);
         listEl.innerHTML = '';
         if (!items.length) {
             const empty = document.createElement('div');
@@ -323,18 +348,43 @@ export function renderWorkbenchCharsView(host, deps = {}) {
         });
     }
 
-    function paintFoot() {
-        const userCount = getProfilesList('user').length;
+    function paintKind() {
+        const seg = $('#wbch-kind-seg');
+        if (!seg) return;
         const isChars = view.kind === 'chars';
-        usersBtn.innerHTML = isChars
-            ? `用户消息映射 <b>${userCount}</b> <span class="wbch-foot-arrow">›</span>`
-            : `<span class="wbch-foot-arrow">${ICO_CHEV_L}</span> 返回角色列表`;
-        usersBtn.classList.toggle('is-on', !isChars);
+        const charsN = getProfilesList('character').length;
+        const usersN = getProfilesList('user').length;
+        seg.innerHTML = `
+            <button type="button" class="wbch-kind-btn ${isChars ? 'is-active' : ''}" role="tab" data-kind="chars" aria-selected="${isChars}">角色 <b>${charsN}</b></button>
+            <button type="button" class="wbch-kind-btn ${!isChars ? 'is-active' : ''}" role="tab" data-kind="users" aria-selected="${!isChars}">用户 <b>${usersN}</b></button>
+            <button type="button" class="wbch-kind-pop" id="wbch-kind-pop" title="${isChars ? '在新窗口打开用户列表' : '在新窗口打开角色列表'}" aria-label="在新窗口打开">${ICO_POPOUT}</button>
+        `;
+        seg.querySelectorAll('[data-kind]').forEach((b) => { b.onclick = () => setKind(b.dataset.kind); });
+        const pop = seg.querySelector('#wbch-kind-pop');
+        if (pop) pop.onclick = () => {
+            const target = isChars ? 'users' : 'chars';
+            if (typeof deps.openInNewWindow === 'function') deps.openInNewWindow(target);
+            else notify('当前环境不支持多开窗口', 'warning');
+        };
+    }
+
+    function setKind(next) {
+        const k = next === 'users' ? 'users' : 'chars';
+        if (view.kind === k) return;
+        view.kind = k;
+        view.footMoreOpen = false;
+        searchEl.placeholder = k === 'chars' ? '搜索角色' : '搜索用户';
+        searchEl.value = k === 'chars' ? view.filter : view.userFilter;
+        paint();
+    }
+
+    function paintFoot() {
+        const isChars = view.kind === 'chars';
         const moreBtn = $('#wbch-foot-more');
         if (moreBtn) {
-            moreBtn.hidden = !isChars;
-            moreBtn.setAttribute('aria-expanded', String(Boolean(view.footMoreOpen && isChars)));
-            moreBtn.classList.toggle('is-open', Boolean(view.footMoreOpen && isChars));
+            moreBtn.hidden = false;
+            moreBtn.setAttribute('aria-expanded', String(Boolean(view.footMoreOpen)));
+            moreBtn.classList.toggle('is-open', Boolean(view.footMoreOpen));
         }
         const pop = $('#wbch-foot-pop');
         if (pop) pop.hidden = !(view.footMoreOpen && isChars);
@@ -355,16 +405,20 @@ export function renderWorkbenchCharsView(host, deps = {}) {
     // ---------- 选中 ----------
     function selectItem(item) {
         const sf = selField();
+        const keepTop = listEl.scrollTop;
         view[sf] = item.key;
         paint();
         try { setPreviewChar?.(previewTarget(item)); } catch { /* ignore */ }
+        // setPreviewChar 可能同步触发窗口重挂载（config:changed），重挂载后把滚动位置补回来
+        const liveList = (host.querySelector && host.querySelector('#wbch-list')) || listEl;
+        if (liveList && keepTop > 0) { try { liveList.scrollTop = keepTop; } catch { /* ignore */ } }
     }
 
     // ---------- 检查器 ----------
     function paintMain(item) {
         mainEl.innerHTML = '';
         if (!item) {
-            mainEl.innerHTML = '<div class="wbch-empty"><b>从左侧选择一个对象</b><span>选中后在这里编辑外观、头像、语音与别称</span></div>';
+            mainEl.innerHTML = wbEmptyHtml('从左侧选择一个对象', '选中后在这里编辑外观、头像、语音与别称');
             return;
         }
         const ov = item.profile || {};
@@ -394,31 +448,30 @@ export function renderWorkbenchCharsView(host, deps = {}) {
         const glyph = escapeHtml(getAvatarGlyph(isDemo ? (ov.displayName || item.name) : item.name));
 
         mainEl.innerHTML = `
-            <div class="wbch-head">
-                <button type="button" class="wbch-back" data-act="back" aria-label="返回列表">${ICO_CHEV_L}</button>
-                <span class="wbch-av wbch-av-lg" data-av><span>${glyph}</span></span>
-                <div class="wbch-head-txt">
-                    <div class="wbch-head-name">
+            ${wbHeadHtml({
+                back: true,
+                lead: `<span class="wbch-av wbch-av-lg" data-av><span>${glyph}</span></span>`,
+                name: `
                         <b>${escapeHtml(item.name)}</b>
                         <button type="button" class="wbch-badge ${enabled ? 'is-on' : 'is-off'}" data-act="toggle" title="${enabled ? '点击停用' : '点击启用'}">${enabled ? '已启用' : '已停用'}</button>
                         ${isDemo ? '<em class="wbch-tag">演示</em>' : ''}
                         ${item.isPersona ? '<em class="wbch-tag wbch-tag-user">当前人设</em>' : ''}
                         ${item.isVirtual ? '<em class="wbch-tag wbch-tag-ghost">未建档</em>' : ''}
                         ${item.dup > 1 && enabled ? `<em class="wbch-tag wbch-tag-dup">随机×${item.dup}</em>` : ''}
-                    </div>
-                    <div class="wbch-head-sub">${isUser ? '用户映射' : (isDemo ? '演示角色' : (isGlobal ? '全局收藏' : '本会话'))}${myAliases.length ? ` · ${myAliases.length} 个别称` : ''}${moodCount ? ` · ${moodCount} 张情绪头像` : ''}</div>
-                </div>
-                <div class="wbch-head-acts">
+                    `,
+                sub: `${isUser ? '用户映射' : (isDemo ? '演示角色' : (isGlobal ? '全局收藏' : '本会话'))}${myAliases.length ? ` · ${myAliases.length} 个别称` : ''}${moodCount ? ` · ${moodCount} 张情绪头像` : ''}`,
+                acts: `
                     <button type="button" class="wbch-primary" data-act="dice" title="随机重摇全套外观与动效">${ICO_DICE}<span>重摇外观</span></button>
                     <button type="button" class="wbch-icon-btn" data-act="more" id="wbch-more-btn" aria-haspopup="true" aria-expanded="${view.moreOpen}" title="更多操作">⋯</button>
-                </div>
+                `,
+                extra: `
                 <div class="wbch-more" id="wbch-more" role="menu" ${view.moreOpen ? '' : 'hidden'}>
                     ${item.isVirtual ? '' : `<button type="button" role="menuitem" data-act="star">${isGlobal ? '取消全局收藏' : '设为全局生效'}</button>`}
                     ${isDemo ? '<button type="button" role="menuitem" data-act="demo-reset">恢复演示默认外观</button>' : ''}
                     ${(!isDemo && !item.isVirtual) ? '<button type="button" role="menuitem" class="is-danger" data-act="del">删除方案</button>' : ''}
                     ${(!item.isVirtual && !isDemo) ? '' : ''}
-                </div>
-            </div>
+                </div>`,
+            })}
 
             <div class="wbch-sec">
                 <div class="wbch-sec-t">外观</div>
@@ -426,8 +479,20 @@ export function renderWorkbenchCharsView(host, deps = {}) {
                     <button type="button" class="wbch-prop ${ov.paletteId ? 'is-set' : ''}" data-act="pal"><span class="wbch-prop-k"><i class="wbch-dot" style="background:${escapeHtml(palColors.accent || palColors.bg || '#8b5cf6')};"></i>配色</span><span class="wbch-prop-v">${escapeHtml(vis.palette?.name || '跟随默认')}${ICO_CHEV_R}</span></button>
                     <button type="button" class="wbch-prop ${ov.styleId ? 'is-set' : ''}" data-act="sty"><span class="wbch-prop-k">样式</span><span class="wbch-prop-v">${escapeHtml(vis.style?.name || '跟随默认')}${ICO_CHEV_R}</span></button>
                     <button type="button" class="wbch-prop ${(ov.dialogueMotion || ov.thoughtMotion) ? 'is-set' : ''}" data-act="mot"><span class="wbch-prop-k">动效</span><span class="wbch-prop-v">${escapeHtml(`${mLabel(ov.dialogueMotion, dlgM.id)} / ${mLabel(ov.thoughtMotion, thtM.id)}`)}${ICO_CHEV_R}</span></button>
-                    <button type="button" class="wbch-prop ${ov.gender ? 'is-set' : ''}" data-act="gen"><span class="wbch-prop-k">性别</span><span class="wbch-prop-v">${genderTxt}${ICO_CHEV_R}</span></button>
-                    <button type="button" class="wbch-prop ${ov.alignSide ? 'is-set' : ''}" data-act="side"><span class="wbch-prop-k">站位</span><span class="wbch-prop-v">${sideTxt}${ICO_CHEV_R}</span></button>
+                    <div class="wbch-prop wbch-prop-inline" data-prop-row="gender">
+                        <span class="wbch-prop-k">性别</span>
+                        <span class="wbch-seg-inline" role="group" aria-label="性别">
+                            ${[['female', '♀', '女'], ['male', '♂', '男'], ['unknown', '?', '未知'], ['', '↺', '跟随推断']].map(([v, ic, lb]) => `<button type="button" class="${(ov.gender || '') === v ? 'is-on' : ''}" data-act="gen" data-val="${v}" title="${lb}" aria-pressed="${(ov.gender || '') === v}">${ic}</button>`).join('')}
+                        </span>
+                    </div>
+                    <div class="wbch-prop wbch-prop-inline" data-prop-row="side">
+                        <span class="wbch-prop-k">站位</span>
+                        <span class="wbch-seg-inline" role="group" aria-label="站位">
+                            <button type="button" class="${ov.alignSide === 'left' ? 'is-on' : ''}" data-act="side" data-val="left" title="靠左" aria-pressed="${ov.alignSide === 'left'}">${ICO_ALIGN_L}</button>
+                            <button type="button" class="${!ov.alignSide ? 'is-on' : ''}" data-act="side" data-val="" title="默认" aria-pressed="${!ov.alignSide}">${ICO_ALIGN_C}</button>
+                            <button type="button" class="${ov.alignSide === 'right' ? 'is-on' : ''}" data-act="side" data-val="right" title="靠右" aria-pressed="${ov.alignSide === 'right'}">${ICO_ALIGN_R}</button>
+                        </span>
+                    </div>
                     <button type="button" class="wbch-prop" data-act="sets"><span class="wbch-prop-k">套系</span><span class="wbch-prop-v">切换 / 保存${ICO_CHEV_R}</span></button>
                 </div>
             </div>
@@ -542,27 +607,26 @@ export function renderWorkbenchCharsView(host, deps = {}) {
                     return;
                 }
                 if (act === 'pal') {
-                    openCharPalettePicker({ title: `配色 · ${item.name}`, currentId: ov.paletteId || '', mode, onPick: (id) => { ovOf().paletteId = id || ''; markChanged(); } });
+                    openCharPalettePicker({ title: `配色 · ${item.name}`, currentId: ov.paletteId || '', mode, anchor: btn, onPick: (id) => { ovOf().paletteId = id || ''; markChanged(); } });
                     return;
                 }
                 if (act === 'sty') {
-                    openCharStylePicker({ title: `样式 · ${item.name}`, currentId: ov.styleId || '', onPick: (id) => { ovOf().styleId = id || ''; markChanged(); } });
+                    openCharStylePicker({ title: `样式 · ${item.name}`, currentId: ov.styleId || '', anchor: btn, onPick: (id) => { ovOf().styleId = id || ''; markChanged(); } });
                     return;
                 }
                 if (act === 'mot') {
-                    openCharMotionPicker({ title: `动效 · ${item.name}`, currentDialogue: ov.dialogueMotion || '', currentThought: ov.thoughtMotion || '', onSave: ({ dialogueMotion, thoughtMotion }) => { const t = ovOf(); t.dialogueMotion = dialogueMotion || ''; t.thoughtMotion = thoughtMotion || ''; markChanged(); } });
+                    openCharMotionPicker({ title: `动效 · ${item.name}`, currentDialogue: ov.dialogueMotion || '', currentThought: ov.thoughtMotion || '', anchor: btn, onSave: ({ dialogueMotion, thoughtMotion }) => { const t = ovOf(); t.dialogueMotion = dialogueMotion || ''; t.thoughtMotion = thoughtMotion || ''; markChanged(); } });
                     return;
                 }
                 if (act === 'gen') {
-                    const ord = ['female', 'male', 'unknown', ''];
                     const t = ovOf();
-                    t.gender = ord[(ord.indexOf(t.gender || '') + 1) % ord.length];
+                    t.gender = btn.dataset.val || '';
                     markChanged();
                     return;
                 }
                 if (act === 'side') {
                     const t = ovOf();
-                    t.alignSide = t.alignSide === '' ? 'left' : (t.alignSide === 'left' ? 'right' : '');
+                    t.alignSide = btn.dataset.val || '';
                     markChanged();
                     return;
                 }
@@ -696,15 +760,15 @@ export function renderWorkbenchCharsView(host, deps = {}) {
 
     // ---------- 总绘制 ----------
     function paint() {
-        const narrow = (root.clientWidth || host.clientWidth || 999) < 560;
+        const { narrow } = shell.begin();
         const items = currentItems();
         const sf = selField();
         if (!narrow && !view[sf] && items.length) view[sf] = items[0].key;
         let selItem = items.find((it) => it.key === view[sf]) || null;
         if (narrow && view[sf] && !selItem) { view[sf] = ''; }
         const hasSel = Boolean(selItem);
-        root.classList.toggle('is-narrow', narrow);
-        root.classList.toggle('has-sel', hasSel);
+        shell.end(narrow, hasSel);
+        paintKind();
         paintScope();
         paintList(items, selItem);
         paintFoot();
@@ -752,13 +816,7 @@ export function renderWorkbenchCharsView(host, deps = {}) {
     $('#wbch-add-ok').onclick = doAdd;
     addIn.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); doAdd(); } else if (e.key === 'Escape') { view.addOpen = false; addRow.hidden = true; } };
 
-    usersBtn.onclick = () => {
-        view.kind = view.kind === 'chars' ? 'users' : 'chars';
-        view.footMoreOpen = false;
-        searchEl.placeholder = view.kind === 'chars' ? '搜索角色' : '搜索用户';
-        searchEl.value = view.kind === 'chars' ? view.filter : view.userFilter;
-        paint();
-    };
+    if (usersBtn) usersBtn.onclick = () => setKind(view.kind === 'chars' ? 'users' : 'chars');
     const footMoreBtn = $('#wbch-foot-more');
     if (footMoreBtn) footMoreBtn.onclick = () => {
         view.footMoreOpen = !view.footMoreOpen;
@@ -776,22 +834,6 @@ export function renderWorkbenchCharsView(host, deps = {}) {
         onRerenderAll();
         paint();
     };
-
-    // 容器宽度变化时切换单栏 / 双栏
-    if (typeof ResizeObserver !== 'undefined') {
-        try {
-            if (host.__wbchRO) host.__wbchRO.disconnect();
-            let lastNarrow = null;
-            const ro = new ResizeObserver(() => {
-                const n = (root.clientWidth || 0) < 560;
-                if (n === lastNarrow) return;
-                lastNarrow = n;
-                paint();
-            });
-            ro.observe(root);
-            host.__wbchRO = ro;
-        } catch { /* ignore */ }
-    }
 
     paint();
 }

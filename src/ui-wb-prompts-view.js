@@ -5,6 +5,7 @@
  */
 
 import { escapeHtml, bindSoftConfirm } from './utils.js';
+import { makeCopyIconButton } from './ui-copy-btn.js';
 import {
     PROMPT_TASKS,
     getTaskPromptEntries,
@@ -12,8 +13,7 @@ import {
     resetTaskPromptEntries,
 } from './ai-prompts.js';
 import { selectPromptTask, getActivePromptSelection, setActivePromptSub } from './ui-prompts.js';
-import { WB_ICO, wbMoreHtml, wbSwHtml } from './ui-wb-kit.js';
-import { attachWbSideResizer } from './ui-wb-kit.js';
+import { WB_ICO, wbMoreHtml, wbSwHtml, wbHeadHtml, wbEmptyTextHtml, createWbListInspectorShell, wbGuardScroll } from './ui-wb-kit.js';
 
 const view = { moreOpen: false, narrowMain: false };
 
@@ -33,7 +33,11 @@ export function renderWorkbenchPromptsView(host, props = {}) {
         <section class="wbv-main" id="wbv-pr-main"></section>
     `;
     host.appendChild(root);
-    attachWbSideResizer(root);
+    const shell = createWbListInspectorShell({
+        root, host, view, paint: () => paint(), roKey: '__wbvPrRO',
+        resetOnNarrow: () => { view.narrowMain = false; },
+    });
+    shell.mount();
     const listEl = root.querySelector('#wbv-pr-list');
     const mainEl = root.querySelector('#wbv-pr-main');
 
@@ -49,6 +53,7 @@ export function renderWorkbenchPromptsView(host, props = {}) {
 
     function paintList() {
         const { task: curTask, hasSubs, effectiveTaskId } = selection();
+        wbGuardScroll(listEl);
         listEl.innerHTML = '';
         PROMPT_TASKS.forEach((t) => {
             const row = document.createElement('div');
@@ -58,7 +63,6 @@ export function renderWorkbenchPromptsView(host, props = {}) {
             row.innerHTML = `
                 <span class="wbv-item-txt">
                     <b class="wbv-item-name">${escapeHtml(t.label)}${t.subTasks?.length ? `<em class="wbch-tag">${t.subTasks.length}</em>` : ''}</b>
-                    <small class="wbv-item-sub">${escapeHtml(t.vars || '')}</small>
                 </span>
             `;
             row.onclick = () => {
@@ -89,25 +93,23 @@ export function renderWorkbenchPromptsView(host, props = {}) {
         const entries = getTaskPromptEntries(effectiveTaskId);
         const subLabel = hasSubs ? (task.subTasks.find((x) => x.id === effectiveTaskId)?.label || '') : '';
         mainEl.innerHTML = `
-            <div class="wbch-head">
-                <button type="button" class="wbch-back" data-act="back" aria-label="返回列表">${WB_ICO.chevL}</button>
-                <div class="wbch-head-txt">
-                    <div class="wbch-head-name">
+            ${wbHeadHtml({
+                back: true,
+                name: `
                         <b>${escapeHtml(task.label)}${subLabel ? ` · ${escapeHtml(subLabel)}` : ''}</b>
                         <em class="wbch-tag">${entries.length} 条</em>
-                    </div>
-                    <div class="wbch-head-sub">可用变量：${escapeHtml(task.vars || '无')}</div>
-                </div>
-                <div class="wbch-head-acts">
+                    `,
+                sub: `可用变量：${escapeHtml(task.vars || '无')}`,
+                acts: `
                     <button type="button" class="wbch-primary" data-act="add">${WB_ICO.plus} 添加条目</button>
                     ${wbMoreHtml([{ act: 'reset', label: '恢复默认提示词' }], view.moreOpen, 'wbv-pr-more')}
-                </div>
-            </div>
+                `,
+            })}
             <div class="wbv-list" id="wbv-pr-entries" style="padding:0; gap:8px; overflow:visible;"></div>
         `;
         const listBox = mainEl.querySelector('#wbv-pr-entries');
         if (!entries.length) {
-            listBox.innerHTML = '<div class="wbv-empty">该任务没有提示词条目</div>';
+            listBox.innerHTML = wbEmptyTextHtml('该任务没有提示词条目');
         }
         entries.forEach((entry, idx) => {
             const card = document.createElement('div');
@@ -125,6 +127,7 @@ export function renderWorkbenchPromptsView(host, props = {}) {
                         </span>
                     </span>
                     <span class="wbv-actions">
+                        <span data-cp-slot></span>
                         ${idx > 0 ? '<button type="button" class="wbv-iconbtn" data-up title="上移">↑</button>' : ''}
                         ${entries.length > 1 ? '<button type="button" class="wbv-iconbtn wbv-danger" data-del title="删除">×</button>' : ''}
                     </span>
@@ -132,6 +135,7 @@ export function renderWorkbenchPromptsView(host, props = {}) {
                 <textarea class="stbs-textarea wbv-textarea" data-ta placeholder="输入提示词内容">${escapeHtml(entry.content || '')}</textarea>
             `;
             const persist = () => saveTaskPromptEntries(effectiveTaskId, entries);
+            card.querySelector('[data-cp-slot]')?.appendChild(makeCopyIconButton({ getText: () => card.querySelector('[data-ta]').value, notify: props.notify, title: '复制提示词' }));
             card.querySelector('[data-en]').onclick = (e) => {
                 entry.enabled = entry.enabled === false;
                 e.currentTarget.classList.toggle('is-on', entry.enabled);
@@ -188,29 +192,11 @@ export function renderWorkbenchPromptsView(host, props = {}) {
     }
 
     function paint() {
-        const narrow = (root.clientWidth || host.clientWidth || 999) < 560;
-        const enteringNarrow = narrow && view._narrow !== true;
-        view._narrow = narrow;
-        if (enteringNarrow) view.narrowMain = false;
-        root.classList.toggle('is-narrow', narrow);
-        root.classList.toggle('has-sel', narrow && view.narrowMain);
+        const { narrow } = shell.begin();
+        shell.end(narrow, narrow && view.narrowMain);
         paintList();
         paintMain();
     }
 
-    if (typeof ResizeObserver !== 'undefined') {
-        try {
-            if (host.__wbvPrRO) host.__wbvPrRO.disconnect();
-            let last = null;
-            const ro = new ResizeObserver(() => {
-                const n = (root.clientWidth || 0) < 560;
-                if (n === last) return;
-                last = n;
-                paint();
-            });
-            ro.observe(root);
-            host.__wbvPrRO = ro;
-        } catch { /* ignore */ }
-    }
     paint();
 }

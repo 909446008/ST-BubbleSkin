@@ -3,6 +3,7 @@
  */
 
 import { escapeHtml, bindSoftConfirm } from './utils.js';
+import { makeCopyIconButton } from './ui-copy-btn.js';
 import {
     PROMPT_TASKS,
     getTaskPromptEntries,
@@ -115,7 +116,8 @@ export function renderAiPromptsSub(body, { notify, renderModalContent }) {
                         <option value="user" ${entry.role !== 'system' ? 'selected' : ''}>user</option>
                     </select>
                 </div>
-                <div style="display:flex; gap:5px;">
+                <div style="display:flex; gap:5px; align-items:center;">
+                    <span data-cp-slot></span>
                     ${idx > 0 ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-pr-up">上移</button>' : ''}
                     ${entries.length > 1 ? '<button type="button" class="stbs-btn stbs-btn-sm stbs-btn-danger stbs-pr-del">删除</button>' : ''}
                 </div>
@@ -132,6 +134,7 @@ export function renderAiPromptsSub(body, { notify, renderModalContent }) {
         };
         box.querySelector('.stbs-pr-role').onchange = (e) => { entry.role = e.target.value; persist(); };
         box.querySelector('.stbs-pr-ta').onchange = (e) => { entry.content = e.target.value; persist(); };
+        box.querySelector('[data-cp-slot]')?.appendChild(makeCopyIconButton({ getText: () => box.querySelector('.stbs-pr-ta').value, notify, title: '复制提示词' }));
         const upBtn = box.querySelector('.stbs-pr-up');
         if (upBtn) {
             upBtn.onclick = () => {

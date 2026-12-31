@@ -5,6 +5,7 @@
  */
 
 import { escapeHtml, bindSoftConfirm } from './utils.js';
+import { makeCopyIconButton } from './ui-copy-btn.js';
 import {
     getSettings, saveSettings, restoreStandardRuleOnly,
     DEFAULT_BLOCK_DIALOGUE_TYPES, DEFAULT_BLOCK_THOUGHT_TYPES,
@@ -26,8 +27,7 @@ import {
     getFormatInjectStatus,
 } from './format-inject.js';
 import { createWallpaperPreview } from './ui-wallpaper-preview.js';
-import { WB_ICO, wbSegHtml, wbMoreHtml, wbSwHtml, wbEmptyHtml } from './ui-wb-kit.js';
-import { attachWbSideResizer } from './ui-wb-kit.js';
+import { WB_ICO, wbSegHtml, wbMoreHtml, wbSwHtml, wbEmptyHtml, wbEmptyTextHtml, renderWbTabNav, createWbStackShell } from './ui-wb-kit.js';
 
 const view = {
     tab: 'prompt',        // prompt | stitch | block | dialogueRules | thoughtRules
@@ -74,7 +74,8 @@ export function renderWorkbenchRulesView(host, props = {}) {
         <section class="wbv-main" id="wbv-rule-main"></section>
     `;
     host.appendChild(root);
-    attachWbSideResizer(root);
+    const shell = createWbStackShell({ root, host, paint: () => paint(), roKey: '__wbvRuleRO' });
+    shell.mount();
     const navEl = root.querySelector('#wbv-rule-nav');
     const mainEl = root.querySelector('#wbv-rule-main');
 
@@ -89,20 +90,12 @@ export function renderWorkbenchRulesView(host, props = {}) {
 
     function paintNav() {
         const st = ruleStats();
-        navEl.innerHTML = '';
-        TAB_DEFS.forEach(([id, label, desc]) => {
-            const row = document.createElement('div');
-            row.className = `wbv-item ${view.tab === id ? 'is-sel' : ''}`;
-            row.dataset.tab = id;
-            const sub = st.summary[id] !== undefined ? `${st.summary[id]} 启用 · ${desc}` : desc;
-            row.innerHTML = `
-                <span class="wbv-item-txt">
-                    <b class="wbv-item-name">${label}${st.summary[id] !== undefined ? `<em class="wbch-tag">${st.summary[id]}</em>` : ''}</b>
-                    <small class="wbv-item-sub">${sub}</small>
-                </span>
-            `;
-            row.onclick = () => { view.tab = id; view.addOpen = false; view.editKey = ''; view.moreOpen = false; view.aiOpen = false; paint(); };
-            navEl.appendChild(row);
+        renderWbTabNav(navEl, TAB_DEFS, view.tab, (id) => {
+            view.tab = id; view.addOpen = false; view.editKey = ''; view.moreOpen = false; view.aiOpen = false; paint();
+        }, {
+            withChevron: false,
+            tagOf: (id) => (st.summary[id] !== undefined ? `<em class="wbch-tag">${st.summary[id]}</em>` : ''),
+            subOf: (id, label, desc) => (st.summary[id] !== undefined ? `${st.summary[id]} 启用 · ${desc}` : desc),
         });
         const all = st.blks.length + st.dlgs.length + st.thts.length;
         root.querySelector('#wbv-rule-stat').textContent = `共 ${all} 条解析规则`;
@@ -175,6 +168,7 @@ export function renderWorkbenchRulesView(host, props = {}) {
                     <div class="wbch-head-sub">告诉酒馆 AI 用哪套格式输出气泡、心声与旁白</div>
                 </div>
                 <div class="wbch-head-acts">
+                    <span data-cp-slot></span>
                     <button type="button" class="wbch-primary" data-act="ai-format">${view.aiOpen ? '收起 AI 定制' : 'AI 定制'}</button>
                     ${wbMoreHtml([
                         { act: 'restore', label: '恢复默认提示词', hidden: !isCustomFormatPrompt() },
@@ -193,6 +187,7 @@ export function renderWorkbenchRulesView(host, props = {}) {
         `;
         const ta = mainEl.querySelector('[data-f="fmt"]');
         ta.value = getEffectiveFormatPrompt();
+        mainEl.querySelector('[data-cp-slot]')?.appendChild(makeCopyIconButton({ getText: () => ta.value, notify: props.notify, title: '复制格式提示词' }));
         const statusEl = mainEl.querySelector('#wbv-rule-inject-status');
         const paintStatus = () => {
             const stt = getFormatInjectStatus(ta.value.trim());
@@ -311,7 +306,7 @@ export function renderWorkbenchRulesView(host, props = {}) {
         const slot = mainEl.querySelector('#wbv-rule-stitch-slot');
         try {
             renderPromptStitchPanel(slot, { createAiStatusBanner, openStitchPromptEditor, notify });
-        } catch (err) { console.warn('[wbv rules] 缝合面板挂载失败', err); slot.innerHTML = '<div class="wbv-empty">提示词缝合面板加载失败</div>'; }
+        } catch (err) { console.warn('[wbv rules] 缝合面板挂载失败', err); slot.innerHTML = wbEmptyTextHtml('提示词缝合面板加载失败'); }
     }
 
     // ---------- 解析规则 ----------
@@ -421,7 +416,7 @@ export function renderWorkbenchRulesView(host, props = {}) {
             <div style="display:flex; flex-direction:column; gap:8px;" id="wbv-rule-cards"></div>
         `;
         const cardsEl = mainEl.querySelector('#wbv-rule-cards');
-        if (!list.length) cardsEl.innerHTML = '<div class="wbv-empty">暂无规则，点击「+ 添加规则」新建</div>';
+        if (!list.length) cardsEl.innerHTML = wbEmptyTextHtml('暂无规则，点击「+ 添加规则」新建');
         list.forEach((r, idx) => {
             const key = `${kind}:${r.id || idx}`;
             const card = document.createElement('div');
@@ -591,25 +586,10 @@ export function renderWorkbenchRulesView(host, props = {}) {
     }
 
     function paint() {
-        const narrow = (root.clientWidth || host.clientWidth || 999) < 560;
-        root.classList.toggle('is-stack', narrow);
+        shell.begin();
         paintNav();
         paintMain();
     }
 
-    if (typeof ResizeObserver !== 'undefined') {
-        try {
-            if (host.__wbvRuleRO) host.__wbvRuleRO.disconnect();
-            let last = null;
-            const ro = new ResizeObserver(() => {
-                const n = (root.clientWidth || 0) < 560;
-                if (n === last) return;
-                last = n;
-                paint();
-            });
-            ro.observe(root);
-            host.__wbvRuleRO = ro;
-        } catch { /* ignore */ }
-    }
     paint();
 }

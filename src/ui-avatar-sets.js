@@ -2,7 +2,7 @@
  * ST-BubbleSkin · 套系页与套系编辑器（独立主标签，不挂在角色下）
  */
 
-import { escapeHtml } from './utils.js';
+import { escapeHtml, shouldIgnoreEscClose } from './utils.js';
 import { getSettings } from './settings.js';
 import { getMoodBuckets } from './palettes.js';
 import { getProfilesList } from './profiles.js';
@@ -64,37 +64,64 @@ function downloadJson(filename, obj) {
     setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-export function openNameDialog({ title = '保存套系', defaultName = '', tags = [], allowScope = true, scope = 'card', onSubmit }) {
-    const mask = document.createElement('div');
-    mask.className = 'stbs-avset-dlg-mask';
-    mask.innerHTML = `
-        <div class="stbs-avset-dlg" role="dialog" aria-label="${escapeHtml(title)}">
-            <div class="stbs-avset-dlg-title">${escapeHtml(title)}</div>
-            <input class="stbs-input stbs-avset-dlg-name" placeholder="套系名称" maxlength="24" value="${escapeHtml(defaultName)}" />
-            <div class="stbs-avset-tagrow"></div>
-            <div class="stbs-avset-dlg-row">
-                <input class="stbs-input stbs-avset-tagnew" placeholder="自定义风格，回车添加" maxlength="8" />
-            </div>
-            ${allowScope ? `<div class="stbs-seg-groove stbs-avset-scope" style="margin-top:8px;">
-                <button type="button" data-sc="card" class="${scope !== 'global' ? 'active' : ''}">本卡</button>
-                <button type="button" data-sc="global" class="${scope === 'global' ? 'active' : ''}">全局</button>
-            </div>` : ''}
-            <div class="stbs-avset-dlg-actions">
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-avset-cancel">取消</button>
-                <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary stbs-avset-ok">保存</button>
-            </div>
+let openNamePop = null;
+
+export function openNameDialog({ anchor = null, title = '保存套系', defaultName = '', tags = [], allowScope = true, scope = 'card', onSubmit }) {
+    if (anchor && openNamePop && openNamePop.anchor === anchor) { try { openNamePop.close(); } catch { /* ignore */ } return null; }
+    const dialog = document.createElement('div');
+    dialog.className = 'stbs-avset-dlg';
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-label', escapeHtml(title));
+    dialog.innerHTML = `
+        <div class="stbs-avset-dlg-title"><span>${escapeHtml(title)}</span><button type="button" class="stbs-avset-dlg-x" aria-label="关闭">×</button></div>
+        <input class="stbs-input stbs-avset-dlg-name" placeholder="套系名称" maxlength="24" value="${escapeHtml(defaultName)}" />
+        <div class="stbs-avset-tagrow"></div>
+        <div class="stbs-avset-dlg-row">
+            <input class="stbs-input stbs-avset-tagnew" placeholder="自定义风格，回车添加" maxlength="8" />
+        </div>
+        ${allowScope ? `<div class="stbs-seg-groove stbs-avset-scope" style="margin-top:8px;">
+            <button type="button" data-sc="card" class="${scope !== 'global' ? 'active' : ''}">本卡</button>
+            <button type="button" data-sc="global" class="${scope === 'global' ? 'active' : ''}">全局</button>
+        </div>` : ''}
+        <div class="stbs-avset-dlg-actions">
+            <button type="button" class="stbs-btn stbs-btn-sm stbs-avset-cancel">取消</button>
+            <button type="button" class="stbs-btn stbs-btn-sm stbs-btn-primary stbs-avset-ok">保存</button>
         </div>
     `;
-    getOverlayRoot().appendChild(mask);
+    let root;
+    let pop = null;
+    if (anchor && anchor.getBoundingClientRect) {
+        pop = document.createElement('div');
+        pop.className = 'stbs-avset-dlg-pop';
+        pop.appendChild(dialog);
+        root = pop;
+    } else {
+        root = document.createElement('div');
+        root.className = 'stbs-avset-dlg-mask';
+        root.appendChild(dialog);
+    }
+    getOverlayRoot().appendChild(root);
+    const place = () => {
+        if (!pop || !anchor?.getBoundingClientRect) return;
+        const r = anchor.getBoundingClientRect();
+        const w = 320;
+        const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left));
+        const ph = pop.getBoundingClientRect().height || 300;
+        let top = r.bottom + 6;
+        if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6);
+        pop.style.left = `${Math.round(left)}px`;
+        pop.style.top = `${Math.round(top)}px`;
+    };
+    if (pop) { pop.style.visibility = 'hidden'; place(); pop.style.visibility = 'visible'; }
     const chosen = new Set(tags);
-    const row = mask.querySelector('.stbs-avset-tagrow');
+    const row = dialog.querySelector('.stbs-avset-tagrow');
     const paint = () => {
         row.innerHTML = [...PRESET_STYLE_TAGS, ...Array.from(chosen).filter((t) => !PRESET_STYLE_TAGS.includes(t))]
             .map((t) => `<button type="button" class="stbs-avset-tag ${chosen.has(t) ? 'on' : ''}" data-t="${escapeHtml(t)}">${escapeHtml(t)}</button>`).join('');
     };
     paint();
     row.onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t; if (chosen.has(t)) chosen.delete(t); else if (chosen.size < 6) chosen.add(t); paint(); };
-    const tagNew = mask.querySelector('.stbs-avset-tagnew');
+    const tagNew = dialog.querySelector('.stbs-avset-tagnew');
     tagNew.onkeydown = (e) => {
         if (e.key !== 'Enter') return;
         e.preventDefault();
@@ -102,16 +129,32 @@ export function openNameDialog({ title = '保存套系', defaultName = '', tags 
         if (t && !chosen.has(t) && chosen.size < 6) { chosen.add(t); tagNew.value = ''; paint(); }
     };
     let curScope = scope;
-    mask.querySelectorAll('.stbs-avset-scope button').forEach((b) => { b.onclick = () => { curScope = b.dataset.sc; mask.querySelectorAll('.stbs-avset-scope button').forEach((x) => x.classList.toggle('active', x === b)); }; });
-    const close = () => mask.remove();
-    mask.onclick = (e) => { if (e.target === mask) close(); };
-    mask.querySelector('.stbs-avset-cancel').onclick = close;
-    const nameInp = mask.querySelector('.stbs-avset-dlg-name');
-    mask.querySelector('.stbs-avset-ok').onclick = () => {
+    dialog.querySelectorAll('.stbs-avset-scope button').forEach((b) => { b.onclick = () => { curScope = b.dataset.sc; dialog.querySelectorAll('.stbs-avset-scope button').forEach((x) => x.classList.toggle('active', x === b)); }; });
+    const onEsc = (e) => { if (!shouldIgnoreEscClose(e)) close(); };
+    const onDown = (e) => {
+        if (root.contains(e.target)) return;
+        if (anchor && anchor.contains && anchor.contains(e.target)) return;
+        close();
+    };
+    const close = () => {
+        root.remove();
+        document.removeEventListener('keydown', onEsc);
+        if (pop) document.removeEventListener('pointerdown', onDown, true);
+        if (openNamePop && openNamePop.root === root) openNamePop = null;
+    };
+    if (openNamePop) { try { openNamePop.close(); } catch { /* ignore */ } }
+    openNamePop = { anchor, root, close };
+    document.addEventListener('keydown', onEsc);
+    if (pop) setTimeout(() => { document.addEventListener('pointerdown', onDown, true); }, 0);
+    else root.onclick = (e) => { if (e.target === root) close(); };
+    root.querySelector('.stbs-avset-cancel').onclick = close;
+    root.querySelector('.stbs-avset-dlg-x').onclick = close;
+    const nameInp = dialog.querySelector('.stbs-avset-dlg-name');
+    dialog.querySelector('.stbs-avset-ok').onclick = () => {
         const ok = onSubmit({ name: nameInp.value.trim(), tags: Array.from(chosen), scope: curScope });
         if (ok !== false) close();
     };
-    nameInp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); mask.querySelector('.stbs-avset-ok').click(); } };
+    nameInp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); dialog.querySelector('.stbs-avset-ok').click(); } };
     setTimeout(() => nameInp.focus(), 30);
     return { close };
 }
@@ -204,6 +247,7 @@ export function renderAvatarSetsSub(body, { notify, onRerenderAll, renderModalCo
     card.querySelector('#stbs-as-save').onclick = () => {
         const d = new Date();
         openNameDialog({
+            anchor: card.querySelector('#stbs-as-save'),
             title: '存为套系',
             defaultName: `套系 · ${d.getMonth() + 1}-${d.getDate()}`,
             onSubmit: ({ name, tags, scope }) => {
@@ -261,7 +305,7 @@ function openItemMenu(anchor, set, deps) {
         if (!act) return;
         menu.remove();
         if (act === 'rename') {
-            openNameDialog({ title: '重命名', defaultName: set.name, tags: set.tags, allowScope: false, onSubmit: ({ name, tags }) => { renameAvatarSet(set.id, name); updateAvatarSetTags(set.id, tags); deps.renderModalContent(); } });
+            openNameDialog({ anchor: menu, title: '重命名', defaultName: set.name, tags: set.tags, allowScope: false, onSubmit: ({ name, tags }) => { renameAvatarSet(set.id, name); updateAvatarSetTags(set.id, tags); deps.renderModalContent(); } });
         } else if (act === 'edit') {
             editingId = set.id; editingExpanded = new Set(); deps.renderModalContent();
         } else if (act === 'dup') {
@@ -324,7 +368,7 @@ function renderEditor(body, { notify, onRerenderAll, renderModalContent }) {
     card.querySelector('#stbs-ae-back').onclick = () => { editingId = ''; renderModalContent(); };
     card.querySelector('#stbs-ae-done').onclick = () => { editingId = ''; onRerenderAll(); renderModalContent(); };
     card.querySelector('#stbs-ae-tags').onclick = () => {
-        openNameDialog({ title: '风格', defaultName: set.name, tags: set.tags, allowScope: false, onSubmit: ({ name, tags }) => { renameAvatarSet(set.id, name); updateAvatarSetTags(set.id, tags); renderModalContent(); } });
+        openNameDialog({ anchor: card.querySelector('#stbs-ae-tags'), title: '风格', defaultName: set.name, tags: set.tags, allowScope: false, onSubmit: ({ name, tags }) => { renameAvatarSet(set.id, name); updateAvatarSetTags(set.id, tags); renderModalContent(); } });
     };
     card.querySelector('#stbs-ae-addsel').onchange = (e) => {
         const nm = e.target.value;
@@ -482,6 +526,7 @@ export function renderQuickSetList(container, { norm, displayName, kind = 'chara
     container.querySelector('[data-act="save"]').onclick = (ev) => {
         ev.stopPropagation();
         openNameDialog({
+            anchor: container.querySelector('[data-act="save"]'),
             title: '存为套系',
             defaultName: `${displayName} · 套系`,
             onSubmit: ({ name, tags, scope }) => {

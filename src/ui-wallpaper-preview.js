@@ -165,6 +165,8 @@ export function createWallpaperPreview({ host = null, getEffMode = () => 'dark',
             if (!singleChar && scenarioMode === 'chars' && scenario.name) {
                 // 多角色场景也把焦点角色置前高亮（保持原解析结果，不重排）
             }
+            // 预览重绘一律静态切换，不重播入场动画（否则桌面会闪一下）
+            bubble.classList.add('stbs-no-anim');
             if (styleDraft) {
                 bubble.className = bubble.className.replace(/stbs-style-[^\s]+/, 'stbs-style-__preview__');
             }

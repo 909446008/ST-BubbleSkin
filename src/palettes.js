@@ -164,6 +164,7 @@ export function getMoodBuckets() {
         return {
             ...b,
             isBuiltin,
+            accentHex: ov.accentHex || b.accentHex,
             shape: ov.shape || b.shape || DEFAULT_SHAPE_BY_BUCKET[b.id] || 'pill',
             dark: ov.dark ? { ...b.dark, ...ov.dark } : b.dark,
             light: ov.light ? { ...b.light, ...ov.light } : b.light,
@@ -192,6 +193,7 @@ export function saveMoodBucketStyle(bucketId, patch) {
     s.editedMoodBuckets[bucketId] = {
         ...prev,
         ...(patch.shape ? { shape: patch.shape } : {}),
+        ...(patch.accentHex ? { accentHex: patch.accentHex } : {}),
         ...(patch.dark ? { dark: { ...(prev.dark || {}), ...patch.dark } } : {}),
         ...(patch.light ? { light: { ...(prev.light || {}), ...patch.light } } : {}),
     };
