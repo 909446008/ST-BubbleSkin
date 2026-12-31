@@ -7,6 +7,12 @@ import { isValidInstanceKey, makeInstanceKey } from './instance-key.js';
 export const WORKSPACE_STORAGE_KEY = 'ST_BubbleSkin_Workspace_v1';
 export const WORKSPACE_VERSION = 1;
 export const WORKSPACE_WRITE_DEBOUNCE_MS = 200;
+export const SIDE_WIDTH_DEFAULT = 236;
+export const SIDE_WIDTH_MIN = 168;
+export const SIDE_WIDTH_MAX = 480;
+export const GALLERY_NAV_WIDTH_DEFAULT = 100;
+export const GALLERY_NAV_WIDTH_MIN = 88;
+export const GALLERY_NAV_WIDTH_MAX = 260;
 export const WORKSPACE_DOCK_ORDER = Object.freeze([
     'visual', 'styles', 'palettes', 'chars', 'mood', 'rules',
     'gallery', 'image', 'models', 'tts', 'prompts', 'settings',
@@ -89,6 +95,8 @@ export function createDefaultWorkspace() {
         queue: { collapsed: true },
         deviceMode: 'auto',
         layoutPreset: 'default',
+        sideWidth: SIDE_WIDTH_DEFAULT,
+        galleryNavWidth: GALLERY_NAV_WIDTH_DEFAULT,
     };
 }
 
@@ -122,6 +130,8 @@ export function normalizeWorkspace(raw) {
         queue: { collapsed: !(raw.queue && raw.queue.collapsed === false) },
         deviceMode: DEVICE_MODES.has(raw.deviceMode) ? raw.deviceMode : defaults.deviceMode,
         layoutPreset,
+        sideWidth: clampNumber(raw.sideWidth, defaults.sideWidth, SIDE_WIDTH_MIN, SIDE_WIDTH_MAX),
+        galleryNavWidth: clampNumber(raw.galleryNavWidth, defaults.galleryNavWidth, GALLERY_NAV_WIDTH_MIN, GALLERY_NAV_WIDTH_MAX),
     };
 }
 

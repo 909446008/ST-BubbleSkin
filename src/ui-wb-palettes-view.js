@@ -11,6 +11,7 @@ import { buildBubbleElement } from './parser.js';
 import { emitBridgeEvent } from './bridge.js';
 import { renderRemotePaletteBrowser } from './ui-remote-browsers.js';
 import { WB_ICO, wbSegHtml, wbMoreHtml, wbSwHtml, wbEmptyHtml } from './ui-wb-kit.js';
+import { attachWbSideResizer } from './ui-wb-kit.js';
 
 const view = { selId: '', q: '', filter: 'all', moreOpen: false, hubOpen: false, editing: false, warn: [] };
 
@@ -44,6 +45,7 @@ export function renderWorkbenchPalettesView(host, props = {}) {
         <section class="wbv-main" id="wbv-pal-main"></section>
     `;
     host.appendChild(root);
+    attachWbSideResizer(root);
     const listEl = root.querySelector('#wbv-pal-list');
     const mainEl = root.querySelector('#wbv-pal-main');
     const searchEl = root.querySelector('#wbv-pal-search');

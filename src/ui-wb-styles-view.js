@@ -13,6 +13,7 @@ import { injectCustomStylesCss, deleteCustomStyleRecipe, exportCustomStylesJson 
 import { renderVisualStyleEditor } from './style-editor.js';
 import { renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { WB_ICO, wbSegHtml, wbMoreHtml, bindWbMoreToggle, wbSwHtml, wbEmptyHtml } from './ui-wb-kit.js';
+import { attachWbSideResizer } from './ui-wb-kit.js';
 
 const STYLE_CURATED_PALETTE_MAP = {
     pill: 'wisteria-mist', card: 'glacier-ink', glass: 'cyan-mirror', double: 'indigo-starlight',
@@ -95,6 +96,7 @@ export function renderWorkbenchStylesView(host, props = {}) {
         <section class="wbv-main" id="wbv-sty-main"></section>
     `;
     host.appendChild(root);
+    attachWbSideResizer(root);
     const $ = (s) => root.querySelector(s);
     const listEl = $('#wbv-sty-list');
     const mainEl = $('#wbv-sty-main');

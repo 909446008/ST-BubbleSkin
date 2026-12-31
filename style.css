@@ -6500,3 +6500,45 @@ html.stbs-panel-host-skin #stbs-workbench-root {
 .wbv.is-stack .wbv-main { padding: 10px 12px 20px; }
 .wbv.is-stack .wbv-grid, .wbv.is-stack .wbv-grid-3, .wbv.is-stack .wbv-split { grid-template-columns: minmax(0, 1fr); }
 
+
+
+/* ================= P2c 左栏拖动调宽 ================= */
+.wbv, .wbch { position: relative; }
+.wbv, .wbch {
+    grid-template-columns: clamp(168px, var(--wb-side-w, 236px), calc(100% - 320px)) minmax(0, 1fr);
+}
+.wbch.is-narrow, .wbv.is-narrow { grid-template-columns: minmax(0, 1fr); }
+.stbs-wbg { position: relative; }
+.wbv-side-rz {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 236px;
+    width: 11px;
+    margin-left: -5.5px;
+    cursor: col-resize;
+    touch-action: none;
+    z-index: 9;
+}
+.wbv-side-rz::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 5px;
+    width: 1px;
+    background: transparent;
+    transition: background 0.12s ease;
+}
+.wbv-side-rz:hover::after,
+.wbv-side-rz.is-dragging::after { background: var(--wb-accent); }
+.wbv-side-rz.is-dragging::after { left: 4.5px; width: 2px; }
+.wbv.is-narrow .wbv-side-rz,
+.wbv.is-stack .wbv-side-rz,
+.wbch.is-narrow .wbv-side-rz { display: none; }
+.wbv.is-rz-dragging,
+.wbv.is-rz-dragging *,
+.wbch.is-rz-dragging,
+.wbch.is-rz-dragging *,
+.stbs-wbg.is-rz-dragging,
+.stbs-wbg.is-rz-dragging * { cursor: col-resize !important; user-select: none !important; }

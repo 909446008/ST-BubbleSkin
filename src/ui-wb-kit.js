@@ -1,3 +1,5 @@
+import { getWorkspace, updateWorkspace } from './workspace-store.js';
+
 /**
  * ST-BubbleSkin · 工作台视图通用小工具（P2b）
  * 只产出 DOM 片段与交互绑定，不碰业务数据；12 窗共用同一套按钮 / 菜单 / 分段 / 开关结构。
@@ -87,4 +89,110 @@ export function bindActs(root, handlers) {
         const fn = handlers[act];
         if (typeof fn === 'function') el.onclick = (e) => fn(e, el);
     });
+}
+
+
+/* ---------------- 左栏拖动调宽（12 窗共用） ---------------- */
+
+export const WB_SIDE_DEFAULT_WIDTH = 236;
+const WB_SIDE_MIN_WIDTH = 168;
+const WB_SIDE_MAX_WIDTH = 480;
+
+/**
+ * 给 root 的左栏（.wbv-side / .wbch-side / 自定义 selector）装一条可拖动分隔线。
+ * 宽度写进 workspace.sideWidth（不进 extensionSettings）；窄窗由各视图 hiding，这里只负责宽态。
+ * opts: { sideSelector, min, max, defaultWidth, mainMin, getWidth, setWidth, apply }
+ */
+export function attachWbSideResizer(root, opts = {}) {
+    if (!root || root.__wbSideRz) return null;
+    const side = root.querySelector(opts.sideSelector || '.wbv-side, .wbch-side');
+    if (!side) return null;
+    const min = Number.isFinite(opts.min) ? opts.min : WB_SIDE_MIN_WIDTH;
+    const max = Number.isFinite(opts.max) ? opts.max : WB_SIDE_MAX_WIDTH;
+    const defaultWidth = Number.isFinite(opts.defaultWidth) ? opts.defaultWidth : WB_SIDE_DEFAULT_WIDTH;
+    const mainMin = Number.isFinite(opts.mainMin) ? opts.mainMin : 320;
+    const getWidth = typeof opts.getWidth === 'function'
+        ? opts.getWidth
+        : () => {
+            const w = Number(getWorkspace() && getWorkspace().sideWidth);
+            return Number.isFinite(w) ? w : defaultWidth;
+        };
+    const setWidth = typeof opts.setWidth === 'function'
+        ? opts.setWidth
+        : (w) => { try { updateWorkspace({ sideWidth: w }); } catch { /* ignore */ } };
+
+    const handle = document.createElement('div');
+    handle.className = 'wbv-side-rz';
+    handle.setAttribute('role', 'separator');
+    handle.setAttribute('aria-orientation', 'vertical');
+    handle.setAttribute('aria-label', '调整左栏宽度');
+    handle.title = '拖动调整左栏宽度，双击恢复默认';
+    root.appendChild(handle);
+    root.__wbSideRz = handle;
+
+    function syncHandle() {
+        if (!root.clientWidth) return;
+        const w = Math.round(side.getBoundingClientRect().right - root.getBoundingClientRect().left);
+        if (w > 0) handle.style.left = w + 'px';
+    }
+    function applyWidth(w) {
+        const next = Math.min(max, Math.max(min, Math.round(Number(w) || defaultWidth)));
+        if (typeof opts.apply === 'function') opts.apply(next);
+        else root.style.setProperty('--wb-side-w', next + 'px');
+        syncHandle();
+        return next;
+    }
+
+    function isDisabled() {
+        return root.classList.contains('is-narrow') || root.classList.contains('is-stack');
+    }
+
+    handle.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (isDisabled()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const startX = Number(e.clientX) || 0;
+        const startW = side.getBoundingClientRect().width;
+        let next = startW;
+        root.classList.add('is-rz-dragging');
+        handle.classList.add('is-dragging');
+        const onMove = (ev) => {
+            const dx = (Number(ev.clientX) || 0) - startX;
+            const maxAllowed = Math.min(max, Math.max(min, root.clientWidth - mainMin));
+            next = Math.min(maxAllowed, Math.max(min, Math.round(startW + dx)));
+            applyWidth(next);
+        };
+        const finish = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', finish);
+            window.removeEventListener('pointercancel', finish);
+            root.classList.remove('is-rz-dragging');
+            handle.classList.remove('is-dragging');
+            const finalW = applyWidth(next);
+            if (Math.abs(finalW - Math.round(startW)) >= 1) setWidth(finalW);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', finish);
+        window.addEventListener('pointercancel', finish);
+    });
+    handle.addEventListener('dblclick', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (isDisabled()) return;
+        const w = applyWidth(defaultWidth);
+        setWidth(w);
+    });
+
+    if (typeof ResizeObserver !== 'undefined') {
+        try {
+            const ro = new ResizeObserver(() => {
+                if (!root.isConnected) { ro.disconnect(); return; }
+                syncHandle();
+            });
+            ro.observe(root);
+        } catch { /* ignore */ }
+    }
+    applyWidth(getWidth());
+    return handle;
 }

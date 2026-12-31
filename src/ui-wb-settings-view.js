@@ -13,6 +13,7 @@ import { getAllStyles, getAllPalettes } from './palettes.js';
 import { loadQueueRecords } from './avatar-queue-store.js';
 import { WORKSPACE_STORAGE_KEY } from './workspace-store.js';
 import { WB_ICO } from './ui-wb-kit.js';
+import { attachWbSideResizer } from './ui-wb-kit.js';
 
 const view = { tab: 'layout', diagNote: '' };
 
@@ -44,6 +45,7 @@ export function renderWorkbenchSettingsView(host, props = {}) {
         <section class="wbv-main" id="wbv-set-main"></section>
     `;
     host.appendChild(root);
+    attachWbSideResizer(root);
     const navEl = root.querySelector('#wbv-set-nav');
     const mainEl = root.querySelector('#wbv-set-main');
 

@@ -27,6 +27,7 @@ import {
 } from './format-inject.js';
 import { createWallpaperPreview } from './ui-wallpaper-preview.js';
 import { WB_ICO, wbSegHtml, wbMoreHtml, wbSwHtml, wbEmptyHtml } from './ui-wb-kit.js';
+import { attachWbSideResizer } from './ui-wb-kit.js';
 
 const view = {
     tab: 'prompt',        // prompt | stitch | block | dialogueRules | thoughtRules
@@ -73,6 +74,7 @@ export function renderWorkbenchRulesView(host, props = {}) {
         <section class="wbv-main" id="wbv-rule-main"></section>
     `;
     host.appendChild(root);
+    attachWbSideResizer(root);
     const navEl = root.querySelector('#wbv-rule-nav');
     const mainEl = root.querySelector('#wbv-rule-main');
 

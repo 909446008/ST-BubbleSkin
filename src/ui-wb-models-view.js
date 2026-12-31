@@ -17,6 +17,7 @@ import {
     testAiConnection,
 } from './ai-client.js';
 import { WB_ICO, wbSegHtml, wbMoreHtml } from './ui-wb-kit.js';
+import { attachWbSideResizer } from './ui-wb-kit.js';
 
 const view = { selId: '', q: '', moreOpen: false, showKey: false, busy: '', testMap: {} };
 
@@ -45,6 +46,7 @@ export function renderWorkbenchModelsView(host, props = {}) {
         <section class="wbv-main" id="wbv-md-main"></section>
     `;
     host.appendChild(root);
+    attachWbSideResizer(root);
     const listEl = root.querySelector('#wbv-md-list');
     const mainEl = root.querySelector('#wbv-md-main');
     const searchEl = root.querySelector('#wbv-md-search');

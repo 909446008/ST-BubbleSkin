@@ -18,6 +18,8 @@ import {
 import { openAvatarLightbox } from './ui-avatar-lightbox.js';
 import { renderAvatarSetsSub, openAvatarSetsTab, setAvatarSetsFocus } from './ui-avatar-sets.js';
 import { listAvatarSets } from './avatar-sets.js';
+import { attachWbSideResizer } from './ui-wb-kit.js';
+import { getWorkspace, updateWorkspace } from './workspace-store.js';
 
 const VIEW_KEY = 'gallery:view';
 const view = { tab: 'all', owner: '__all__', selectedRef: '', keyword: '' };
@@ -198,6 +200,19 @@ export async function renderWorkbenchGallery(host, deps = {}) {
     const toolbarEl = root.querySelector('#stbs-wbg-toolbar');
     const contentEl = root.querySelector('#stbs-wbg-content');
     const inspEl = root.querySelector('#stbs-wbg-insp');
+    attachWbSideResizer(root, {
+        sideSelector: '.stbs-wbg-nav',
+        min: 88,
+        max: 260,
+        defaultWidth: 100,
+        mainMin: 200,
+        getWidth: () => {
+            const w = Number(getWorkspace() && getWorkspace().galleryNavWidth);
+            return Number.isFinite(w) ? w : 100;
+        },
+        setWidth: (w) => { try { updateWorkspace({ galleryNavWidth: w }); } catch { /* ignore */ } },
+        apply: (w) => { navEl.style.flexBasis = w + 'px'; },
+    });
 
     let items = [];
     let usedSet = new Set();

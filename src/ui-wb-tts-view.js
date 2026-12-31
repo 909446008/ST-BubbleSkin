@@ -16,6 +16,7 @@ import {
     stopSpeak,
 } from './tts.js';
 import { WB_ICO, wbSegHtml, wbSwHtml } from './ui-wb-kit.js';
+import { attachWbSideResizer } from './ui-wb-kit.js';
 
 const view = { tab: 'switch', status: '', statusKind: '' };
 
@@ -50,6 +51,7 @@ export function renderWorkbenchTtsView(host, props = {}) {
         <section class="wbv-main" id="wbv-tts-main"></section>
     `;
     host.appendChild(root);
+    attachWbSideResizer(root);
     const navEl = root.querySelector('#wbv-tts-nav');
     const mainEl = root.querySelector('#wbv-tts-main');
 

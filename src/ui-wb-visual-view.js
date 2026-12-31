@@ -16,6 +16,7 @@ import {
     SCENE_PRESETS,
 } from './ui-visual-pickers.js';
 import { WB_ICO, wbSegHtml, wbSwHtml, wbMoreHtml } from './ui-wb-kit.js';
+import { attachWbSideResizer } from './ui-wb-kit.js';
 
 const view = { tab: 'general', moreOpen: false };
 
@@ -60,6 +61,7 @@ export function renderWorkbenchVisualView(host, props = {}) {
         <section class="wbv-main" id="wbv-vis-main"></section>
     `;
     host.appendChild(root);
+    attachWbSideResizer(root);
     const navEl = root.querySelector('#wbv-vis-nav');
     const mainEl = root.querySelector('#wbv-vis-main');
 

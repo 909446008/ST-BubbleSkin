@@ -22,6 +22,7 @@ import { resolveAvatarImageUrl, suggestAliasesWithAI } from './aliases.js';
 import { openCharSetsPopover } from './ui-char-sets-pop.js';
 import { mountThumbImg } from './ui-char-avatars.js';
 import { renderWbAvatarGrid } from './ui-wb-avatar-grid.js';
+import { attachWbSideResizer } from './ui-wb-kit.js';
 import { rerollCharacterTrueRandom, openCharPalettePicker, openCharStylePicker, openCharMotionPicker } from './ui-char-pickers.js';
 import { getChatCharacterInfo, saveManualCharacterNote, syncExternalCharacterInfo, getActiveChatIdStrict } from './external-memory.js';
 import { ALL_TTS_VOICES, speakNow } from './tts.js';
@@ -104,6 +105,7 @@ export function renderWorkbenchCharsView(host, deps = {}) {
         <section class="wbch-main" id="wbch-main" aria-live="polite"></section>
     `;
     host.appendChild(root);
+    attachWbSideResizer(root);
     const $ = (sel) => root.querySelector(sel);
     const listEl = $('#wbch-list');
     const scopeEl = $('#wbch-scope');

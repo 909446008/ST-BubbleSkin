@@ -13,6 +13,7 @@ import {
 } from './ai-prompts.js';
 import { selectPromptTask, getActivePromptSelection, setActivePromptSub } from './ui-prompts.js';
 import { WB_ICO, wbMoreHtml, wbSwHtml } from './ui-wb-kit.js';
+import { attachWbSideResizer } from './ui-wb-kit.js';
 
 const view = { moreOpen: false, narrowMain: false };
 
@@ -32,6 +33,7 @@ export function renderWorkbenchPromptsView(host, props = {}) {
         <section class="wbv-main" id="wbv-pr-main"></section>
     `;
     host.appendChild(root);
+    attachWbSideResizer(root);
     const listEl = root.querySelector('#wbv-pr-list');
     const mainEl = root.querySelector('#wbv-pr-main');
 

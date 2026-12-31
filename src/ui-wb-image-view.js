@@ -18,6 +18,7 @@ import {
 } from './image-profiles.js';
 import { generateAvatarImage, detectBaibaiStatus, detectZhihuijiStatus } from './image-gen.js';
 import { WB_ICO, wbSegHtml, wbMoreHtml, wbSwHtml } from './ui-wb-kit.js';
+import { attachWbSideResizer } from './ui-wb-kit.js';
 
 const view = { selId: '', q: '', moreOpen: false, showKey: false, busy: '', testOut: '', testImg: '' };
 
@@ -54,6 +55,7 @@ export function renderWorkbenchImageView(host, props = {}) {
         <section class="wbv-main" id="wbv-ig-main"></section>
     `;
     host.appendChild(root);
+    attachWbSideResizer(root);
     const listEl = root.querySelector('#wbv-ig-list');
     const mainEl = root.querySelector('#wbv-ig-main');
     const searchEl = root.querySelector('#wbv-ig-search');

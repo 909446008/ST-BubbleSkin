@@ -28,6 +28,7 @@ import {
 import { openMoodIconPicker } from './ui-mood-icon-picker.js';
 import { openMoodBucketEditorModal } from './ui-mood-editor.js';
 import { WB_ICO, wbSegHtml, wbMoreHtml } from './ui-wb-kit.js';
+import { attachWbSideResizer } from './ui-wb-kit.js';
 
 const view = {
     tab: 'display',        // display | mapping | buckets
@@ -73,6 +74,7 @@ export function renderWorkbenchMoodView(host, props = {}) {
         <section class="wbv-main" id="wbv-mood-main"></section>
     `;
     host.appendChild(root);
+    attachWbSideResizer(root);
     const segEl = root.querySelector('#wbv-mood-seg');
     const sideListEl = root.querySelector('#wbv-mood-side-list');
     const mainEl = root.querySelector('#wbv-mood-main');
