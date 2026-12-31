@@ -26,7 +26,7 @@ import { installBubbleSkinBridge, emitBridgeEvent } from './src/bridge.js';
 import { getTtsConfig, speakNow, enqueueSpeak, stopSpeak } from './src/tts.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.33.1';
+const ASSET_VERSION = '2.33.2';
 let hostThemeObserver = null;
 let hostMediaQuery = null;
 let hostMediaListener = null;
@@ -421,6 +421,7 @@ function refreshExistingBubbles(bubbles, themeMode, messageSeed) {
             `stbs-m-${motionInfo.id}`,
             motionInfo.feel !== 'default' ? `stbs-mfeel-${motionInfo.feel}` : '',
             isStreaming ? 'stbs-streaming' : '',
+            bbl.classList.contains('stbs-no-anim') ? 'stbs-no-anim' : '',
             isUserBubble ? 'stbs-align-right' : '',
         ].filter(Boolean).join(' ');
 

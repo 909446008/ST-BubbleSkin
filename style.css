@@ -44,6 +44,11 @@
     animation: none;
 }
 
+/* 重绘复用：同一楼层已渲染过的气泡，重扫时不重播入场动画 */
+.stbs-bubble.stbs-no-anim {
+    animation: none;
+}
+
 @keyframes stbs-fade-in {
     from {
         opacity: 0;

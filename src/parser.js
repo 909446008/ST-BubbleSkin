@@ -37,6 +37,16 @@ const SKIP_TAGS = new Set([
 const PROTECTED_DESC_SEL = 'iframe, script, style, canvas, svg, table, form, details, pre, code, img[data-ld-hash], video, audio, object, embed';
 const MVU_OR_HTML_LINE_RE = /^\s*(?:<!--|<UpdateVariable\b|<\/?VariableEdit\b|<\/?div\b|<\/?style\b|<\/?script\b|<\/?iframe\b|<!DOCTYPE\b|<html\b)/i;
 
+/** 单条消息的渲染记忆：上一拍的气泡指纹与已渲染文本签名，用于抑制重绘闪动 */
+const renderMemory = new WeakMap();
+
+function shortHash(str) {
+    const s = String(str ?? '');
+    let h = 5381;
+    for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+    return (h >>> 0).toString(36);
+}
+
 function parseTypeWordSet(raw) {
     return new Set(
         String(raw || '')
@@ -580,6 +590,8 @@ export function buildBubbleElement({
     profileOverride = null,
     pinnedProfileId = '',
     forceIsUser = null,
+    prevKeys = null,
+    noAnim = false,
     themeMode = 'dark',
     unknownIndex = 0,
     messageSeed = '',
@@ -601,6 +613,13 @@ export function buildBubbleElement({
     const activeProfile = profRes.profile || null;
     const visualKey = norm || displayName;
     const glyph = getAvatarGlyph(displayName);
+
+    // 气泡指纹：同一楼层上一拍已存在的气泡，重绘时不再重播入场动画，消除整楼重扫时的闪烁
+    const bodyPreview = bodyText != null
+        ? String(bodyText)
+        : (Array.isArray(bodyNodes) ? bodyNodes.map((n) => (n && n.textContent) || '').join('') : '');
+    const bubbleKey = shortHash(`${type}|${norm || displayName}|${rawMood || ''}|${bodyPreview}`);
+    const isRebuilt = !isPreview && (noAnim || (prevKeys instanceof Set && prevKeys.has(bubbleKey)));
 
     const { palette, style } = resolveCharacterVisual({
         rawName: visualKey,
@@ -649,6 +668,7 @@ export function buildBubbleElement({
         `stbs-m-${motionInfo.id}`,
         motionInfo.feel !== 'default' ? `stbs-mfeel-${motionInfo.feel}` : '',
         streaming ? 'stbs-streaming' : '',
+        isRebuilt ? 'stbs-no-anim' : '',
         isAlignRight ? 'stbs-align-right' : '',
     ].filter(Boolean).join(' ');
 
@@ -657,6 +677,7 @@ export function buildBubbleElement({
 
     root.dataset.stbsType = type;
     root.dataset.stbsName = displayName;
+    root.dataset.stbsKey = bubbleKey;
     root.dataset.stbsNorm = norm;
     root.dataset.stbsRawNorm = rawNorm;
     root.dataset.stbsGender = genderInfo.gender;
@@ -878,6 +899,11 @@ export function renderMessageElement(mesTextEl, options = {}) {
     const compiled = compileActiveRules(settings.ruleGroups);
     if (compiled.blocks.length === 0 && compiled.singles.length === 0) return 0;
 
+    // 内容指纹短路：本楼层已渲染成气泡且文本未变时，直接跳过整楼重扫
+    const mem = renderMemory.get(mesTextEl);
+    if (mem?.sig && mesTextEl.querySelector(':scope > .stbs-bubble') && shortHash(mesTextEl.textContent) === mem.sig) return 0;
+    const prevKeys = mem?.keys || null;
+
     const segments = collectRawSegments(mesTextEl, streaming);
     if (segments.length === 0) return 0;
 
@@ -933,7 +959,7 @@ export function renderMessageElement(mesTextEl, options = {}) {
             const unknown = isUnknownName(currentBlock.name);
             outNodes.push(buildBubbleElement({
                 type: currentBlock.type, rawName: currentBlock.name, rawMood: currentBlock.mood,
-                bodyNodes, streaming: isStreamingBlock, themeMode,
+                bodyNodes, streaming: isStreamingBlock, themeMode, prevKeys, noAnim: streaming,
                 unknownIndex: unknown ? unknownCounter++ : 0, messageSeed,
                 alignUserRight: settings.alignUserRight, userName, contextText: segText, onGenderUpdated,
             }));
@@ -986,7 +1012,7 @@ export function renderMessageElement(mesTextEl, options = {}) {
                     const effName = partial.name || fallbackSpeaker;
                     outNodes.push(buildBubbleElement({
                         type: partial.type, rawName: effName, rawMood: partial.mood, bodyText: partial.body,
-                        streaming: true, themeMode, unknownIndex: isUnknownName(effName) ? unknownCounter++ : 0,
+                        streaming: true, themeMode, noAnim: streaming, unknownIndex: isUnknownName(effName) ? unknownCounter++ : 0,
                         messageSeed, alignUserRight: settings.alignUserRight, userName, contextText: segText, onGenderUpdated,
                     }));
                     segBubbles++;
@@ -1004,7 +1030,7 @@ export function renderMessageElement(mesTextEl, options = {}) {
                 const effectiveName = (singleHit.name && singleHit.name.trim()) ? singleHit.name : fallbackSpeaker;
                 outNodes.push(buildBubbleElement({
                     type: singleHit.type, rawName: effectiveName, rawMood: singleHit.mood, bodyText: singleHit.body,
-                    streaming: false, themeMode, unknownIndex: isUnknownName(effectiveName) ? unknownCounter++ : 0,
+                    streaming: false, themeMode, prevKeys, noAnim: streaming, unknownIndex: isUnknownName(effectiveName) ? unknownCounter++ : 0,
                     messageSeed, alignUserRight: settings.alignUserRight, userName, contextText: segText, onGenderUpdated,
                 }));
                 segBubbles++;
@@ -1023,7 +1049,7 @@ export function renderMessageElement(mesTextEl, options = {}) {
                         } else {
                             outNodes.push(buildBubbleElement({
                                 type: sItem.type, rawName: sItem.name, rawMood: sItem.mood, bodyText: sItem.body,
-                                streaming: false, themeMode, unknownIndex: isUnknownName(sItem.name) ? unknownCounter++ : 0,
+                                streaming: false, themeMode, prevKeys, noAnim: streaming, unknownIndex: isUnknownName(sItem.name) ? unknownCounter++ : 0,
                                 messageSeed, alignUserRight: settings.alignUserRight, userName, contextText: segText, onGenderUpdated,
                             }));
                             segBubbles++;
@@ -1045,6 +1071,13 @@ export function renderMessageElement(mesTextEl, options = {}) {
         commitSegmentInPlace(mesTextEl, seg, outNodes);
         totalBubbles += segBubbles;
     }
+
+    // 记录本拍结果：文本签名用于跳过无变更的重绘，气泡指纹用于下一拍抑制重复入场动画
+    const keys = new Set();
+    mesTextEl.querySelectorAll('.stbs-bubble').forEach((el) => {
+        if (el.dataset.stbsKey) keys.add(el.dataset.stbsKey);
+    });
+    renderMemory.set(mesTextEl, { sig: shortHash(mesTextEl.textContent), keys });
 
     return totalBubbles;
 }
