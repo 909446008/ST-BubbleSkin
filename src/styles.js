@@ -157,6 +157,25 @@ export function deleteCustomStyleRecipe(styleId) {
 }
 
 /**
+ * 为生态扩展（ST-LifeLink 等）编译自定义样式的作用域化 CSS。
+ * 将配方声明块从宿主命名空间（.stbs-dialogue / .stbs-thought）重写到 LINK 气泡（.ll-msg-bbl），
+ * 声明内容保持消毒后原文（无大括号 / 外链 / 脚本），色组经 var(--stbs-*) 引用、
+ * 由 LINK 端在气泡元素上注入变量实值，样式与色组保持解耦。
+ * thoughtCss（内心戏气泡）在 LINK 无对应形态，跳过；找不到配方返回空串。
+ */
+export function compileEcologyStyleCss(styleId) {
+    const id = sanitizeStyleId(styleId);
+    const s = getSettings();
+    const recipe = (s.customStyles || []).find((x) => x.id === id);
+    if (!recipe) return '';
+    const rules = [];
+    if (recipe.dialogueCss) rules.push(`.ll-msg-bbl.ll-bs-${id} { ${recipe.dialogueCss} }`);
+    if (recipe.beforeCss) rules.push(`.ll-msg-bbl.ll-bs-${id}::before { ${recipe.beforeCss} }`);
+    if (recipe.afterCss) rules.push(`.ll-msg-bbl.ll-bs-${id}::after { ${recipe.afterCss} }`);
+    return rules.join('\n');
+}
+
+/**
  * 导出用户自定义样式 JSON
  */
 export function exportCustomStylesJson() {

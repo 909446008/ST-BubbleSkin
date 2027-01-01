@@ -15,7 +15,7 @@ import {
 import { selectPromptTask, getActivePromptSelection, setActivePromptSub } from './ui-prompts.js';
 import { WB_ICO, wbMoreHtml, wbSwHtml, wbHeadHtml, wbEmptyTextHtml, createWbListInspectorShell, wbGuardScroll } from './ui-wb-kit.js';
 
-const view = { moreOpen: false, narrowMain: false };
+const view = { moreOpen: false, narrowMain: false, scope: 'bs', llTaskId: '' };
 
 export function renderWorkbenchPromptsView(host, props = {}) {
     if (!host) return;
@@ -26,7 +26,13 @@ export function renderWorkbenchPromptsView(host, props = {}) {
     root.className = 'wbv';
     root.innerHTML = `
         <aside class="wbv-side">
-            <div class="wbv-tabs" style="padding:10px 10px 6px;"><span class="wbv-note">功能任务</span></div>
+            <div class="wbv-tabs" style="padding:10px 10px 6px;">
+                <span class="wbv-note">功能任务</span>
+                <span class="wbv-seg" id="wbv-pr-scope" style="margin-left:auto;">
+                    <button type="button" class="wbv-seg-btn ${view.scope === 'bs' ? 'is-active' : ''}" data-scope="bs">气泡美化</button>
+                    <button type="button" class="wbv-seg-btn ${view.scope === 'll' ? 'is-active' : ''}" data-scope="ll">LifeLink</button>
+                </span>
+            </div>
             <div class="wbv-list" id="wbv-pr-list"></div>
             <div class="wbv-foot"><span class="wbv-note">修改自动保存</span></div>
         </aside>
@@ -38,12 +44,44 @@ export function renderWorkbenchPromptsView(host, props = {}) {
         resetOnNarrow: () => { view.narrowMain = false; },
     });
     shell.mount();
+    const scopeEl = root.querySelector('#wbv-pr-scope');
+    if (scopeEl && !hasLl()) scopeEl.style.display = 'none';
+    scopeEl?.querySelectorAll('[data-scope]').forEach((b) => {
+        b.onclick = () => {
+            view.scope = b.dataset.scope;
+            view.moreOpen = false; view.narrowMain = false;
+            paint();
+        };
+    });
     const listEl = root.querySelector('#wbv-pr-list');
     const mainEl = root.querySelector('#wbv-pr-main');
 
+    const bridge = () => (typeof window !== 'undefined' ? window.STBubbleSkinBridge : null);
+    const hasLl = () => Boolean(bridge()?.ready && typeof bridge().getLinkPromptEntries === 'function');
+    function tasks() {
+        if (view.scope === 'll' && hasLl()) {
+            const list = bridge().listLinkPromptTasks?.() || [];
+            return list.map((t) => ({ id: t.id, label: t.label, vars: '' }));
+        }
+        return PROMPT_TASKS;
+    }
+    function entriesOf(id) {
+        if (view.scope === 'll' && hasLl()) return bridge().getLinkPromptEntries(id) || [];
+        return getTaskPromptEntries(id);
+    }
+    function persistOf(id, entries) {
+        if (view.scope === 'll' && hasLl()) return bridge().saveLinkPromptEntries(id, entries);
+        return saveTaskPromptEntries(id, entries);
+    }
+    function resetOf(id) {
+        if (view.scope === 'll' && hasLl()) return bridge().resetLinkPromptEntries(id);
+        return resetTaskPromptEntries(id);
+    }
     function selection() {
         const sel = getActivePromptSelection();
-        const task = PROMPT_TASKS.find((t) => t.id === sel.taskId) || PROMPT_TASKS[0];
+        const list = tasks();
+        const pickedId = view.scope === 'll' ? (view.llTaskId || list[0]?.id) : sel.taskId;
+        const task = list.find((t) => t.id === pickedId) || list[0];
         const hasSubs = Array.isArray(task.subTasks) && task.subTasks.length > 0;
         const effectiveTaskId = hasSubs
             ? (task.subTasks.some((s) => s.id === sel.subId) ? sel.subId : task.subTasks[0].id)
@@ -55,7 +93,7 @@ export function renderWorkbenchPromptsView(host, props = {}) {
         const { task: curTask, hasSubs, effectiveTaskId } = selection();
         wbGuardScroll(listEl);
         listEl.innerHTML = '';
-        PROMPT_TASKS.forEach((t) => {
+        tasks().forEach((t) => {
             const row = document.createElement('div');
             const active = t.id === curTask.id;
             row.className = `wbv-item ${active ? 'is-sel' : ''}`;
@@ -66,7 +104,7 @@ export function renderWorkbenchPromptsView(host, props = {}) {
                 </span>
             `;
             row.onclick = () => {
-                selectPromptTask(t.id);
+                if (view.scope === 'll') view.llTaskId = t.id; else selectPromptTask(t.id);
                 view.moreOpen = false;
                 view.narrowMain = true;
                 paint();
@@ -90,7 +128,7 @@ export function renderWorkbenchPromptsView(host, props = {}) {
 
     function paintMain() {
         const { task, hasSubs, effectiveTaskId } = selection();
-        const entries = getTaskPromptEntries(effectiveTaskId);
+        const entries = entriesOf(effectiveTaskId);
         const subLabel = hasSubs ? (task.subTasks.find((x) => x.id === effectiveTaskId)?.label || '') : '';
         mainEl.innerHTML = `
             ${wbHeadHtml({
@@ -99,7 +137,7 @@ export function renderWorkbenchPromptsView(host, props = {}) {
                         <b>${escapeHtml(task.label)}${subLabel ? ` · ${escapeHtml(subLabel)}` : ''}</b>
                         <em class="wbch-tag">${entries.length} 条</em>
                     `,
-                sub: `可用变量：${escapeHtml(task.vars || '无')}`,
+                sub: `${view.scope === 'll' ? 'LifeLink 任务提示词' : '气泡美化任务提示词'} · 可用变量：${escapeHtml(task.vars || '无')}`,
                 acts: `
                     <button type="button" class="wbch-primary" data-act="add">${WB_ICO.plus} 添加条目</button>
                     ${wbMoreHtml([{ act: 'reset', label: '恢复默认提示词' }], view.moreOpen, 'wbv-pr-more')}
@@ -134,7 +172,7 @@ export function renderWorkbenchPromptsView(host, props = {}) {
                 </div>
                 <textarea class="stbs-textarea wbv-textarea" data-ta placeholder="输入提示词内容">${escapeHtml(entry.content || '')}</textarea>
             `;
-            const persist = () => saveTaskPromptEntries(effectiveTaskId, entries);
+            const persist = () => persistOf(effectiveTaskId, entries);
             card.querySelector('[data-cp-slot]')?.appendChild(makeCopyIconButton({ getText: () => card.querySelector('[data-ta]').value, notify: props.notify, title: '复制提示词' }));
             card.querySelector('[data-en]').onclick = (e) => {
                 entry.enabled = entry.enabled === false;
@@ -170,14 +208,14 @@ export function renderWorkbenchPromptsView(host, props = {}) {
             if (act === 'back') el.onclick = () => { view.moreOpen = false; view.narrowMain = false; paint(); };
             if (act === 'add') el.onclick = () => {
                 entries.push({ id: `usr-${Date.now().toString(36)}`, role: 'user', enabled: true, content: '' });
-                saveTaskPromptEntries(effectiveTaskId, entries);
+                persistOf(effectiveTaskId, entries);
                 paintMain();
                 const tas = mainEl.querySelectorAll('[data-ta]');
                 tas[tas.length - 1]?.focus();
             };
             if (act === 'reset') el.onclick = () => {
                 view.moreOpen = false;
-                resetTaskPromptEntries(effectiveTaskId);
+                resetOf(effectiveTaskId);
                 paint();
                 notify(`已恢复「${task.label}${subLabel ? ' · ' + subLabel : ''}」默认提示词`);
             };

@@ -723,7 +723,9 @@ export function createWindowManager(options = {}) {
      */
     function refresh(key) {
         const rec = records.get(key);
-        if (!rec || !rec.mounted || !rec.bodyEl) return false;
+        if (!rec || !rec.mounted || !rec.bodyEl || rec._refreshing) return false;
+        rec._refreshing = true;
+        try {
         const mountFn = getMount(rec.appId);
         if (typeof mountFn !== 'function') return false;
         const top = rec.bodyEl.scrollTop;
@@ -755,6 +757,9 @@ export function createWindowManager(options = {}) {
         });
         applyTitle(rec);
         return true;
+        } finally {
+            rec._refreshing = false;
+        }
     }
 
     function refreshTitles() {

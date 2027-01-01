@@ -564,6 +564,20 @@ export function getSettings() {
 /**
  * 持久化当前配置
  */
+let localFallbackTimer = null;
+function flushLocalFallback() {
+    localFallbackTimer = null;
+    try {
+        // localStorage 兜底副本自动脱敏，绝不将 API Key 明文写入 localStorage
+        const safeCopy = deepClone(getSettings());
+        if (Array.isArray(safeCopy.aiProfiles)) safeCopy.aiProfiles.forEach((p) => { if (p) p.apiKey = ''; });
+        if (Array.isArray(safeCopy.imageProfiles)) safeCopy.imageProfiles.forEach((p) => { if (p) p.apiKey = ''; });
+        if (safeCopy.gender && typeof safeCopy.gender === 'object') safeCopy.gender.customApiKey = '';
+        if (safeCopy.tts && typeof safeCopy.tts === 'object') safeCopy.tts.apiKey = '';
+        localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(safeCopy));
+    } catch { /* ignore quota */ }
+}
+
 export function saveSettings() {
     settingsVersion++;
     const settings = getSettings();
@@ -575,15 +589,9 @@ export function saveSettings() {
             ctx.saveSettingsDebounced();
         }
     }
-    try {
-        // localStorage 兜底副本自动脱敏，绝不将 API Key 明文写入 localStorage
-        const safeCopy = deepClone(settings);
-        if (Array.isArray(safeCopy.aiProfiles)) safeCopy.aiProfiles.forEach((p) => { if (p) p.apiKey = ''; });
-        if (Array.isArray(safeCopy.imageProfiles)) safeCopy.imageProfiles.forEach((p) => { if (p) p.apiKey = ''; });
-        if (safeCopy.gender && typeof safeCopy.gender === 'object') safeCopy.gender.customApiKey = '';
-        if (safeCopy.tts && typeof safeCopy.tts === 'object') safeCopy.tts.apiKey = '';
-        localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(safeCopy));
-    } catch { /* ignore quota */ }
+    // 兜底副本体量大（含头像队列与人物资料），合并连续点击后的写入，避免每次操作都同步序列化
+    if (localFallbackTimer) clearTimeout(localFallbackTimer);
+    localFallbackTimer = setTimeout(flushLocalFallback, 800);
     emit('config:changed', { domains: ['all'], source: 'saveSettings' });
 }
 

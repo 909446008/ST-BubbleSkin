@@ -50,31 +50,35 @@ function pickFormatter(ruleGroups, type) {
     return ({ name, mood, text }) => `[[BUBBLE|type=${type === 'thought' ? '心声' : '对白'}|name=${name}|mood=${mood}]]\n${text}\n[[END]]`;
 }
 
-export function buildDynamicDefaultSample(ruleGroups, demo1Name = DEMO_CHAR_NAME, demo2Name = DEMO_CHAR_2_NAME) {
+/** 取真实角色名；没有真实角色时才回落到内置示例名 */
+export function getPreviewCharacterNames() {
+    const s = getSettings();
+    const demoSet = new Set([normalizeName(DEMO_CHAR_NAME), normalizeName(DEMO_CHAR_2_NAME)]);
+    const ctx = getSTContext();
+    const clean = (n) => Boolean(n) && n.length <= 24 && !/[@＠]|20\d{2}-\d{2}-\d{2}|托管站|示例/.test(n);
+    const fromCards = (ctx?.characters || []).map((c) => String(c?.name || '').trim()).filter(clean);
+    const fromInfo = Object.keys(s.chatCharacterInfo || {}).map((n) => String(n || '').trim()).filter(clean);
+    const pool = [...new Set(fromCards.length >= 2 ? fromCards : [...fromCards, ...fromInfo])]
+        .filter((n) => !demoSet.has(normalizeName(n)));
+    const d1 = s.demoProfile?.displayName || DEMO_CHAR_NAME;
+    const d2 = s.demoProfile2?.displayName || DEMO_CHAR_2_NAME;
+    return [pool[0] || d1, pool[1] || pool[0] || d2];
+}
+
+export function buildDynamicDefaultSample(ruleGroups, demo1Name = '', demo2Name = '') {
     const dlg = pickFormatter(ruleGroups, 'dialogue');
     const tht = pickFormatter(ruleGroups, 'thought');
-    const a = demo1Name || DEMO_CHAR_NAME;
-    const b = demo2Name || DEMO_CHAR_2_NAME;
+    const [realA, realB] = getPreviewCharacterNames();
+    const a = demo1Name || realA;
+    const b = demo2Name || realB;
     const lines = [
-        'BubbleSkin 功能与配置导览：以下示例完整呈现对白、心声、十组情绪色标、正文格式与外观配置效果。',
-        dlg({ name: a, mood: '温柔', text: '每位角色均可独立绑定气泡形态、专属配色、出场动效与头像；未单独配置的新出场人物，系统会按姓名哈希分配稳定色组，长篇对话中身份层次清晰。' }),
-        tht({ name: b, mood: '平静', text: '对白与心声采用独立渲染规则。心声默认以斜体排版、柔焦边框与差异化头像呈现，可在「外观 · 动效」中为两者分别设定动态效果。' }),
-        dlg({ name: b, mood: '欣喜', text: '面板支持自动适配酒馆主题与自定义背景底色，区分日间浅色与夜间深色；通过顶栏图标可在「跟随酒馆」与「内置皮肤」之间快速切换。' }),
-        tht({ name: a, mood: '思索', text: '情绪色标内置柔暖、愉悦、平静、沉郁、烈怒、警觉、深思、笃定、偏执与惊惧十组主题，支持自定义关键词映射、替换情绪图标或上传专属图片。' }),
-        dlg({ name: a, mood: '笃定', text: '「角色」页签自动汇总当前会话与历史出场人物。若同一角色在正文中出现昵称或简称，可在「称呼别名」中归并，使别名沿用同一套配色与头像。' }),
-        dlg({ name: b, mood: '警觉', text: '在角色卡片中关闭单个角色的气泡开关后，该角色台词将恢复为纯文本；阅读正文时点击人物头像或姓名，也可直接呼出快捷微调抽屉。' }),
-        tht({ name: a, mood: '委屈', text: '在「外观 · 通用」中开启「用户消息靠右」并调节气泡密度、字号与最大宽度，可获得更贴近即时通讯的布局；多行正文内的 **加粗重点** 与 *斜体强调* 均保持原生兼容。' }),
-        '以下段落介绍解析规则、模型路由、情绪头像生成、语音朗读及使用注意事项。',
-        dlg({ name: b, mood: '生气', text: '「规则」页签将匹配规则分为通用块、对白组与心声组，支持同时启用多套规则以兼容历史记录。切换预设后如未触发气泡，请优先检查对应格式的规则开关。' }),
-        tht({ name: b, mood: '偏执', text: '「格式工坊」可将气泡输出协议与现有主预设、世界书提示词智能缝合，也支持粘贴角色卡示例自动生成匹配的正则规则。' }),
-        dlg({ name: a, mood: '温柔', text: '「AI 助手」支持配置多套 OpenAI 兼容模型方案，并按任务独立路由——生成样式、配色、情绪分桶、编写头像提示词与辅助识别性别和别名均可指定不同模型。' }),
-        dlg({ name: b, mood: '笃定', text: '头像生成支持多引擎切换与十套情绪批量队列，后台串行出图，支持失败单条重试去重与成功条目重 Roll；所有图片均存入浏览器本地 IndexedDB，离线亦可即时加载。' }),
-        tht({ name: a, mood: '欣喜', text: '重 Roll 生成新头像时，原有图片会自动保留在「本地头像库」并按角色归组，支持随时换回、锁定保护珍藏头像，以及自定义单角色历史数量上限。' }),
-        dlg({ name: a, mood: '平静', text: '内置浏览器语音、Edge-TTS 与 OpenAI 兼容三套朗读引擎。顶栏提供正文自动朗读快捷开关，角色卡「语音」页签支持按人物单独配置音色、语速与语调。' }),
-        tht({ name: b, mood: '惊恐', text: '注意事项：超长对话建议在「外观 · 通用」中设置精渲楼层上限以保持流畅；渲染引擎会严格保留第三方状态栏与内嵌面板结构，不会影响变量脚本运行。' }),
-        dlg({ name: b, mood: '失落', text: '配置支持一键导入与导出，便于跨设备迁移。导入记忆表格或同步角色外貌信息时数据按会话严格隔离，切换不同对话不会互相串写。' }),
-        dlg({ name: a, mood: '温柔', text: '同时启用 ST-LifeLink 时，当前会话的角色档案、情绪头像、气泡皮肤、模型池与按人语音配置将自动双向同步，无需重复填写。' }),
-        '「启用直角引号规则后，未添加标签的常规引号对白也会自动渲染为气泡。」',
+        '雨下了一整晚，屋檐下还挂着没干的水珠。',
+        dlg({ name: a, mood: '温柔', text: '你终于来了，我还以为今晚不会有人来。' }),
+        tht({ name: b, mood: '平静', text: '路上堵了会儿，顺手带了点热的。' }),
+        dlg({ name: b, mood: '欣喜', text: '正好，刚煮了茶，趁热喝。' }),
+        dlg({ name: a, mood: '委屈', text: '那……今晚能多陪我一会儿吗？' }),
+        tht({ name: a, mood: '笃定', text: '反正外面雨一时半会儿也停不了。' }),
+        dlg({ name: b, mood: '温柔', text: '不走，等你把故事讲完。' }),
     ];
     return lines.join('\n');
 }

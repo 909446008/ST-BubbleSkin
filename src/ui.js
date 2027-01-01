@@ -51,7 +51,7 @@ import { openAvatarLibraryDialog, renderAvatarLibraryPanel } from './ui-avatar-l
 import { renderThoughtAvatarPicker, renderMoodDisplayPicker, renderNarrationStylePicker, renderScenePresetPicker, renderAlignModePicker, renderTypographyPickers, renderStreamingStatusControl } from './ui-visual-pickers.js';
 import { createAlignTracker } from './layout.js';
 import { syncPanelSkin, syncPreviewCanvasHostTheme } from './host-skin.js';
-import { buildDynamicDefaultSample, replaceActorInSampleText, generateAiPreviewSample } from './preview-sample.js';
+import { buildDynamicDefaultSample, getPreviewCharacterNames, replaceActorInSampleText, generateAiPreviewSample } from './preview-sample.js';
 import { renderVisualStylesSub } from './ui-visual-styles.js';
 import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
 import { installQuickLook } from './ui-wb-quicklook.js';
@@ -76,6 +76,18 @@ import { getDraft, hasDraft, LEGACY_DRAFT_KEYS } from './draft-registry.js';
 import { renderCharacterAvatarSection } from './ui-char-avatars.js';
 import { makeToolInstanceKey } from './instance-key.js';
 import { registerAppMount } from './app-registry.js';
+import { renderWorkbenchVisualView } from './ui-wb-visual-view.js';
+import { renderWorkbenchStylesView } from './ui-wb-styles-view.js';
+import { renderWorkbenchPalettesView } from './ui-wb-palettes-view.js';
+import { renderWorkbenchCharsView } from './ui-wb-chars-view.js';
+import { renderWorkbenchMoodView } from './ui-wb-mood-view.js';
+import { renderWorkbenchRulesView } from './ui-wb-rules-view.js';
+import { renderWorkbenchModelsView } from './ui-wb-models-view.js';
+import { renderWorkbenchImageView } from './ui-wb-image-view.js';
+import { renderWorkbenchTtsView } from './ui-wb-tts-view.js';
+import { renderWorkbenchPromptsView } from './ui-wb-prompts-view.js';
+import { renderWorkbenchSettingsView } from './ui-wb-settings-view.js';
+import { renderWorkbenchAiLogView } from './ui-wb-ai-log.js';
 import {
     initWorkbench,
     openWorkbench,
@@ -89,7 +101,7 @@ import {
     resetWorkbenchLayout,
 } from './ui-workbench-shell.js';
 
-const APP_VERSION = 'v2.33.12';
+const APP_VERSION = 'v2.33.16';
 
 const TOOL_DRAFT_KEYS = Object.freeze({
     'ai-style': 'tool:ai-style:main',
@@ -366,19 +378,6 @@ export function initUI({ rerenderAll }) {
     });
     // 启动闭包按需化：工作台 11 视图改为动态 import，首屏渲染后空闲预热，
     // 打开工作台时不再有冷加载卡顿，也不阻塞宿主聊天气泡首屏
-    setTimeout(prefetchWorkbenchViews, 300);
-}
-
-const WORKBENCH_VIEW_FILES = [
-    './ui-wb-visual-view.js', './ui-wb-styles-view.js', './ui-wb-palettes-view.js',
-    './ui-wb-chars-view.js', './ui-wb-mood-view.js', './ui-wb-rules-view.js',
-    './ui-wb-models-view.js', './ui-wb-image-view.js', './ui-wb-tts-view.js',
-    './ui-wb-prompts-view.js', './ui-wb-settings-view.js',
-];
-let viewPrefetch = null;
-function prefetchWorkbenchViews() {
-    if (!viewPrefetch) viewPrefetch = Promise.allSettled(WORKBENCH_VIEW_FILES.map((f) => import(f)));
-    return viewPrefetch;
 }
 
 /* ==========================================================================
@@ -398,9 +397,10 @@ function wbRedrawWallpaper(reason = 'ui') {
 
 function currentPreviewCharName() {
     const s = getSettings();
-    if (previewFocusChar === DEMO_CHAR_KEY) return s.demoProfile?.displayName || DEMO_CHAR_NAME;
-    if (previewFocusChar === DEMO_CHAR_2_KEY) return s.demoProfile2?.displayName || DEMO_CHAR_2_NAME;
-    return previewFocusChar || s.demoProfile?.displayName || DEMO_CHAR_NAME;
+    const [realA, realB] = getPreviewCharacterNames();
+    if (previewFocusChar === DEMO_CHAR_KEY) return realA;
+    if (previewFocusChar === DEMO_CHAR_2_KEY) return realB;
+    return previewFocusChar || realA;
 }
 
 function computeWallpaperScenario() {
@@ -412,8 +412,9 @@ function computeWallpaperScenario() {
     if (appId === 'mood') return { mode: 'mood', name: currentPreviewCharName() };
     if (appId === 'rules') return { mode: 'rules' };
     if (appId === 'gallery') return { mode: 'gallery' };
-    if (appId === 'visual' || appId === 'styles' || appId === 'palettes') return { mode: 'multi' };
-    return { mode: 'default' };
+    const [realA, realB] = getPreviewCharacterNames();
+    if (appId === 'visual' || appId === 'styles' || appId === 'palettes') return { mode: 'multi', name: realA, name2: realB };
+    return { mode: 'chars', name: previewFocusChar || realA, name2: realB };
 }
 
 function computeWallpaperDrafts() {
@@ -619,7 +620,7 @@ function wbSetPreviewChar(target) {
     if (pickedName) {
         const baseSample = (cur.previewSampleText && cur.previewSampleText.trim())
             ? cur.previewSampleText
-            : buildDynamicDefaultSample(cur.ruleGroups, cur.demoProfile?.displayName || DEMO_CHAR_NAME, cur.demoProfile2?.displayName || DEMO_CHAR_2_NAME);
+            : buildDynamicDefaultSample(cur.ruleGroups);
         const rep = replaceActorInSampleText(baseSample, pickedName, cur.ruleGroups, previewSlotState);
         if (rep.changed) {
             cur.previewSampleText = rep.text;
@@ -634,9 +635,9 @@ function wbSetPreviewChar(target) {
 }
 
 function registerWorkbenchAppMounts() {
-    registerAppMount('visual', async (host, deps) => {
+    registerAppMount('visual', (host, deps) => {
 
-        const { renderWorkbenchVisualView } = await import('./ui-wb-visual-view.js');        host.innerHTML = '';
+        host.innerHTML = '';
         const rerender = wbRerender(deps);
         renderWorkbenchVisualView(host, {
             mode: getEffectiveThemeMode(),
@@ -677,9 +678,9 @@ function registerWorkbenchAppMounts() {
         });
     });
 
-    registerAppMount('styles', async (host, deps) => {
+    registerAppMount('styles', (host, deps) => {
 
-        const { renderWorkbenchStylesView } = await import('./ui-wb-styles-view.js');        host.innerHTML = '';
+        host.innerHTML = '';
         const rerender = wbRerender(deps);
         renderWorkbenchStylesView(host, {
             mode: getEffectiveThemeMode(),
@@ -688,7 +689,7 @@ function registerWorkbenchAppMounts() {
             setPreviewFocusStyleId: (v) => { previewFocusStyleId = v; },
             setManualStyleDraft: (v) => { manualStyleDraft = v; },
             applyPreviewOverrides,
-            renderLiveCanvas: wbRefreshFocused,
+            renderLiveCanvas: () => wbRedrawWallpaper('style-draft'),
             renderModalContent: rerender,
             onRerenderAll,
             openInlineAiStyle: () => openAiStyleTool(),
@@ -697,9 +698,9 @@ function registerWorkbenchAppMounts() {
         });
     });
 
-    registerAppMount('palettes', async (host) => {
+    registerAppMount('palettes', (host) => {
 
-        const { renderWorkbenchPalettesView } = await import('./ui-wb-palettes-view.js');        host.innerHTML = '';
+        host.innerHTML = '';
         renderWorkbenchPalettesView(host, {
             mode: getEffectiveThemeMode(),
             previewFocusPaletteId,
@@ -713,9 +714,9 @@ function registerWorkbenchAppMounts() {
         });
     });
 
-    registerAppMount('chars', async (host, deps) => {
+    registerAppMount('chars', (host, deps) => {
 
-        const { renderWorkbenchCharsView } = await import('./ui-wb-chars-view.js');        host.innerHTML = '';
+        host.innerHTML = '';
         const rerender = wbRerender(deps);
         // P4b 窗口直达：组件卡点角色 → 同窗口选中并聚焦预览（focus 由窗口管理器消费一次）
         const focus = deps && deps.focus && typeof deps.focus === 'object' ? deps.focus : null;
@@ -743,15 +744,15 @@ function registerWorkbenchAppMounts() {
         enhanceBubbleSelects(host);
     });
 
-    registerAppMount('mood', async (host) => {
+    registerAppMount('mood', (host) => {
 
-        const { renderWorkbenchMoodView } = await import('./ui-wb-mood-view.js');        host.innerHTML = '';
+        host.innerHTML = '';
         renderWorkbenchMoodView(host, { mode: getEffectiveThemeMode(), notify, onRerenderAll });
     });
 
-    registerAppMount('rules', async (host, deps) => {
+    registerAppMount('rules', (host, deps) => {
 
-        const { renderWorkbenchRulesView } = await import('./ui-wb-rules-view.js');        host.innerHTML = '';
+        host.innerHTML = '';
         renderWorkbenchRulesView(host, {
             mode: getEffectiveThemeMode(),
             focus: deps && deps.focus && typeof deps.focus === 'object' ? deps.focus : null,
@@ -771,9 +772,9 @@ function registerWorkbenchAppMounts() {
         });
     });
 
-    registerAppMount('gallery', async (host, deps) => {
+    registerAppMount('gallery', (host, deps) => {
         const rerender = wbRerender(deps);
-        await renderWorkbenchGallery(host, {
+        renderWorkbenchGallery(host, {
             notify,
             onRerenderAll,
             renderModalContent: rerender,
@@ -785,9 +786,9 @@ function registerWorkbenchAppMounts() {
         });
     });
 
-    registerAppMount('models', async (host, deps) => {
+    registerAppMount('models', (host, deps) => {
 
-        const { renderWorkbenchModelsView } = await import('./ui-wb-models-view.js');        host.innerHTML = '';
+        host.innerHTML = '';
         renderWorkbenchModelsView(host, {
             profileId: deps?.profileId || '',
             notify,
@@ -797,9 +798,9 @@ function registerWorkbenchAppMounts() {
         });
     });
 
-    registerAppMount('image', async (host, deps) => {
+    registerAppMount('image', (host, deps) => {
 
-        const { renderWorkbenchImageView } = await import('./ui-wb-image-view.js');        host.innerHTML = '';
+        host.innerHTML = '';
         renderWorkbenchImageView(host, {
             profileId: deps?.profileId || '',
             notify,
@@ -809,21 +810,26 @@ function registerWorkbenchAppMounts() {
         });
     });
 
-    registerAppMount('tts', async (host) => {
+    registerAppMount('tts', (host) => {
 
-        const { renderWorkbenchTtsView } = await import('./ui-wb-tts-view.js');        host.innerHTML = '';
+        host.innerHTML = '';
         renderWorkbenchTtsView(host, { notify, onRerenderAll });
     });
 
     registerAppMount('prompts', async (host) => {
 
-        const { renderWorkbenchPromptsView } = await import('./ui-wb-prompts-view.js');        host.innerHTML = '';
+        host.innerHTML = '';
         renderWorkbenchPromptsView(host, { notify });
     });
 
-    registerAppMount('settings', async (host, deps) => {
+    registerAppMount('ailog', (host) => {
+        host.innerHTML = '';
+        renderWorkbenchAiLogView(host, { mode: getEffectiveThemeMode(), notify });
+    });
 
-        const { renderWorkbenchSettingsView } = await import('./ui-wb-settings-view.js');        host.innerHTML = '';
+    registerAppMount('settings', (host, deps) => {
+
+        host.innerHTML = '';
         const rerender = wbRerender(deps);
         renderWorkbenchSettingsView(host, {
             appVersion: APP_VERSION,
@@ -1181,11 +1187,7 @@ export function openSettingsModal() {
     };
     const getDynamicDefault = () => {
         const cur = getSettings();
-        return buildDynamicDefaultSample(
-            cur.ruleGroups,
-            cur.demoProfile?.displayName || DEMO_CHAR_NAME,
-            cur.demoProfile2?.displayName || DEMO_CHAR_2_NAME,
-        );
+        return buildDynamicDefaultSample(cur.ruleGroups);
     };
     const getEffectiveSample = () => {
         const cur = getSettings();
@@ -1408,7 +1410,7 @@ function renderModalContent({ resetScroll = false, animatePreview = false, skipP
                     box.style.display = 'flex';
                     ta.value = (cur.previewSampleText && cur.previewSampleText.trim())
                         ? cur.previewSampleText
-                        : buildDynamicDefaultSample(cur.ruleGroups, cur.demoProfile?.displayName || DEMO_CHAR_NAME, cur.demoProfile2?.displayName || DEMO_CHAR_2_NAME);
+                        : buildDynamicDefaultSample(cur.ruleGroups);
                     ta.focus();
                 }
                 renderLiveCanvas();
@@ -1432,7 +1434,7 @@ function renderModalContent({ resetScroll = false, animatePreview = false, skipP
                     if (pickedName) {
                         const baseSample = (cur.previewSampleText && cur.previewSampleText.trim())
                             ? cur.previewSampleText
-                            : buildDynamicDefaultSample(cur.ruleGroups, cur.demoProfile?.displayName || DEMO_CHAR_NAME, cur.demoProfile2?.displayName || DEMO_CHAR_2_NAME);
+                            : buildDynamicDefaultSample(cur.ruleGroups);
                         const rep = replaceActorInSampleText(baseSample, pickedName, cur.ruleGroups, previewSlotState);
                         if (rep.changed) {
                             cur.previewSampleText = rep.text;
@@ -1588,7 +1590,7 @@ function renderLiveCanvas({ animate = false } = {}) {
     const demo2Display = s.demoProfile2?.displayName || DEMO_CHAR_2_NAME;
     const rawSample = hasCustomSample
         ? s.previewSampleText
-        : buildDynamicDefaultSample(s.ruleGroups, demoDisplay, demo2Display);
+        : buildDynamicDefaultSample(s.ruleGroups);
     const parsed = testParseText(rawSample, s.ruleGroups);
     const previewAlignTracker = createAlignTracker({ isPreview: true });
     const lastDlgIdx = parsed.reduce((acc, it, idx) => (it.kind === 'bubble' && it.type === 'dialogue' ? idx : acc), -1);

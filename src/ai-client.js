@@ -3,9 +3,11 @@
  */
 
 import { getSettings, saveSettings, getSTContext } from './settings.js';
+import { recordAiCall } from './ai-call-log.js';
 
 export const DEFAULT_MAX_TOKENS = 35000;
 const MODEL_MAX_TOKENS_CAP = new Map();
+let lastCallModel = '';
 const MAX_TOKENS_LADDER = [32768, 16384, 8192, 4096];
 
 export function parseMaxTokensCapFromError(errText, currentBudget) {
@@ -198,7 +200,7 @@ export async function fetchAvailableModels(overrideUrl = null, overrideKey = nul
     return ids;
 }
 
-export async function requestAiCompletion({
+async function requestAiCompletionImpl({
     systemPrompt = '',
     userPrompt = '',
     messages: customMessages = null,
@@ -214,6 +216,7 @@ export async function requestAiCompletion({
     if (p.provider === 'custom_openai') {
         const { chatUrl } = resolveEndpoints(p.apiUrl || '');
         const model = (p.model || '').trim();
+        lastCallModel = model;
         if (!chatUrl || !model) {
             throw new Error(`请先完善模型方案「${p.name}」的接口地址与模型`);
         }
@@ -322,4 +325,38 @@ export async function testAiConnection(profileId = null) {
         modelLabel: p.provider === 'custom_openai' ? `${p.name} · ${p.model}` : p.name,
         reply: reply.trim().slice(0, 40) || 'OK',
     };
+}
+
+export async function requestAiCompletion(args = {}) {
+    const t0 = Date.now();
+    try {
+        const out = await requestAiCompletionImpl(args);
+        if (args.task !== 'ping') {
+            try {
+                const msgs = Array.isArray(args.messages) && args.messages.length
+                    ? args.messages
+                    : [...(args.systemPrompt ? [{ role: 'system', content: args.systemPrompt }] : []), { role: 'user', content: args.userPrompt || '' }];
+                recordAiCall({
+                    source: 'BubbleSkin', task: args.task || '', model: lastCallModel, profile: args.profileId || '',
+                    durationMs: Date.now() - t0, temperature: args.temperature, maxTokens: args.maxTokens,
+                    prompt: msgs, response: out, status: 'ok',
+                });
+            } catch { /* ignore logging failure */ }
+        }
+        return out;
+    } catch (err) {
+        if (args.task !== 'ping') {
+            try {
+                const msgs = Array.isArray(args.messages) && args.messages.length
+                    ? args.messages
+                    : [...(args.systemPrompt ? [{ role: 'system', content: args.systemPrompt }] : []), { role: 'user', content: args.userPrompt || '' }];
+                recordAiCall({
+                    source: 'BubbleSkin', task: args.task || '', model: lastCallModel, profile: args.profileId || '',
+                    durationMs: Date.now() - t0, temperature: args.temperature, maxTokens: args.maxTokens,
+                    prompt: msgs, response: '', status: 'error', error: String(err?.message || err),
+                });
+            } catch { /* ignore */ }
+        }
+        throw err;
+    }
 }

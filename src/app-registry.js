@@ -44,6 +44,7 @@ const APP_DEFINITIONS = [
     { id: 'tts', title: '语音', singleton: true, multiInstanceByProfile: false, domains: ['tts'], groups: [] },
     { id: 'prompts', title: '提示词', singleton: true, multiInstanceByProfile: false, domains: ['prompts'], groups: [] },
     { id: 'settings', title: '设置', singleton: true, multiInstanceByProfile: false, domains: ['theme', 'skin', 'layout', 'queue'], groups: ['general', 'import-export', 'diagnostics'] },
+    { id: 'ailog', title: '日志', singleton: true, multiInstanceByProfile: false, domains: ['ai', 'log'], groups: [] },
 ];
 
 export const APP_REGISTRY = Object.freeze(APP_DEFINITIONS.map((def) => Object.freeze({

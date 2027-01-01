@@ -250,13 +250,14 @@ export function openWorkbench(options = {}) {
         lastQueuePulseAt: 0,
         onStllEvent: null,
         onWinResize: null,
-        shell: { mode: 'full', ...SHELL_DEFAULT_RECT },
+        shell: { mode: 'windowed', ...SHELL_DEFAULT_RECT },
         shellTier: '',
         phoneHome: false,
         lastWgSig: '',
     };
     state = s;
-    s.shell = clampShell({ ...(ws.shell || {}), mode: ws.shell && ws.shell.mode === 'windowed' ? 'windowed' : 'full' });
+    const savedMode = ws.shell && (ws.shell.mode === 'full' || ws.shell.mode === 'windowed') ? ws.shell.mode : 'windowed';
+    s.shell = clampShell({ ...(ws.shell || {}), mode: savedMode });
     applyShellGeometry(s, s.shell);
 
     s.wallpaper = createWallpaperPreview({
@@ -768,17 +769,27 @@ function computeWallpaperSig() {
     } catch { return ''; }
 }
 
+let configRefreshRaf = 0;
 function handleConfigChanged() {
     if (!isWorkbenchOpen()) return;
     const s = state;
     const active = document.activeElement;
     const editableWin = (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && active.closest?.('.stbs-win')) || null;
-    for (const rec of s.wm.listWindows()) {
-        if (!rec.mounted) continue;
-        if (editableWin && rec.el && (rec.el === editableWin || rec.el.contains(editableWin))) continue;
-        if (s.wm.isInteractingWith(rec.key)) continue;
-        s.wm.refresh(rec.key);
-    }
+    const focusedKey = s.wm.getFocusedKey();
+    // 合并同一帧内的多次配置变更，并跳过当前正在操作的窗口（它自己会局部重绘）
+    if (configRefreshRaf) cancelAnimationFrame(configRefreshRaf);
+    configRefreshRaf = requestAnimationFrame(() => {
+        configRefreshRaf = 0;
+        if (state !== s) return;
+        for (const rec of s.wm.listWindows()) {
+            if (!rec.mounted) continue;
+            if (rec.key === focusedKey) continue;
+            if (editableWin && rec.el && (rec.el === editableWin || rec.el.contains(editableWin))) continue;
+            if (s.wm.isInteractingWith(rec.key)) continue;
+            s.wm.refresh(rec.key);
+        }
+        s.wm.refreshTitles();
+    });
     s.wm.refreshTitles();
     const sig = computeWallpaperSig();
     if (sig !== wallpaperSig) {

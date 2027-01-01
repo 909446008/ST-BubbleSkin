@@ -7,7 +7,7 @@
  */
 
 import { getSettings, DEMO_CHAR_NAME, DEMO_CHAR_2_NAME } from './settings.js';
-import { buildDynamicDefaultSample } from './preview-sample.js';
+import { buildDynamicDefaultSample, getPreviewCharacterNames } from './preview-sample.js';
 import { testParseText, buildBubbleElement } from './parser.js';
 import { createAlignTracker } from './layout.js';
 import { syncPreviewCanvasHostTheme } from './host-skin.js';
@@ -113,8 +113,7 @@ export function createWallpaperPreview({ host = null, getEffMode = () => 'dark',
         // 自定义样式：有草稿时把草稿编译为 __preview__ 注入，关闭/清除后恢复已保存样式
         try { injectCustomStylesCss(styleDraft || null); } catch { /* ignore */ }
 
-        const demo1 = s.demoProfile?.displayName || DEMO_CHAR_NAME;
-        const demo2 = s.demoProfile2?.displayName || DEMO_CHAR_2_NAME;
+        const [demo1, demo2] = getPreviewCharacterNames();
         const hasCustomSample = Boolean(s.previewSampleText && s.previewSampleText.trim());
         const rules = s.ruleGroups;
         let rawSample = '';
@@ -129,7 +128,7 @@ export function createWallpaperPreview({ host = null, getEffMode = () => 'dark',
             };
         } else if ((scenarioMode === 'chars' || scenarioMode === 'mood') && scenario.name) {
             singleChar = true;
-            rawSample = buildDynamicDefaultSample(rules, scenario.name, scenario.name);
+            rawSample = buildDynamicDefaultSample(rules, scenario.name, scenario.name2 || demo2);
         } else {
             rawSample = hasCustomSample ? s.previewSampleText : buildDynamicDefaultSample(rules, demo1, demo2);
         }

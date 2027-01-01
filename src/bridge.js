@@ -11,7 +11,9 @@ import { getAvatarGlyph, normalizeName, detectHostThemeMode, sampleHostChatSurfa
 import { getSettings, saveSettings, getSTContext } from './settings.js';
 import { getProfilesList, resolveProfileForBubble } from './profiles.js';
 import { getMoodBuckets, resolveMoodBucket, resolveCharacterVisual } from './palettes.js';
+import { resolveStyleShape } from './style-shapes.js';
 import { getAiProfiles, requestAiCompletion } from './ai-client.js';
+import { recordAiCall, listAiCalls, clearAiCalls } from './ai-call-log.js';
 import { getImageProfiles } from './image-profiles.js';
 import { generateAvatarImage } from './image-gen.js';
 import { isIdbRef, resolveIdbAvatarUrl, listAllStoredAvatars } from './avatar-store.js';
@@ -19,8 +21,9 @@ import { getChatCharacterInfo, getActiveChatIdStrict } from './external-memory.j
 import { resolveGender, setSessionGender, getCurrentChatKey } from './gender.js';
 import { resolveAvatarImageUrl } from './aliases.js';
 import { getTtsConfig, isSelfTtsReady, getEffectiveTtsChannel, ALL_TTS_VOICES, resolveVoiceForSpeaker, speakNow, enqueueSpeak, stopSpeak, stopLocalTtsOnly } from './tts.js';
+import { compileEcologyStyleCss } from './styles.js';
 
-const BRIDGE_VERSION = '2.31.0';
+const BRIDGE_VERSION = '2.31.1';
 const BRIDGE_CAPABILITIES = Object.freeze(['profiles', 'avatars', 'moods', 'ai', 'image', 'tts', 'theme', 'events']);
 const listeners = new Set();
 
@@ -185,6 +188,9 @@ function resolveBubbleStyleTokens(name, { isUser = false, themeMode = '' } = {})
     const prof = isUser ? findProfile(name, 'user') : (resolveProfileForBubble({ rawName: name, canonicalNorm: norm })?.profile || findProfile(name, 'character'));
     const { palette, style } = resolveCharacterVisual({ rawName: norm || name, isUnknown: !norm, profileOverride: prof });
     const modeColors = palette ? (effMode === 'light' ? palette.light : palette.dark) : null;
+    // 自定义样式（AI 生成 / 导入）：无结构化形状参数，不下发 shape 伪装内置预设，
+    // 改走作用域化 CSS（compileEcologyStyleCss）让扩展端按 class 完整呈现
+    const isCustomStyle = Boolean(style?.isCustom);
     return {
         themeMode: effMode,
         styleId: style?.id || 'pill',
@@ -192,7 +198,9 @@ function resolveBubbleStyleTokens(name, { isUser = false, themeMode = '' } = {})
         paletteId: palette?.id || '',
         paletteName: palette?.name || '',
         colors: modeColors ? { ...modeColors } : null,
-        avatarRef: prof?.avatarUrl || '',
+        shape: isCustomStyle ? null : resolveStyleShape(style?.id || 'pill', false),
+        customCss: isCustomStyle ? { styleId: style?.id, css: compileEcologyStyleCss(style?.id) } : null,
+        avatarRef: resolveAvatarImageUrl(norm || name, name, '', { profileOverride: prof }) || prof?.avatarUrl || '',
     };
 }
 
@@ -219,6 +227,10 @@ export function createBubbleSkinBridge() {
                 }));
             } catch { return []; }
         },
+        openWorkbench: (appId) => { import('./ui-workbench-shell.js').then((m) => m.openWorkbench(appId ? { appId } : {})).catch(() => {}); },
+        recordLinkAiCall: (entry) => recordAiCall({ ...(entry || {}), source: 'LifeLink' }),
+        listAiCalls: (opts) => listAiCalls(opts || {}),
+        clearAiCalls: () => clearAiCalls(),
         isIdbRef,
         getMoodBuckets: () => getMoodBuckets().map((b) => ({ id: b.id, name: b.name, accentHex: b.accentHex, keywords: [...(b.keywords || [])] })),
         resolveMoodBucket: (word) => resolveMoodBucket(word),

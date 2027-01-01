@@ -23,7 +23,7 @@ export const THREE_ZONE_MIN_WIDTH = 1440;
 export const WIDGET_LAYOUT_MAX = 32;
 export const WORKSPACE_DOCK_ORDER = Object.freeze([
     'visual', 'styles', 'palettes', 'chars', 'mood', 'rules',
-    'gallery', 'image', 'models', 'tts', 'prompts', 'settings',
+    'gallery', 'image', 'models', 'tts', 'prompts', 'ailog', 'settings',
 ]);
 
 const TIERS = new Set(['compact', 'regular', 'large']);
@@ -106,13 +106,13 @@ export function createDefaultWorkspace() {
         sideWidth: SIDE_WIDTH_DEFAULT,
         galleryNavWidth: GALLERY_NAV_WIDTH_DEFAULT,
         winGeom: {},
-        shell: { mode: 'full', ...SHELL_DEFAULT_RECT },
+        shell: { mode: 'windowed', ...SHELL_DEFAULT_RECT },
         widgets: [],
     };
 }
 
 function sanitizeShell(raw) {
-    const base = { mode: 'full', ...SHELL_DEFAULT_RECT };
+    const base = { mode: 'windowed', ...SHELL_DEFAULT_RECT };
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
     return {
         mode: raw.mode === 'windowed' ? 'windowed' : 'full',
