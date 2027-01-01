@@ -377,6 +377,7 @@ export function openWorkbench(options = {}) {
     try { runtime?.onWorkbenchOpened?.(root); } catch (err) { console.error('[stbs workbench] 打开回调异常', err); }
 
     try { window.__stbsWorkbench = workbenchApi; } catch { /* ignore */ }
+    try { window.dispatchEvent(new CustomEvent('stbs:workbench-state', { detail: { open: true } })); } catch { /* ignore */ }
     return true;
 }
 
@@ -406,7 +407,15 @@ export function closeWorkbench() {
     try { flushWorkspace(); } catch { /* ignore */ }
     try { if (window.__stbsWorkbench === workbenchApi) delete window.__stbsWorkbench; } catch { /* ignore */ }
     try { runtime?.onWorkbenchClosed?.(); } catch (err) { console.error('[stbs workbench] 关闭回调异常', err); }
+    try { window.dispatchEvent(new CustomEvent('stbs:workbench-state', { detail: { open: false } })); } catch { /* ignore */ }
     return true;
+}
+
+// 手机 / 平板壳态下两插件根容器互斥，避免双层满屏叠压让悬浮球看起来「点了没反应」
+if (typeof window !== 'undefined') {
+    window.addEventListener('stll:shell-state', (ev) => {
+        if (ev?.detail?.open && state && getShellTier(state) !== 'desktop') closeWorkbench();
+    });
 }
 
 /* ---------------- 壳内事件与状态同步 ---------------- */

@@ -89,7 +89,7 @@ import {
     resetWorkbenchLayout,
 } from './ui-workbench-shell.js';
 
-const APP_VERSION = 'v2.33.11';
+const APP_VERSION = 'v2.33.12';
 
 const TOOL_DRAFT_KEYS = Object.freeze({
     'ai-style': 'tool:ai-style:main',

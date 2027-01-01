@@ -168,7 +168,9 @@ export function mountFab({ onOpenSettings, onOpenQueue, onSyncVisibility }) {
         if (!dragging) return;
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
-        if (!moved && Math.hypot(dx, dy) > 6) {
+        // 触屏轻点常带 6–10px 手指抖动，阈值过低会把点按误判成拖动导致「点了没反应」
+        const tapSlop = getFabFormFactor() === 'phone' ? 12 : 6;
+        if (!moved && Math.hypot(dx, dy) > tapSlop) {
             moved = true;
             fab.classList.add('stbs-fab-dragging');
         }
@@ -211,13 +213,18 @@ export function mountFab({ onOpenSettings, onOpenQueue, onSyncVisibility }) {
 
     fab.addEventListener('pointerup', endDrag);
     fab.addEventListener('pointercancel', endDrag);
-    // 手机 WebView 偶发 pointerup 丢失 / 被取消：click 兜底，去重避免重复打开
-    fab.addEventListener('click', () => {
-        if (Date.now() - lastPointerOpenAt < 450 || Date.now() - lastDragEndAt < 450) return;
+    // 手机 WebView 偶发 pointerup / click 丢失：touchend + click 双重兜底，450ms 去重
+    const openFromFallback = () => {
+        if (Date.now() - lastPointerOpenAt < 500 || Date.now() - lastDragEndAt < 500) return;
         lastPointerOpenAt = Date.now();
         clearFabDoneDot();
         onOpenSettings?.();
-    });
+    };
+    fab.addEventListener('touchend', (e) => {
+        if (e.touches && e.touches.length) return;
+        openFromFallback();
+    }, { passive: true });
+    fab.addEventListener('click', openFromFallback);
     let lastFabMode = getFabFormFactor();
     window.addEventListener('resize', () => {
         const mode = getFabFormFactor();
