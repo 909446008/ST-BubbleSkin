@@ -1,47 +1,67 @@
 /**
- * ST-BubbleSkin · 悬浮入口（桌面半藏贴边 / 手机避让系统边缘返回热区 + 液位水波生图进度 + 完成绿点）
+ * ST-BubbleSkin · 悬浮入口三端分化（D28）
+ * - 电脑：贴边半藏圆球 + 液位水波生图进度 + 设置可选隐藏走扩展菜单
+ * - 平板：边缘状态胶囊（仅上下移位、命中 ≥44px、不自由拖）
+ * - 手机：贴边小圆点（自由拖 + 轻吸附、队列进行中放大显进度、可隐藏）
  */
 
 import { getSettings, saveSettings } from './settings.js';
-import { FF_BREAKPOINTS, isCoarsePointer, readSharedFormFactor } from './form-factor.js';
+import { FF_BREAKPOINTS, classifyWidth, detectDeviceClass, isCoarsePointer, readSharedFormFactor } from './form-factor.js';
 
 let fabPeekTimer = null;
 let fabDoneTimer = null;
 let fabBusy = false;
 
+const MODE_RANK = { phone: 0, tablet: 1, desktop: 2 };
+
+export function getFabFormFactor() {
+    if (typeof window === 'undefined') return 'desktop';
+    const shared = readSharedFormFactor();
+    const dev = shared?.detectDeviceClass ? shared.detectDeviceClass(window) : detectDeviceClass(window);
+    const container = shared?.classifyWidth ? shared.classifyWidth(window.innerWidth) : classifyWidth(window.innerWidth);
+    const a = MODE_RANK[dev] ?? 2;
+    const b = MODE_RANK[container] ?? 2;
+    return a <= b ? dev : container;
+}
+
 export function isMobileTouchViewport() {
     if (typeof window === 'undefined') return false;
-    const shared = readSharedFormFactor();
-    const phone = shared ? shared.breakpoints.phone : FF_BREAKPOINTS.phone;
-    const coarse = shared ? shared.isCoarsePointer() : isCoarsePointer();
-    return window.innerWidth <= phone || Boolean(coarse);
+    return getFabFormFactor() === 'phone';
 }
+
+const IDLE_CLASSES = ['stbs-fab-peek', 'stbs-fab-mob-idle', 'stbs-fab-tab-idle'];
 
 export function applyFabPosition(fab) {
     if (!fab) return;
     const pos = getSettings().fabPos || { side: 'right', topPercent: 68 };
-    const isMob = isMobileTouchViewport();
-    const minTop = isMob ? 64 : 56;
-    const maxTop = window.innerHeight - (isMob ? 96 : 60);
+    const mode = getFabFormFactor();
+    const isPhone = mode === 'phone';
+    const isTablet = mode === 'tablet';
+    fab.setAttribute('data-fab-mode', mode);
+    fab.classList.remove('stbs-fab-mode-desktop', 'stbs-fab-mode-tablet', 'stbs-fab-mode-phone');
+    fab.classList.add(`stbs-fab-mode-${mode}`);
+    const minTop = isPhone ? 64 : 56;
+    const maxTop = window.innerHeight - (isPhone ? 96 : 60);
     let topPx = Math.max(minTop, Math.min(maxTop, (window.innerHeight * (pos.topPercent || 68)) / 100));
-    // 与 LifeLink 悬浮球同侧自动避让，避免窄屏叠球吃点击
+    // 与 LifeLink 悬浮入口同侧自动避让
     const peer = document.getElementById('ll-fab');
     if (peer && peer.style.display !== 'none') {
         const peerLeft = peer.classList.contains('ll-fab-side-left');
         const selfLeft = pos.side === 'left';
         if (peerLeft === selfLeft) {
             const peerTop = parseFloat(peer.style.top) || peer.getBoundingClientRect().top || 0;
-            if (peerTop > 0 && Math.abs(topPx - peerTop) < 54) {
-                topPx = (peerTop + 56 <= maxTop) ? (peerTop + 56) : Math.max(minTop, peerTop - 56);
+            const gap = isTablet ? 64 : 56;
+            if (peerTop > 0 && Math.abs(topPx - peerTop) < gap) {
+                topPx = (peerTop + gap <= maxTop) ? (peerTop + gap) : Math.max(minTop, peerTop - gap);
             }
         }
     }
     fab.style.top = `${Math.round(topPx)}px`;
-    fab.classList.toggle('stbs-fab-mobile', isMob);
+    fab.classList.toggle('stbs-fab-mobile', isPhone);
     fab.classList.toggle('stbs-fab-side-left', pos.side === 'left');
     fab.classList.toggle('stbs-fab-side-right', pos.side !== 'left');
-    // 手机端左右留出 16px 安全边距，避开安卓全面屏 0~14px 边缘侧滑返回手势热区
-    const edgeGap = isMob ? 16 : 10;
+    // 手机端左右留出 16px 安全边距，避开系统边缘侧滑返回手势热区
+    const edgeGap = isPhone ? 16 : 10;
     if (pos.side === 'left') {
         fab.style.left = `${edgeGap}px`;
         fab.style.right = 'auto';
@@ -49,17 +69,20 @@ export function applyFabPosition(fab) {
         fab.style.right = `${edgeGap}px`;
         fab.style.left = 'auto';
     }
-    if (isMob) fab.classList.remove('stbs-fab-peek');
+    if (isPhone || isTablet) fab.classList.remove('stbs-fab-peek');
 }
 
 export function scheduleFabIdle(fab, delay = 1500) {
     if (!fab) return;
     if (fabPeekTimer) clearTimeout(fabPeekTimer);
-    fab.classList.remove('stbs-fab-peek', 'stbs-fab-mob-idle');
+    fab.classList.remove(...IDLE_CLASSES);
     if (fabBusy) return;
     fabPeekTimer = setTimeout(() => {
         if (fab.classList.contains('stbs-fab-dragging') || fabBusy) return;
-        if (isMobileTouchViewport()) fab.classList.add('stbs-fab-mob-idle');
+        const mode = getFabFormFactor();
+        fab.setAttribute('data-fab-mode', mode);
+        if (mode === 'phone') fab.classList.add('stbs-fab-mob-idle');
+        else if (mode === 'tablet') fab.classList.add('stbs-fab-tab-idle');
         else fab.classList.add('stbs-fab-peek');
     }, delay);
 }
@@ -87,7 +110,7 @@ export function updateFabQueueVisual(snap) {
     const liq = fab.querySelector('.stbs-fab-liquid');
     const cnt = fab.querySelector('.stbs-fab-count');
     if (busy) {
-        fab.classList.remove('stbs-fab-peek', 'stbs-fab-mob-idle');
+        fab.classList.remove(...IDLE_CLASSES);
         clearFabDoneDot();
         if (liq) liq.style.setProperty('--stbs-fill', `${snap.fillPercent}%`);
         if (cnt) cnt.textContent = `${Math.min(snap.batchDone + 1, snap.batchTotal)}/${snap.batchTotal}`;
@@ -130,7 +153,7 @@ export function mountFab({ onOpenSettings, onOpenQueue, onSyncVisibility }) {
         dragging = true;
         moved = false;
         if (fabPeekTimer) clearTimeout(fabPeekTimer);
-        fab.classList.remove('stbs-fab-peek', 'stbs-fab-mob-idle');
+        fab.classList.remove(...IDLE_CLASSES);
         startX = e.clientX;
         startY = e.clientY;
         const rect = fab.getBoundingClientRect();
@@ -148,9 +171,14 @@ export function mountFab({ onOpenSettings, onOpenQueue, onSyncVisibility }) {
             fab.classList.add('stbs-fab-dragging');
         }
         if (!moved) return;
-        const pad = isMobileTouchViewport() ? 14 : 6;
-        const nextLeft = Math.max(pad, Math.min(window.innerWidth - 44 - pad, startLeft + dx));
+        const mode = getFabFormFactor();
         const nextTop = Math.max(48, Math.min(window.innerHeight - 54, startTop + dy));
+        if (mode === 'tablet') {
+            // 平板状态胶囊只允许上下移位，避免与聊天区横向滚动抢手势
+            return void (fab.style.top = `${Math.round(nextTop)}px`);
+        }
+        const pad = mode === 'phone' ? 14 : 6;
+        const nextLeft = Math.max(pad, Math.min(window.innerWidth - 44 - pad, startLeft + dx));
         fab.style.left = `${Math.round(nextLeft)}px`;
         fab.style.right = 'auto';
         fab.style.top = `${Math.round(nextTop)}px`;
@@ -166,7 +194,8 @@ export function mountFab({ onOpenSettings, onOpenQueue, onSyncVisibility }) {
             const side = (rect.left + rect.width / 2) < window.innerWidth / 2 ? 'left' : 'right';
             const topPercent = Math.round((rect.top / Math.max(1, window.innerHeight)) * 100);
             const s = getSettings();
-            s.fabPos = { side, topPercent: Math.max(8, Math.min(90, topPercent)) };
+            const prev = s.fabPos || { side: 'right', topPercent: 68 };
+            s.fabPos = { side: getFabFormFactor() === 'tablet' ? prev.side : side, topPercent: Math.max(8, Math.min(90, topPercent)) };
             saveSettings();
             applyFabPosition(fab);
         } else {
@@ -178,5 +207,10 @@ export function mountFab({ onOpenSettings, onOpenQueue, onSyncVisibility }) {
 
     fab.addEventListener('pointerup', endDrag);
     fab.addEventListener('pointercancel', endDrag);
-    window.addEventListener('resize', () => applyFabPosition(fab));
+    let lastFabMode = getFabFormFactor();
+    window.addEventListener('resize', () => {
+        const mode = getFabFormFactor();
+        if (mode !== lastFabMode) { lastFabMode = mode; scheduleFabIdle(fab, 120); }
+        applyFabPosition(fab);
+    });
 }

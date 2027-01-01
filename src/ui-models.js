@@ -12,6 +12,7 @@ import {
     fetchAvailableModels,
     testAiConnection,
 } from './ai-client.js';
+import { renderLifeLinkConfigSection } from './ui-link-config.js';
 
 let editingProfileId = '';
 let lastTestMap = {};
@@ -179,4 +180,9 @@ export function renderAiModelHubSub(body, { notify, renderModalContent, profileI
             saveSettings();
         };
     });
+
+    const linkHost = document.createElement('div');
+    linkHost.className = 'stbs-linkcfg-host';
+    body.appendChild(linkHost);
+    renderLifeLinkConfigSection(linkHost, { notify });
 }

@@ -13,6 +13,14 @@ export const SIDE_WIDTH_MAX = 480;
 export const GALLERY_NAV_WIDTH_DEFAULT = 100;
 export const GALLERY_NAV_WIDTH_MIN = 88;
 export const GALLERY_NAV_WIDTH_MAX = 260;
+/** P4c：窗口化画布最小尺寸放到 360×440（P4b 曾限 1080×640；按画布宽切 1080 / 760 三档壳） */
+export const SHELL_MIN_WIDTH = 360;
+export const SHELL_MIN_HEIGHT = 440;
+export const SHELL_DEFAULT_RECT = Object.freeze({ x: 120, y: 80, w: 1280, h: 800 });
+export const SHELL_MODES = Object.freeze(['full', 'windowed']);
+/** P4b：三区布局（D25）最小画布宽 */
+export const THREE_ZONE_MIN_WIDTH = 1440;
+export const WIDGET_LAYOUT_MAX = 32;
 export const WORKSPACE_DOCK_ORDER = Object.freeze([
     'visual', 'styles', 'palettes', 'chars', 'mood', 'rules',
     'gallery', 'image', 'models', 'tts', 'prompts', 'settings',
@@ -98,7 +106,44 @@ export function createDefaultWorkspace() {
         sideWidth: SIDE_WIDTH_DEFAULT,
         galleryNavWidth: GALLERY_NAV_WIDTH_DEFAULT,
         winGeom: {},
+        shell: { mode: 'full', ...SHELL_DEFAULT_RECT },
+        widgets: [],
     };
+}
+
+function sanitizeShell(raw) {
+    const base = { mode: 'full', ...SHELL_DEFAULT_RECT };
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+    return {
+        mode: raw.mode === 'windowed' ? 'windowed' : 'full',
+        x: clampNumber(raw.x, base.x, -8000, 8000),
+        y: clampNumber(raw.y, base.y, 0, 8000),
+        w: clampNumber(raw.w, base.w, SHELL_MIN_WIDTH, 8000),
+        h: clampNumber(raw.h, base.h, SHELL_MIN_HEIGHT, 8000),
+    };
+}
+
+function sanitizeWidgets(raw) {
+    const out = [];
+    if (!Array.isArray(raw)) return out;
+    const seen = new Set();
+    for (const item of raw) {
+        if (out.length >= WIDGET_LAYOUT_MAX) break;
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+        const id = typeof item.id === 'string' ? item.id.trim() : '';
+        if (!id || id.length > 48 || !APP_ID_PATTERN.test(id) || seen.has(id)) continue;
+        seen.add(id);
+        out.push({
+            id,
+            x: clampNumber(item.x, 16, -8000, 8000),
+            y: clampNumber(item.y, 56, -8000, 8000),
+            w: clampNumber(item.w, 300, 160, 2400),
+            h: clampNumber(item.h, 120, 80, 2000),
+            collapsed: item.collapsed === true,
+            visible: item.visible !== false,
+        });
+    }
+    return out;
 }
 
 function sanitizeWinGeom(raw) {
@@ -150,6 +195,8 @@ export function normalizeWorkspace(raw) {
         sideWidth: clampNumber(raw.sideWidth, defaults.sideWidth, SIDE_WIDTH_MIN, SIDE_WIDTH_MAX),
         galleryNavWidth: clampNumber(raw.galleryNavWidth, defaults.galleryNavWidth, GALLERY_NAV_WIDTH_MIN, GALLERY_NAV_WIDTH_MAX),
         winGeom: sanitizeWinGeom(raw.winGeom),
+        shell: sanitizeShell(raw.shell),
+        widgets: sanitizeWidgets(raw.widgets),
     };
 }
 

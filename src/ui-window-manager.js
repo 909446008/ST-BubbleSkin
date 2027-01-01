@@ -46,6 +46,10 @@ export function createWindowManager(options = {}) {
     const resolveSubtitle = typeof options.resolveSubtitle === 'function' ? options.resolveSubtitle : () => '';
     const onInteracting = typeof options.onInteracting === 'function' ? options.onInteracting : () => {};
     const onChange = typeof options.onChange === 'function' ? options.onChange : () => {};
+    // P4b 三区：预留只作用于平铺 / 初始 / 总览，自由拖拽与已保存位置按整块画布算
+    const getReserve = typeof options.getReserve === 'function' ? options.getReserve : () => ({ left: 0, right: 0 });
+    // P4c：平板 / 手机壳档单 App 全屏，窗口不自由浮动（禁拖 / 禁缩放），记录几何保留给回桌面档
+    const canFloat = typeof options.canFloat === 'function' ? options.canFloat : () => true;
 
     const records = new Map();
     const closeHooks = new Set();
@@ -57,7 +61,7 @@ export function createWindowManager(options = {}) {
 
     /* ---------------- 工作区与几何 ---------------- */
 
-    function getWorkArea() {
+    function getCanvasArea() {
         const width = Math.max(WINDOW_MIN_W, Math.round(root?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280) || 1280));
         const height = Math.max(WINDOW_MIN_H, Math.round(root?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 800) || 800));
         const top = MENUBAR_HEIGHT + 4;
@@ -65,12 +69,26 @@ export function createWindowManager(options = {}) {
         return { left: 0, top, width, height: availH };
     }
 
+    function getWorkArea() {
+        const ca = getCanvasArea();
+        let reserve = { left: 0, right: 0 };
+        try {
+            const r = getReserve();
+            if (r && typeof r === 'object') reserve = { left: Math.max(0, Number(r.left) || 0), right: Math.max(0, Number(r.right) || 0) };
+        } catch { reserve = { left: 0, right: 0 }; }
+        const total = ca.width - reserve.left - reserve.right;
+        if (total < WINDOW_MIN_W) {
+            return { left: 0, top: ca.top, width: ca.width, height: ca.height };
+        }
+        return { left: reserve.left, top: ca.top, width: total, height: ca.height };
+    }
+
     function constrainRecord(rec) {
-        const wa = getWorkArea();
-        rec.w = clampNumber(rec.w, WINDOW_MIN_W, wa.width);
-        rec.h = clampNumber(rec.h, WINDOW_MIN_H, wa.height);
-        rec.x = clampNumber(rec.x, wa.left, wa.left + Math.max(0, wa.width - rec.w));
-        rec.y = clampNumber(rec.y, wa.top, wa.top + Math.max(0, wa.height - rec.h));
+        const ca = getCanvasArea();
+        rec.w = clampNumber(rec.w, WINDOW_MIN_W, ca.width);
+        rec.h = clampNumber(rec.h, WINDOW_MIN_H, ca.height);
+        rec.x = clampNumber(rec.x, ca.left, ca.left + Math.max(0, ca.width - rec.w));
+        rec.y = clampNumber(rec.y, ca.top, ca.top + Math.max(0, ca.height - rec.h));
     }
 
     function ordered() {
@@ -104,6 +122,7 @@ export function createWindowManager(options = {}) {
             bodyEl: null,
             selObserver: null,
             zOrder: Number.isFinite(Number(data.zOrder)) ? Number(data.zOrder) : 12,
+            focus: data.focus && typeof data.focus === 'object' ? data.focus : null,
             seq: ++seqCounter,
             scrollTop: 0,
             _z: Z_WINDOW_MIN,
@@ -296,8 +315,8 @@ export function createWindowManager(options = {}) {
 
     function detectSnapSide(clientX) {
         const wa = getWorkArea();
-        if (clientX <= SNAP_EDGE_PX) return 'left';
-        if (clientX >= wa.width - SNAP_EDGE_PX) return 'right';
+        if (clientX <= wa.left + SNAP_EDGE_PX) return 'left';
+        if (clientX >= wa.left + wa.width - SNAP_EDGE_PX) return 'right';
         return '';
     }
 
@@ -315,6 +334,7 @@ export function createWindowManager(options = {}) {
 
     function beginDrag(rec, downEvent) {
         if (destroyed) return;
+        if (!canFloat()) return;
         focus(rec.key);
         const startX = Number(downEvent.clientX) || 0;
         const startY = Number(downEvent.clientY) || 0;
@@ -333,10 +353,10 @@ export function createWindowManager(options = {}) {
                 startInteraction(rec);
                 rec.el?.classList.add('is-dragging');
             }
-            const wa = getWorkArea();
+            const ca = getCanvasArea();
             lastClientX = cx;
-            rec.x = Math.round(clampNumber(origX + dx, -rec.w + 80, wa.width - 80));
-            rec.y = Math.round(clampNumber(origY + dy, wa.top, wa.top + Math.max(0, wa.height - 72)));
+            rec.x = Math.round(clampNumber(origX + dx, -rec.w + 80, ca.left + ca.width - 80));
+            rec.y = Math.round(clampNumber(origY + dy, ca.top, ca.top + Math.max(0, ca.height - 72)));
             applyGeometry(rec);
             const side = detectSnapSide(cx);
             if (side) showSnapHint(side); else hideSnapHint();
@@ -366,6 +386,7 @@ export function createWindowManager(options = {}) {
 
     function beginResize(rec, dir, downEvent) {
         if (destroyed) return;
+        if (!canFloat()) return;
         focus(rec.key);
         const startX = Number(downEvent.clientX) || 0;
         const startY = Number(downEvent.clientY) || 0;
@@ -381,24 +402,24 @@ export function createWindowManager(options = {}) {
                 startInteraction(rec);
                 rec.el?.classList.add('is-resizing');
             }
-            const wa = getWorkArea();
+            const ca = getCanvasArea();
             let x = orig.x;
             let y = orig.y;
             let w = orig.w;
             let h = orig.h;
             if (dir.includes('w')) {
                 const right = orig.x + orig.w;
-                w = clampNumber(orig.w - dx, WINDOW_MIN_W, right - wa.left);
+                w = clampNumber(orig.w - dx, WINDOW_MIN_W, right - ca.left);
                 x = right - w;
             } else if (dir.includes('e')) {
-                w = clampNumber(orig.w + dx, WINDOW_MIN_W, wa.width - orig.x);
+                w = clampNumber(orig.w + dx, WINDOW_MIN_W, ca.left + ca.width - orig.x);
             }
             if (dir.includes('n')) {
                 const bottom = orig.y + orig.h;
-                h = clampNumber(orig.h - dy, WINDOW_MIN_H, bottom - wa.top);
+                h = clampNumber(orig.h - dy, WINDOW_MIN_H, bottom - ca.top);
                 y = bottom - h;
             } else if (dir.includes('s')) {
-                h = clampNumber(orig.h + dy, WINDOW_MIN_H, Math.max(WINDOW_MIN_H, wa.top + wa.height - orig.y));
+                h = clampNumber(orig.h + dy, WINDOW_MIN_H, Math.max(WINDOW_MIN_H, ca.top + ca.height - orig.y));
             }
             rec.x = Math.round(x);
             rec.y = Math.round(y);
@@ -438,34 +459,40 @@ export function createWindowManager(options = {}) {
         if (!key) return null;
         const existing = records.get(key);
         if (existing) {
+            if (opts.focus && typeof opts.focus === 'object') existing.focus = opts.focus;
             if (opts.activate !== false) {
                 if (existing.minimized) restore(key);
                 else focus(key);
             }
+            // 窗口已打开时点组件卡 / 直达：重挂一次消费 focus，开窗即定位选中
+            if (existing.focus && !existing.minimized) refresh(key);
             return key;
         }
         const wa = getWorkArea();
+        const ca = getCanvasArea();
         const g = opts.geom && typeof opts.geom === 'object' ? opts.geom : null;
         const tier = TIER_IDS.includes(opts.tier) ? opts.tier : (g && TIER_IDS.includes(g.tier) ? g.tier : 'regular');
         const size = TIER_SIZES[tier];
-        let w = Math.min(size.w, wa.width);
-        let h = Math.min(size.h, wa.height);
-        if (g && Number.isFinite(Number(g.w))) w = clampNumber(g.w, WINDOW_MIN_W, wa.width);
-        if (g && Number.isFinite(Number(g.h))) h = clampNumber(g.h, WINDOW_MIN_H, wa.height);
-        if (Number.isFinite(Number(opts.w))) w = clampNumber(opts.w, WINDOW_MIN_W, wa.width);
-        if (Number.isFinite(Number(opts.h))) h = clampNumber(opts.h, WINDOW_MIN_H, wa.height);
+        let w = Math.min(size.w, ca.width);
+        let h = Math.min(size.h, ca.height);
+        if (g && Number.isFinite(Number(g.w))) w = clampNumber(g.w, WINDOW_MIN_W, ca.width);
+        if (g && Number.isFinite(Number(g.h))) h = clampNumber(g.h, WINDOW_MIN_H, ca.height);
+        if (Number.isFinite(Number(opts.w))) w = clampNumber(opts.w, WINDOW_MIN_W, ca.width);
+        if (Number.isFinite(Number(opts.h))) h = clampNumber(opts.h, WINDOW_MIN_H, ca.height);
         let x;
         let y;
         if (g && Number.isFinite(Number(g.x))) {
-            x = clampNumber(g.x, 0, Math.max(0, wa.width - w));
-            y = clampNumber(g.y, wa.top, wa.top + Math.max(0, wa.height - h));
+            // 已保存位置按整块画布约束（自由拖拽覆盖到栏上不拉回）
+            x = clampNumber(g.x, ca.left, ca.left + Math.max(0, ca.width - w));
+            y = clampNumber(g.y, ca.top, ca.top + Math.max(0, ca.height - h));
         } else {
+            // 新窗初始位置落在预留后的工作区（三区时避开左右两栏）
             const visCount = ordered().filter((r) => !r.minimized).length;
             const step = visCount % 6;
-            x = clampNumber(72 + step * 30, 0, Math.max(0, wa.width - w));
+            x = clampNumber(wa.left + 72 + step * 30, wa.left, wa.left + Math.max(0, wa.width - w));
             y = clampNumber(wa.top + 24 + step * 26, wa.top, wa.top + Math.max(0, wa.height - h));
         }
-        const rec = makeRecord({ key, appId, profileId, x, y, w, h, tier, minimized: false, zOrder: nextZ() });
+        const rec = makeRecord({ key, appId, profileId, x, y, w, h, tier, minimized: false, zOrder: nextZ(), focus: opts.focus || null });
         records.set(key, rec);
         if (opts.activate !== false) focusedKey = key;
         mountRecord(rec);
@@ -571,12 +598,12 @@ export function createWindowManager(options = {}) {
     function setTier(key, tier) {
         const rec = records.get(key);
         if (!rec || !TIER_IDS.includes(tier)) return false;
-        const wa = getWorkArea();
+        const ca = getCanvasArea();
         const size = TIER_SIZES[tier];
-        rec.w = Math.min(size.w, wa.width);
-        rec.h = Math.min(size.h, wa.height);
-        rec.x = clampNumber(rec.x, wa.left, wa.left + Math.max(0, wa.width - rec.w));
-        rec.y = clampNumber(rec.y, wa.top, wa.top + Math.max(0, wa.height - rec.h));
+        rec.w = Math.min(size.w, ca.width);
+        rec.h = Math.min(size.h, ca.height);
+        rec.x = clampNumber(rec.x, ca.left, ca.left + Math.max(0, ca.width - rec.w));
+        rec.y = clampNumber(rec.y, ca.top, ca.top + Math.max(0, ca.height - rec.h));
         rec.tier = tier;
         if (tier !== 'large') rec.lastNonLargeTier = tier;
         applyGeometry(rec);
@@ -587,9 +614,9 @@ export function createWindowManager(options = {}) {
     function moveTo(key, x, y) {
         const rec = records.get(key);
         if (!rec) return false;
-        const wa = getWorkArea();
-        rec.x = clampNumber(x, wa.left, wa.left + Math.max(0, wa.width - rec.w));
-        rec.y = clampNumber(y, wa.top, wa.top + Math.max(0, wa.height - rec.h));
+        const ca = getCanvasArea();
+        rec.x = clampNumber(x, ca.left, ca.left + Math.max(0, ca.width - rec.w));
+        rec.y = clampNumber(y, ca.top, ca.top + Math.max(0, ca.height - rec.h));
         applyGeometry(rec);
         emitChange();
         return true;
@@ -598,11 +625,11 @@ export function createWindowManager(options = {}) {
     function resizeTo(key, w, h) {
         const rec = records.get(key);
         if (!rec) return false;
-        const wa = getWorkArea();
-        rec.w = clampNumber(w, WINDOW_MIN_W, wa.width);
-        rec.h = clampNumber(h, WINDOW_MIN_H, wa.height);
-        rec.x = clampNumber(rec.x, wa.left, wa.left + Math.max(0, wa.width - rec.w));
-        rec.y = clampNumber(rec.y, wa.top, wa.top + Math.max(0, wa.height - rec.h));
+        const ca = getCanvasArea();
+        rec.w = clampNumber(w, WINDOW_MIN_W, ca.width);
+        rec.h = clampNumber(h, WINDOW_MIN_H, ca.height);
+        rec.x = clampNumber(rec.x, ca.left, ca.left + Math.max(0, ca.width - rec.w));
+        rec.y = clampNumber(rec.y, ca.top, ca.top + Math.max(0, ca.height - rec.h));
         applyGeometry(rec);
         emitChange();
         return true;
@@ -617,7 +644,7 @@ export function createWindowManager(options = {}) {
         const half = Math.floor(wa.width / 2);
         rec.w = half;
         rec.h = wa.height;
-        rec.x = side === 'right' ? wa.width - half : wa.left;
+        rec.x = side === 'right' ? wa.left + wa.width - half : wa.left;
         rec.y = wa.top;
         rec.snapSide = side;
         applyGeometry(rec);
@@ -645,6 +672,50 @@ export function createWindowManager(options = {}) {
         });
         emitChange();
         return true;
+    }
+
+    /**
+     * P3：布局预设（tile 平铺 / split 左右对照 / three 三栏 / preview 预览优先）。
+     * - split / three：取聚焦窗 + 最近窗口占满整高，多出的可见窗最小化到 Dock
+     * - preview：所有可见窗在左侧一列纵向堆叠，右侧留空露出壁纸预览
+     */
+    function applyLayoutPreset(name) {
+        const preset = String(name || '');
+        if (preset === 'tile') return tile();
+        const wa = getWorkArea();
+        const vis = ordered().filter((r) => !r.minimized);
+        if (vis.length === 0) return false;
+        const focused = vis.find((r) => r.key === focusedKey);
+        const order = focused ? [focused, ...vis.filter((r) => r.key !== focusedKey)] : vis.slice().reverse();
+        const place = (rec, x, y, w, h) => {
+            rec.x = Math.round(x);
+            rec.y = Math.round(y);
+            rec.w = Math.round(Math.max(WINDOW_MIN_W, w));
+            rec.h = Math.round(Math.max(WINDOW_MIN_H, h));
+            applyGeometry(rec);
+        };
+        if (preset === 'split' || preset === 'three') {
+            // 对照 / 三栏占满整块画布（含三区右侧预览栏）：预览优先是留给预览的专用预设
+            const ca = getCanvasArea();
+            const maxN = preset === 'split' ? 2 : 3;
+            const take = order.slice(0, maxN);
+            const rest = vis.filter((r) => !take.includes(r));
+            const n = take.length;
+            const cw = Math.floor((ca.width - TILE_GAP * (n - 1)) / n);
+            take.forEach((rec, i) => place(rec, ca.left + i * (cw + TILE_GAP), ca.top, cw, ca.height));
+            rest.forEach((rec) => minimize(rec.key));
+            emitChange();
+            return true;
+        }
+        if (preset === 'preview') {
+            const n = order.length;
+            const colW = Math.min(wa.width, Math.max(WINDOW_MIN_W, Math.min(Math.round(wa.width * 0.44), wa.width - 260)));
+            const eachH = Math.floor((wa.height - TILE_GAP * (n - 1)) / n);
+            order.forEach((rec, i) => place(rec, wa.left, wa.top + i * (eachH + TILE_GAP), colW, Math.max(WINDOW_MIN_H, eachH)));
+            emitChange();
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -754,10 +825,26 @@ export function createWindowManager(options = {}) {
         }));
     }
 
+    /** P4b：画布尺寸 / 形态变化后把窗口拉回画布内（窗口化拖到小画布、三区切换时用） */
+    function reflow() {
+        let n = 0;
+        for (const rec of records.values()) {
+            const before = { x: rec.x, y: rec.y, w: rec.w, h: rec.h };
+            constrainRecord(rec);
+            if (before.x !== rec.x || before.y !== rec.y || before.w !== rec.w || before.h !== rec.h) {
+                applyGeometry(rec);
+                n += 1;
+            }
+        }
+        if (n > 0) emitChange();
+        return n;
+    }
+
     function getState() {
         return {
             focused: focusedKey,
             workArea: getWorkArea(),
+            canvas: getCanvasArea(),
             windows: ordered().map((rec) => ({
                 key: rec.key,
                 appId: rec.appId,
@@ -870,8 +957,11 @@ export function createWindowManager(options = {}) {
         resizeTo,
         snap,
         tile,
+        applyLayoutPreset,
         refresh,
         refreshTitles,
+        reflow,
+        getCanvasArea,
         restoreFromWorkspace,
         snapshotWindows,
         getState,

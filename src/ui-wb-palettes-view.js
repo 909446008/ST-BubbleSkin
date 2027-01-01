@@ -11,6 +11,7 @@ import { buildBubbleElement } from './parser.js';
 import { emitBridgeEvent } from './bridge.js';
 import { renderRemotePaletteBrowser } from './ui-remote-browsers.js';
 import { WB_ICO, wbSegHtml, wbMoreHtml, wbSwHtml, wbEmptyHtml, wbHeadHtml, wbEmptyInlineHtml, createWbListInspectorShell, wbGuardScroll } from './ui-wb-kit.js';
+import { QL_EYE_HTML } from './ui-wb-quicklook.js';
 
 const view = { selId: '', q: '', filter: 'all', moreOpen: false, hubOpen: false, editing: false, warn: [] };
 
@@ -158,14 +159,21 @@ export function renderWorkbenchPalettesView(host, props = {}) {
             </div>
             <div id="wbv-pal-editor"></div>
         `;
-        // 预览气泡
+        // 预览气泡（P3：色卡挂 Quick Look —— 空格或点眼睛放大，不切窗口）
         try {
+            const palStage = mainEl.querySelector('#wbv-pal-preview');
+            if (palStage) {
+                palStage.dataset.ql = 'card';
+                palStage.dataset.qlTitle = `配色预览 · ${p.name || '配色'}`;
+                palStage.tabIndex = 0;
+                palStage.insertAdjacentHTML('beforeend', QL_EYE_HTML);
+            }
             const mini = buildBubbleElement({
                 type: 'dialogue', rawName: (p.name || '配色').slice(0, 4), rawMood: '',
                 bodyText: p.name || '配色预览', themeMode: mode, isPreview: true,
             });
             applyPreviewOverrides(mini, { palette: p, motionId: 'none', effMode: mode });
-            mainEl.querySelector('#wbv-pal-preview')?.appendChild(mini);
+            if (palStage) palStage.appendChild(mini);
         } catch (err) { console.warn('[wbv palettes] 预览构建失败', err); }
 
         if (view.editing) paintEditor(p, c);

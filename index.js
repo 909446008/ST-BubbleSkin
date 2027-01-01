@@ -25,9 +25,10 @@ import { initUI, syncUITheme } from './src/ui.js';
 import { setHostStreaming } from './src/ui-wallpaper-preview.js';
 import { installBubbleSkinBridge, emitBridgeEvent } from './src/bridge.js';
 import { getTtsConfig, speakNow, enqueueSpeak, stopSpeak } from './src/tts.js';
+import { mountCommandPalette } from './src/ui-command-palette.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.33.9';
+const ASSET_VERSION = '2.33.10';
 let hostThemeObserver = null;
 let hostMediaQuery = null;
 let hostMediaListener = null;
@@ -724,6 +725,7 @@ async function bootstrap() {
         syncDisplayRootClasses();
         initUI({ rerenderAll: triggerFullRefresh });
         installBubbleSkinBridge();
+        mountCommandPalette();
         bindBubbleTtsClicks();
         bindHostEvents();
         if (typeof window !== 'undefined') {

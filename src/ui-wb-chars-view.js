@@ -74,7 +74,77 @@ function countActiveByName(list) {
     return map;
 }
 
+function collectCharItemsForScope(scope = 'chat', onVirtualCreated = null) {
+    autoSyncSessionCharacters();
+    const s = getSettings();
+    const chatKey = getCurrentChatKey();
+    const savedList = getProfilesList('character');
+    const inChatNames = new Map();
+    try {
+        document.querySelectorAll('#chat .stbs-bubble[data-stbs-norm]').forEach((el) => {
+            if (el.dataset.stbsIsUser === '1') return;
+            const norm = el.dataset.stbsNorm || '';
+            const disp = el.dataset.stbsName || norm;
+            if (norm && disp !== '未知' && !inChatNames.has(norm)) inChatNames.set(norm, disp);
+        });
+    } catch { /* ignore */ }
+    const savedNorms = new Set(savedList.map((p) => normalizeName(p.name)));
+    const visible = savedList.filter((p) => {
+        if (scope === 'global') return Boolean(p.isGlobal);
+        if (scope === 'chat') return p.isGlobal || !p.chatKey || p.chatKey === chatKey || inChatNames.has(normalizeName(p.name));
+        return true;
+    });
+    const virtualChat = scope === 'global'
+        ? []
+        : Array.from(inChatNames.entries()).filter(([n]) => !savedNorms.has(n)).map(([norm, name]) => ({ norm, name }));
+    const dupCounts = countActiveByName(visible);
+    const items = [];
+    visible.forEach((p) => items.push({
+        key: p.id, kind: 'character', name: p.name, profile: p, isDemo: false, isVirtual: false,
+        dup: dupCounts.get(normalizeName(p.name)) || 0, ensure: () => p,
+    }));
+    virtualChat.forEach(({ norm, name }) => {
+        let created = null;
+        const key = 'vchar:' + norm;
+        items.push({
+            key, kind: 'character', name, profile: null, isDemo: false, isVirtual: true, dup: 0,
+            ensure: () => {
+                if (!created) {
+                    created = createIdentityProfile('character', { name, isGlobal: false, chatKey });
+                    if (typeof onVirtualCreated === 'function') onVirtualCreated(created.id);
+                }
+                return created;
+            },
+        });
+    });
+    items.push({
+        key: DEMO_CHAR_KEY, kind: 'demo', name: s.demoProfile?.displayName || DEMO_CHAR_NAME,
+        demoKey: DEMO_CHAR_KEY, profile: s.demoProfile, isDemo: true, isVirtual: false, dup: 0,
+        ensure: () => {
+            const cur = getSettings();
+            if (!cur.demoProfile) cur.demoProfile = createDemoCharacterOverride();
+            return cur.demoProfile;
+        },
+    });
+    items.push({
+        key: DEMO_CHAR_2_KEY, kind: 'demo', name: s.demoProfile2?.displayName || DEMO_CHAR_2_NAME,
+        demoKey: DEMO_CHAR_2_KEY, profile: s.demoProfile2, isDemo: true, isVirtual: false, dup: 0,
+        ensure: () => {
+            const cur = getSettings();
+            if (!cur.demoProfile2) cur.demoProfile2 = createDemoCharacter2Override();
+            return cur.demoProfile2;
+        },
+    });
+    return items;
+}
+
+
 export function getWorkbenchCharsViewState() { return { ...lastViewState }; }
+
+/** P4b 桌面组件用：与角色 App 同源的角色列表（scope = chat，与工作台默认范围一致） */
+export function collectWidgetCharItems() {
+    return collectCharItemsForScope('chat');
+}
 
 export function renderWorkbenchCharsView(host, deps = {}) {
     if (!host) return;
@@ -87,6 +157,7 @@ export function renderWorkbenchCharsView(host, deps = {}) {
         onOpenQueueTab = null,
         onOpenSetsTab = null,
         onOpenAvatarStation = null,
+        openAlbum = null,
     } = deps;
 
     host.innerHTML = '';
@@ -140,69 +211,8 @@ export function renderWorkbenchCharsView(host, deps = {}) {
 
     // ---------- 数据收集 ----------
     function collectCharItems() {
-        autoSyncSessionCharacters();
-        const s = getSettings();
-        const chatKey = getCurrentChatKey();
-        const savedList = getProfilesList('character');
-        const inChatNames = new Map();
-        try {
-            document.querySelectorAll('#chat .stbs-bubble[data-stbs-norm]').forEach((el) => {
-                if (el.dataset.stbsIsUser === '1') return;
-                const norm = el.dataset.stbsNorm || '';
-                const disp = el.dataset.stbsName || norm;
-                if (norm && disp !== '未知' && !inChatNames.has(norm)) inChatNames.set(norm, disp);
-            });
-        } catch { /* ignore */ }
-        const savedNorms = new Set(savedList.map((p) => normalizeName(p.name)));
-        const visible = savedList.filter((p) => {
-            if (view.scope === 'global') return Boolean(p.isGlobal);
-            if (view.scope === 'chat') return p.isGlobal || !p.chatKey || p.chatKey === chatKey || inChatNames.has(normalizeName(p.name));
-            return true;
-        });
-        const virtualChat = view.scope === 'global'
-            ? []
-            : Array.from(inChatNames.entries()).filter(([n]) => !savedNorms.has(n)).map(([norm, name]) => ({ norm, name }));
-        const dupCounts = countActiveByName(visible);
-        const items = [];
-        visible.forEach((p) => items.push({
-            key: p.id, kind: 'character', name: p.name, profile: p, isDemo: false, isVirtual: false,
-            dup: dupCounts.get(normalizeName(p.name)) || 0, ensure: () => p,
-        }));
-        virtualChat.forEach(({ norm, name }) => {
-            let created = null;
-            const key = 'vchar:' + norm;
-            items.push({
-                key, kind: 'character', name, profile: null, isDemo: false, isVirtual: true, dup: 0,
-                ensure: () => {
-                    if (!created) {
-                        created = createIdentityProfile('character', { name, isGlobal: false, chatKey });
-                        view.selKey = created.id;
-                    }
-                    return created;
-                },
-            });
-        });
-        items.push({
-            key: DEMO_CHAR_KEY, kind: 'demo', name: s.demoProfile?.displayName || DEMO_CHAR_NAME,
-            demoKey: DEMO_CHAR_KEY, profile: s.demoProfile, isDemo: true, isVirtual: false, dup: 0,
-            ensure: () => {
-                const cur = getSettings();
-                if (!cur.demoProfile) cur.demoProfile = createDemoCharacterOverride();
-                return cur.demoProfile;
-            },
-        });
-        items.push({
-            key: DEMO_CHAR_2_KEY, kind: 'demo', name: s.demoProfile2?.displayName || DEMO_CHAR_2_NAME,
-            demoKey: DEMO_CHAR_2_KEY, profile: s.demoProfile2, isDemo: true, isVirtual: false, dup: 0,
-            ensure: () => {
-                const cur = getSettings();
-                if (!cur.demoProfile2) cur.demoProfile2 = createDemoCharacter2Override();
-                return cur.demoProfile2;
-            },
-        });
-        return items;
+        return collectCharItemsForScope(view.scope, (id) => { view.selKey = id; });
     }
-
     function personaName() {
         return String(getSTContext()?.name1 || '').trim() || 'User';
     }
@@ -752,6 +762,7 @@ export function renderWorkbenchCharsView(host, deps = {}) {
                     ensureOv: ovOf,
                     notify,
                     onOpenQueueTab,
+                    openAlbum,
                     onChanged: () => { if (!isDemo) onRerenderAll(); paint(); },
                 });
             } catch (err) { console.warn('[wbch] 头像区渲染失败', err); }
@@ -835,5 +846,14 @@ export function renderWorkbenchCharsView(host, deps = {}) {
         paint();
     };
 
+    // P4b 窗口直达：组件卡点角色 → 开窗即选中（focus 由窗口管理器挂载时消费一次）
+    if (deps.focus && deps.focus.kind === 'char') {
+        const f = deps.focus;
+        for (const sc of ['chat', 'all', 'global']) {
+            const list = collectCharItemsForScope(sc);
+            const hit = list.find((it) => (f.id && it.key === f.id) || (f.name && normalizeName(it.name) === normalizeName(f.name)));
+            if (hit) { view.kind = 'chars'; view.scope = sc; view.filter = ''; view.selKey = hit.key; break; }
+        }
+    }
     paint();
 }

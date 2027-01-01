@@ -17,6 +17,7 @@ import {
     testAiConnection,
 } from './ai-client.js';
 import { WB_ICO, wbSegHtml, wbMoreHtml, wbEmptyHtml, wbHeadHtml, wbEmptyInlineHtml, createWbListInspectorShell, wbGuardScroll } from './ui-wb-kit.js';
+import { renderLifeLinkConfigSection } from './ui-link-config.js';
 
 const view = { selId: '', q: '', moreOpen: false, showKey: false, busy: '', testMap: {} };
 
@@ -175,6 +176,7 @@ export function renderWorkbenchModelsView(host, props = {}) {
                     `).join('')}
                 </div>
             </div>
+            <div class="stbs-linkcfg-host" id="wb-linkcfg"></div>
         `;
 
         const persist = () => saveSettings();
@@ -213,6 +215,8 @@ export function renderWorkbenchModelsView(host, props = {}) {
                 saveSettings();
             };
         });
+
+        renderLifeLinkConfigSection(mainEl.querySelector('#wb-linkcfg'), { notify });
 
         const handlers = {
             back: () => { view.selId = ''; view.moreOpen = false; paint(); },

@@ -17,6 +17,9 @@ import {
 import { openAvatarLightbox, openAvatarLibraryDialog, openAvatarSourceDialog } from './ui-avatar-lightbox.js';
 import { openAvatarStudioModal, openAvatarStudioTool } from './ui-avatar-studio.js';
 import { openVisionExtractTool } from './ui-vision-extract.js';
+import { attachDropTarget } from './ui-wb-dnd.js';
+import { openCharImageMenu } from './ui-wb-image-actions.js';
+import { slotLabel } from './avatar-ref-ops.js';
 
 const ICO_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 20h14"/></svg>';
 const ICO_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
@@ -55,6 +58,7 @@ export function renderWbAvatarGrid(container, {
     onChanged,
     onOpenQueueTab = null,
     notify,
+    openAlbum = null,
 }) {
     const s = getSettings();
     const ov = profile || (norm === '__stbs_demo__' ? (s.demoProfile || {}) : (s.characterOverrides?.[norm] || {}));
@@ -96,6 +100,24 @@ export function renderWbAvatarGrid(container, {
 
     const grid = wrap.querySelector('#wbav-grid');
 
+    // 统一槽位写回（拖图入槽 / 右键「设为主头像 / 设为心情槽」共用）
+    const setSlotRef = async (slotId, nextRef) => {
+        const t = ensureOv();
+        if (!nextRef) return;
+        let oldRef = '';
+        if (slotId === '__main__') {
+            oldRef = t.avatarUrl || '';
+            t.avatarUrl = nextRef;
+        } else {
+            if (!t.moodAvatars || typeof t.moodAvatars !== 'object') t.moodAvatars = {};
+            oldRef = t.moodAvatars[slotId] || '';
+            t.moodAvatars[slotId] = nextRef;
+        }
+        saveSettings();
+        await safeDeleteIfUnused(oldRef);
+        onChanged();
+    };
+
     // ---------- 主头像格 ----------
     {
         const cell = document.createElement('div');
@@ -110,8 +132,24 @@ export function renderWbAvatarGrid(container, {
                 ${mainRef ? `<button type="button" class="wbav-act" data-a="del" title="移除主头像" aria-label="移除主头像">${ICO_X}</button>` : ''}
             </div>
         `;
-        if (mainRef) applyThumb(cell.querySelector('.wbav-thumb'), mainRef);
+        if (mainRef) {
+            applyThumb(cell.querySelector('.wbav-thumb'), mainRef);
+            cell.dataset.ql = 'image';
+            cell.dataset.qlRef = mainRef;
+            cell.dataset.qlTitle = `${displayName} · 主头像`;
+            cell.tabIndex = 0;
+        }
         grid.appendChild(cell);
+        attachDropTarget(cell, async (ref) => {
+            await setSlotRef('__main__', ref);
+            notify?.(`已拖入替换：${displayName} · 主头像`, 'success');
+        });
+        cell.oncontextmenu = (e) => {
+            if (!mainRef) return;
+            e.preventDefault();
+            e.stopPropagation();
+            openCharImageMenu({ x: e.clientX, y: e.clientY, ref: mainRef, slotId: '__main__', setSlotRef, title: `${displayName} · 主头像`, notify, openAlbum: () => openAlbum?.(displayName) });
+        };
 
         const setMainRef = async (nextRef) => {
             const t = ensureOv();
@@ -167,8 +205,24 @@ export function renderWbAvatarGrid(container, {
                 ${ref ? `<button type="button" class="wbav-act" data-a="del" title="移除头像" aria-label="移除头像">${ICO_X}</button>` : ''}
             </div>
         `;
-        if (ref) applyThumb(cell.querySelector('.wbav-thumb'), ref);
+        if (ref) {
+            applyThumb(cell.querySelector('.wbav-thumb'), ref);
+            cell.dataset.ql = 'image';
+            cell.dataset.qlRef = ref;
+            cell.dataset.qlTitle = `${displayName} · ${b.name}`;
+            cell.tabIndex = 0;
+        }
         grid.appendChild(cell);
+        attachDropTarget(cell, async (dref) => {
+            await setSlotRef(b.id, dref);
+            notify?.(`已拖入替换：${displayName} · ${slotLabel(b.id)}`, 'success');
+        });
+        cell.oncontextmenu = (e) => {
+            if (!ref) return;
+            e.preventDefault();
+            e.stopPropagation();
+            openCharImageMenu({ x: e.clientX, y: e.clientY, ref, slotId: b.id, setSlotRef, title: `${displayName} · ${b.name}`, notify, openAlbum: () => openAlbum?.(displayName) });
+        };
 
         const setMoodRef = async (nextRef) => {
             const t = ensureOv();

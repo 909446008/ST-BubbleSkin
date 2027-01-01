@@ -21,6 +21,10 @@ import { listAvatarSets } from './avatar-sets.js';
 import { attachWbSideResizer } from './ui-wb-kit.js';
 import { getWorkspace, updateWorkspace } from './workspace-store.js';
 import { FF_BREAKPOINTS } from './form-factor.js';
+import { QL_EYE_HTML } from './ui-wb-quicklook.js';
+import { attachDragSource } from './ui-wb-dnd.js';
+import { openGalleryImageMenu } from './ui-wb-image-actions.js';
+import { slotLabel, collectRefUsage, applyRefToSlot } from './avatar-ref-ops.js';
 
 const VIEW_KEY = 'gallery:view';
 const ICON_IMAGE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 17l5-4.4 4 3.4 3-2.5 4 3.5"/></svg>';
@@ -47,89 +51,6 @@ function extractKeyTime(key) {
     // 合理区间：2020-01-01 ~ 2100-01-01
     if (n > 1577836800000 && n < 4102444800000) return n;
     return 0;
-}
-
-function slotLabel(slotId) {
-    if (slotId === '__main__') return '主头像';
-    const b = getMoodBuckets().find((x) => x.id === slotId);
-    return b ? b.name : slotId;
-}
-
-/**
- * 计算某个头像引用当前被哪些位置使用（只读检查器用）。
- */
-function collectRefUsage(ref) {
-    const s = getSettings();
-    const out = [];
-    const push = (who, slot) => out.push({ who, slot });
-    const scan = (label, ov) => {
-        if (!ov || typeof ov !== 'object') return;
-        if (ov.avatarUrl === ref) push(label, '主头像');
-        for (const [slotId, u] of Object.entries(ov.moodAvatars || {})) {
-            if (u === ref) push(label, slotLabel(slotId));
-        }
-    };
-    scan(`${s.demoProfile?.displayName || DEMO_CHAR_NAME}（演示）`, s.demoProfile);
-    scan(`${s.demoProfile2?.displayName || DEMO_CHAR_2_NAME}（演示）`, s.demoProfile2);
-    for (const p of getProfilesList('character')) {
-        if (p && p.enabled !== false) scan(p.name, p);
-    }
-    for (const p of getProfilesList('user')) {
-        if (p && p.enabled !== false) scan(p.name, p);
-    }
-    for (const [k, ov] of Object.entries(s.characterOverrides || {})) {
-        if (!k || k === '__stbs_demo__' || k === '__stbs_demo2__') continue;
-        scan(`${ov?.displayName || k}（旧覆盖）`, ov);
-    }
-    const buckets = getMoodBuckets();
-    for (const [id, u] of Object.entries(s.moodBucketIcons || {})) {
-        if (u === ref) push('心情色标图标', buckets.find((b) => b.id === id)?.name || id);
-    }
-    for (const [w, u] of Object.entries(s.moodWordIcons || {})) {
-        if (u === ref) push('心情词图标', w);
-    }
-    for (const set of (s.avatarSets || [])) {
-        for (const e of (set.entries || [])) {
-            if (e && e.ref === ref) push(`套系「${set.name}」`, `${e.name} · ${slotLabel(e.slotId)}`);
-        }
-    }
-    for (const [nm, snap] of Object.entries(s.avatarSetMeta?.restoreByName || {})) {
-        for (const [slotId, slot] of Object.entries(snap?.slots || {})) {
-            if (slot && (slot.original === ref || slot.ref === ref)) push(`套系恢复快照 · ${nm}`, slotLabel(slotId));
-        }
-    }
-    return out;
-}
-
-/**
- * 把某个头像引用写入指定角色/用户的主头像或心情槽。
- */
-function applyRefToSlot(ref, target, slotId) {
-    const s = getSettings();
-    let t = null;
-    if (target === 'demo1') {
-        if (!s.demoProfile) s.demoProfile = createDemoCharacterOverride();
-        t = s.demoProfile;
-    } else if (target === 'demo2') {
-        if (!s.demoProfile2) s.demoProfile2 = createDemoCharacter2Override();
-        t = s.demoProfile2;
-    } else {
-        const kind = target.startsWith('user:') ? 'user' : 'character';
-        const id = target.slice(target.indexOf(':') + 1);
-        t = getProfilesList(kind).find((p) => p && p.id === id) || null;
-        if (!t) return null;
-    }
-    if (slotId === '__main__') {
-        t.avatarUrl = ref;
-    } else {
-        if (!t.moodAvatars || typeof t.moodAvatars !== 'object') t.moodAvatars = {};
-        t.moodAvatars[slotId] = ref;
-    }
-    saveSettings();
-    const label = target === 'demo1'
-        ? (s.demoProfile?.displayName || DEMO_CHAR_NAME)
-        : (target === 'demo2' ? (s.demoProfile2?.displayName || DEMO_CHAR_2_NAME) : (t.name || ''));
-    return { label, slot: slotLabel(slotId) };
 }
 
 function buildTargetOptions() {
@@ -422,9 +343,22 @@ export async function renderWorkbenchGallery(host, deps = {}) {
             cell.dataset.ref = it.ref;
             cell.title = it.key;
             cell.innerHTML = `
-                <span class="stbs-wbg-thumb"><span class="stbs-wbg-badge ${locked ? 'is-lock' : (used ? 'is-used' : 'is-idle')}">${locked ? '锁' : (used ? '在用' : '闲置')}</span></span>
+                <span class="stbs-wbg-thumb stbs-ql-target" data-ql="image" data-ql-ref="${escapeHtml(it.ref)}" data-ql-title="${escapeHtml(it.owner || '头像预览')}" tabindex="0" role="img" aria-label="快速查看（空格）"><span class="stbs-wbg-badge ${locked ? 'is-lock' : (used ? 'is-used' : 'is-idle')}">${locked ? '锁' : (used ? '在用' : '闲置')}</span>${QL_EYE_HTML}</span>
                 <span class="stbs-wbg-cap">${escapeHtml(it.owner)}</span>
             `;
+            attachDragSource(cell, () => it.ref);
+            cell.oncontextmenu = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                view.selectedRef = it.ref;
+                contentEl.querySelectorAll('.stbs-wbg-cell.is-selected').forEach((x) => x.classList.remove('is-selected'));
+                cell.classList.add('is-selected');
+                openGalleryImageMenu({
+                    x: e.clientX, y: e.clientY, ref: it.ref, title: it.owner || '头像预览', notify,
+                    onChanged: () => { try { enrich(); paintNav(); paintGrid(); paintInspector(); notifyRelated(); } catch { /* ignore */ } },
+                    openAlbum: () => { view.tab = 'album'; view.selectedRef = ''; paint(); },
+                });
+            };
             const thumb = cell.querySelector('.stbs-wbg-thumb');
             const applyUrl = (u) => { if (u) thumb.style.backgroundImage = `url("${String(u).replace(/"/g, '\\"')}")`; };
             const cached = resolveIdbAvatarUrl(it.ref, applyUrl);
@@ -458,7 +392,7 @@ export async function renderWorkbenchGallery(host, deps = {}) {
                 <b>检查器</b>
                 <button type="button" class="stbs-btn stbs-btn-sm" id="stbs-wbg-insp-close" title="取消选择">×</button>
             </div>
-            <div class="stbs-wbg-insp-preview" title="点击查看 256×256 原图"></div>
+            <div class="stbs-wbg-insp-preview" title="点击查看 256×256 原图" data-ql="image" data-ql-ref="${escapeHtml(it.ref)}" data-ql-title="${escapeHtml(it.key || '头像预览')}" tabindex="0"></div>
             <div class="stbs-wbg-insp-meta">
                 <div class="stbs-kv-row"><span class="stbs-kv-lb">来源</span><span>${escapeHtml(it.owner)}</span></div>
                 <div class="stbs-kv-row"><span class="stbs-kv-lb">大小</span><span>${it.size ? `${Math.max(1, Math.round(it.size / 1024))} KB` : (it.cloudOnly ? '仅云端' : '未知')}</span></div>
@@ -487,6 +421,15 @@ export async function renderWorkbenchGallery(host, deps = {}) {
         `;
         const preview = inspEl.querySelector('.stbs-wbg-insp-preview');
         preview.onclick = () => openAvatarLightbox({ ref: it.ref, title: it.key, notify, onLockChanged: () => { paintNav(); paintGrid(); } });
+        preview.oncontextmenu = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openGalleryImageMenu({
+                x: e.clientX, y: e.clientY, ref: it.ref, title: it.key, notify,
+                onChanged: () => { try { enrich(); paintNav(); paintGrid(); paintInspector(); notifyRelated(); } catch { /* ignore */ } },
+                openAlbum: () => { view.tab = 'album'; view.selectedRef = ''; paint(); },
+            });
+        };
         const applyUrl = (u) => { if (u) preview.style.backgroundImage = `url("${String(u).replace(/"/g, '\\"')}")`; };
         const cached = resolveIdbAvatarUrl(it.ref, applyUrl);
         if (cached) applyUrl(cached);

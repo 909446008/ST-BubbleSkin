@@ -11,6 +11,9 @@ import { getOverlayRoot } from './overlay-root.js';
 import { resolveIdbAvatarUrl, isIdbRef } from './avatar-store.js';
 import { openAvatarLibraryDialog } from './ui-avatar-lightbox.js';
 import { enqueueAvatarTasks } from './avatar-queue.js';
+import { attachDropTarget } from './ui-wb-dnd.js';
+import { QL_EYE_HTML } from './ui-wb-quicklook.js';
+import { slotLabel } from './avatar-ref-ops.js';
 import {
     PRESET_STYLE_TAGS,
     listAvatarSets,
@@ -209,7 +212,7 @@ export function renderAvatarSetsSub(body, { notify, onRerenderAll, renderModalCo
         const el = document.createElement('div');
         el.className = `stbs-avset-item ${isActive ? 'is-active' : ''}`;
         el.innerHTML = `
-            <div class="stbs-avset-cover"></div>
+            <div class="stbs-avset-cover" data-ql="image" tabindex="0" role="img" aria-label="快速查看套系封面"><span class="stbs-avset-cover-eye">${QL_EYE_HTML}</span></div>
             <div class="stbs-avset-info">
                 <div class="stbs-avset-name" title="${escapeHtml(set.name)}">${escapeHtml(set.name)}</div>
                 <div class="stbs-avset-meta">${cov.charCount} 角色 · ${cov.slotCount} 槽位${activeCount ? ` · ${activeCount} 个角色在用` : ''}${missing ? ` · <span class="stbs-avset-miss">缺 ${missing} 角色</span>` : ''}</div>
@@ -220,7 +223,20 @@ export function renderAvatarSetsSub(body, { notify, onRerenderAll, renderModalCo
                 <button type="button" class="stbs-avset-more" title="更多操作">⋯</button>
             </div>
         `;
-        setCoverThumb(el.querySelector('.stbs-avset-cover'), getAvatarSetCoverRef(set));
+        const coverRef = getAvatarSetCoverRef(set);
+        const coverEl = el.querySelector('.stbs-avset-cover');
+        coverEl.dataset.qlRef = coverRef || '';
+        coverEl.dataset.qlTitle = `套系封面 · ${set.name}`;
+        if (coverRef) setCoverThumb(coverEl, coverRef);
+        attachDropTarget(coverEl, (ref) => {
+            const entries = set.entries || [];
+            const target = entries.find((e) => e.slotId === '__main__' && e.ref) || entries.find((e) => e.ref) || entries[0];
+            if (!target) { notify('套系里还没有角色条目，先把角色加入套系', 'warning'); return; }
+            setAvatarSetEntry(set.id, target.name, target.slotId, ref);
+            notify(`已替换套系封面（${target.name} · ${slotLabel(target.slotId)}）`, 'success');
+            onRerenderAll();
+            renderModalContent();
+        });
         el.querySelector('.stbs-as-use').onclick = () => {
             const r = applyAvatarSet(set.id);
             onRerenderAll();
@@ -415,12 +431,21 @@ function renderEditor(body, { notify, onRerenderAll, renderModalContent }) {
             const ref = refs.get(sd.id) || '';
             const cell = document.createElement('div');
             cell.className = `stbs-avset-slot ${ref ? '' : 'is-empty'}`;
+            cell.dataset.setId = set.id;
+            cell.dataset.entryName = name;
+            cell.dataset.slot = sd.id;
             cell.innerHTML = `
                 <div class="stbs-avset-slot-thumb">${ref ? '' : '<span>+</span>'}</div>
                 <span class="stbs-avset-slot-label">${escapeHtml(sd.name)}</span>
                 ${ref ? '<button type="button" class="stbs-avset-slot-del" title="移除">×</button>' : ''}
             `;
             if (ref) setCoverThumb(cell.querySelector('.stbs-avset-slot-thumb'), ref);
+            attachDropTarget(cell, (dref) => {
+                setAvatarSetEntry(set.id, name, sd.id, dref);
+                notify(`已拖入替换：${name} · ${sd.name}`, 'success');
+                onRerenderAll();
+                renderModalContent();
+            });
             cell.onclick = (e) => {
                 if (e.target.closest('.stbs-avset-slot-del')) return;
                 openSlotActions(cell, { set, name, slotId: sd.id, slotName: sd.name, ref, notify, onRerenderAll, renderModalContent });

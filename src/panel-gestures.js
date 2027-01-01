@@ -4,7 +4,7 @@
 
 import { getSettings, saveSettings } from './settings.js';
 import { shouldIgnoreEscClose } from './utils.js';
-import { FF_BREAKPOINTS } from './form-factor.js';
+import { FF_BREAKPOINTS, classifyWidth } from './form-factor.js';
 
 const MIN_W = 360;
 const MIN_H = 440;
@@ -44,12 +44,31 @@ function applyDesktopRect(modal, rect) {
     modal.style.height = `${r.height}px`;
 }
 
+/** P4c：旧面板按自身宽度切档（D27 版型轴 = 容器宽）：<760 手机 / 760–1079 平板 / ≥1080 桌面 */
+function applyPanelTier(modal) {
+    if (!modal) return 'desktop';
+    const w = Math.round(modal.getBoundingClientRect().width || Number(modal.clientWidth) || 0) || window.innerWidth;
+    const tier = classifyWidth(w);
+    modal.dataset.panelTier = tier;
+    modal.classList.toggle('is-panel-phone', tier === 'phone');
+    modal.classList.toggle('is-panel-tablet', tier === 'tablet');
+    modal.classList.toggle('is-panel-desktop', tier === 'desktop');
+    return tier;
+}
+
 export function bindPanelGestures(overlay, modal, { onClose }) {
     const saved = getSettings().modalRect;
     if (window.innerWidth > MOBILE_BP) {
         applyDesktopRect(modal, saved || defaultDesktopRect());
     } else {
         modal.style.height = '88dvh';
+    }
+    applyPanelTier(modal);
+    // 旧面板拖缩 / 视口变化时按 modal 自身宽度切档（ResizeObserver 优先）
+    let panelRo = null;
+    if (typeof ResizeObserver !== 'undefined') {
+        panelRo = new ResizeObserver(() => { try { applyPanelTier(modal); } catch { /* ignore */ } });
+        panelRo.observe(modal);
     }
 
     const head = modal.querySelector('.stbs-m-head');
@@ -91,6 +110,7 @@ export function bindPanelGestures(overlay, modal, { onClose }) {
                 const fin = modal.getBoundingClientRect();
                 getSettings().modalRect = clampDesktopRect(fin);
                 saveSettings();
+                applyPanelTier(modal);
             };
             head.addEventListener('pointermove', onMove);
             head.addEventListener('pointerup', onUp);
@@ -134,6 +154,7 @@ export function bindPanelGestures(overlay, modal, { onClose }) {
                 const fin = modal.getBoundingClientRect();
                 getSettings().modalRect = clampDesktopRect(fin);
                 saveSettings();
+                applyPanelTier(modal);
             };
             handle.addEventListener('pointermove', onMove);
             handle.addEventListener('pointerup', onUp);
@@ -203,6 +224,7 @@ export function bindPanelGestures(overlay, modal, { onClose }) {
             modal.style.width = '';
             setSheetSnap(sheetSnap);
         }
+        applyPanelTier(modal);
     };
     const onKeyDown = (e) => {
         if (shouldIgnoreEscClose(e, { isMainModal: true })) return;
@@ -212,6 +234,7 @@ export function bindPanelGestures(overlay, modal, { onClose }) {
     document.addEventListener('keydown', onKeyDown);
 
     return () => {
+        try { panelRo?.disconnect(); } catch { /* ignore */ }
         window.removeEventListener('resize', onWinResize);
         document.removeEventListener('keydown', onKeyDown);
     };

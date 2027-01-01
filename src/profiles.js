@@ -193,7 +193,7 @@ export function resolveProfileForBubble({
     const rawNorm = normalizeName(rawName);
     const norm = canonicalNorm || rawNorm;
 
-    // 预览模式下，两个示例角色作为正常人物按名称/别称参与匹配（停用即不生效，所见即所得）
+    // 预览模式下，两个示例角色作为正常人物按名称/别称参与匹配（停用即不生效）
     if (isPreview && rawNorm) {
         const checkDemoHit = (demoObj, demoKey) => {
             if (!demoObj) return null;

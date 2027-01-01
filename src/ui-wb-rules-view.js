@@ -27,6 +27,7 @@ import {
     getFormatInjectStatus,
 } from './format-inject.js';
 import { createWallpaperPreview } from './ui-wallpaper-preview.js';
+import { openParseSampleTool } from './ui-wb-parse-sample.js';
 import { WB_ICO, wbSegHtml, wbMoreHtml, wbSwHtml, wbEmptyHtml, wbEmptyTextHtml, renderWbTabNav, createWbStackShell } from './ui-wb-kit.js';
 
 const view = {
@@ -47,6 +48,28 @@ const TAB_DEFS = [
     ['thoughtRules', '单行心声规则', '单行正则解析'],
 ];
 
+// P4b 窗口直达：规则卡高亮短暂保留，窗口重挂 / RO 重绘后仍能补上（只作用于当前规则窗）
+let wgFocusFlash = { key: '', until: 0, mainEl: null, timer: null };
+
+function applyRuleFocusFlash(mainEl) {
+    const f = wgFocusFlash;
+    if (!mainEl || !f.key || Date.now() > f.until) return null;
+    const card = mainEl.querySelector(`[data-rkey="${f.key.replace(/"/g, '\\"')}"]`);
+    if (card) card.classList.add('is-wg-focus');
+    return card;
+}
+
+function setRuleFocusFlash(key, mainEl) {
+    if (wgFocusFlash.timer) clearTimeout(wgFocusFlash.timer);
+    wgFocusFlash = { key, until: Date.now() + 2600, mainEl, timer: null };
+    wgFocusFlash.timer = setTimeout(() => {
+        const cur = wgFocusFlash;
+        cur.key = '';
+        try { cur.mainEl?.querySelectorAll('.wbv-card.is-wg-focus').forEach((x) => x.classList.remove('is-wg-focus')); } catch { /* ignore */ }
+    }, 2600);
+    return applyRuleFocusFlash(mainEl);
+}
+
 export function renderWorkbenchRulesView(host, props = {}) {
     if (!host) return;
     const {
@@ -60,6 +83,15 @@ export function renderWorkbenchRulesView(host, props = {}) {
         openStitchPromptEditor = null,
     } = props;
 
+    // P4b 窗口直达：组件卡点规则 → 切到对应分段并定位规则卡（focus 由窗口管理器消费一次）
+    let pendingRuleFocus = '';
+    if (props.focus && props.focus.kind === 'rule') {
+        const f = props.focus;
+        const tabMap = { prompt: 'prompt', stitch: 'stitch', block: 'block', dialogueRules: 'dialogueRules', thoughtRules: 'thoughtRules' };
+        if (tabMap[f.tab]) view.tab = tabMap[f.tab];
+        if (f.ruleId && ['block', 'dialogueRules', 'thoughtRules'].includes(view.tab)) pendingRuleFocus = `${view.tab}:${f.ruleId}`;
+        view.addOpen = false; view.moreOpen = false; view.aiOpen = false; view.editKey = '';
+    }
     try { host.__wbvRulesPreview?.destroy?.(); } catch { /* ignore */ }
     host.innerHTML = '';
     host.classList.add('has-wbv');
@@ -404,6 +436,7 @@ export function renderWorkbenchRulesView(host, props = {}) {
                     <div class="wbch-head-sub">${kind === 'block' ? '成对起止标记包裹的对白或心声块' : (kind === 'thoughtRules' ? '匹配单行心声格式的正则' : '匹配单行对白格式的正则')}</div>
                 </div>
                 <div class="wbch-head-acts">
+                    <button type="button" class="stbs-btn stbs-btn-sm" data-act="parse-test">解析测试</button>
                     <button type="button" class="wbch-primary" data-act="add-toggle">${view.addOpen && view.addKind === kind ? '收起添加' : '+ 添加规则'}</button>
                     ${wbMoreHtml([
                         { act: 'ai-rules', label: view.aiOpen ? '收起 AI 生成' : 'AI 生成规则' },
@@ -549,6 +582,9 @@ export function renderWorkbenchRulesView(host, props = {}) {
             try { openInlineAiFormat?.(aiSlot); } catch (err) { console.warn('[wbv rules] AI 规则生成挂载失败', err); }
         }
         const handlers = {
+            'parse-test': () => {
+                try { openParseSampleTool({ notify: props.notify }); } catch (err) { console.warn('[wbv rules] 解析测试打开失败', err); }
+            },
             'add-toggle': () => { view.addOpen = !(view.addOpen && view.addKind === kind); view.addKind = kind; view.editKey = ''; paint(); },
             'ai-rules': () => { view.moreOpen = false; view.aiOpen = !view.aiOpen; paint(); },
             'restore-rules': () => {
@@ -589,7 +625,14 @@ export function renderWorkbenchRulesView(host, props = {}) {
         shell.begin();
         paintNav();
         paintMain();
+        applyRuleFocusFlash(mainEl);
     }
 
     paint();
+    if (pendingRuleFocus) {
+        const key = pendingRuleFocus;
+        pendingRuleFocus = '';
+        const card = setRuleFocusFlash(key, mainEl);
+        if (card) { try { card.scrollIntoView({ block: 'center' }); } catch { /* ignore */ } }
+    }
 }

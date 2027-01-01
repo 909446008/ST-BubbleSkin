@@ -13,6 +13,7 @@ import { injectCustomStylesCss, deleteCustomStyleRecipe, exportCustomStylesJson 
 import { renderVisualStyleEditor } from './style-editor.js';
 import { renderRemoteStyleBrowser } from './ui-remote-browsers.js';
 import { WB_ICO, wbSegHtml, wbMoreHtml, bindWbMoreToggle, wbSwHtml, wbEmptyHtml, wbHeadHtml, wbEmptyInlineHtml, createWbListInspectorShell, wbGuardScroll } from './ui-wb-kit.js';
+import { QL_EYE_HTML } from './ui-wb-quicklook.js';
 
 const STYLE_CURATED_PALETTE_MAP = {
     pill: 'wisteria-mist', card: 'glacier-ink', glass: 'cyan-mirror', double: 'indigo-starlight',
@@ -225,14 +226,20 @@ export function renderWorkbenchStylesView(host, props = {}) {
             </div>
         `;
 
-        // 预览气泡
+        // 预览气泡（P3：样式卡挂 Quick Look —— 空格或点眼睛放大，不切窗口）
         try {
+            const stage = mainEl.querySelector('#wbv-sty-preview');
+            if (stage) {
+                stage.dataset.ql = 'card';
+                stage.dataset.qlTitle = `样式预览 · ${st.name}`;
+                stage.tabIndex = 0;
+                stage.insertAdjacentHTML('beforeend', QL_EYE_HTML);
+            }
             const mini = buildBubbleElement({
                 type: 'dialogue', rawName: st.name.slice(0, 4), rawMood: '',
                 bodyText: st.desc || st.name, themeMode: mode, isPreview: true,
             });
             applyPreviewOverrides(mini, { styleId: st.id, palette: cardPal, motionId: 'none', effMode: mode });
-            const stage = mainEl.querySelector('#wbv-sty-preview');
             if (stage) stage.appendChild(mini);
         } catch (err) { console.warn('[wbv styles] 预览构建失败', err); }
 

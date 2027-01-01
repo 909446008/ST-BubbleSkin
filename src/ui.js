@@ -36,18 +36,7 @@ import {
 } from './parser.js';
 import { bindPanelGestures } from './panel-gestures.js';
 import { renderCharsUnifiedSub, renderUsersUnifiedSub } from './ui-characters.js';
-import { renderWorkbenchCharsView } from './ui-wb-chars-view.js';
-import { renderWorkbenchVisualView } from './ui-wb-visual-view.js';
 import { FF_BREAKPOINTS } from './form-factor.js';
-import { renderWorkbenchStylesView } from './ui-wb-styles-view.js';
-import { renderWorkbenchPalettesView } from './ui-wb-palettes-view.js';
-import { renderWorkbenchMoodView } from './ui-wb-mood-view.js';
-import { renderWorkbenchRulesView } from './ui-wb-rules-view.js';
-import { renderWorkbenchPromptsView } from './ui-wb-prompts-view.js';
-import { renderWorkbenchModelsView } from './ui-wb-models-view.js';
-import { renderWorkbenchImageView } from './ui-wb-image-view.js';
-import { renderWorkbenchTtsView } from './ui-wb-tts-view.js';
-import { renderWorkbenchSettingsView } from './ui-wb-settings-view.js';
 import { renderCharsMoodSub as renderCharsMoodPanel } from './ui-moods.js';
 import { bindAvatarQueueHooks, subscribeAvatarQueue, getAvatarQueueSnapshot } from './avatar-queue.js';
 import { openQueueDrawer, refreshQueueDrawer, closeQueueDrawer, isQueueDrawerOpen } from './ui-queue-drawer.js';
@@ -65,6 +54,7 @@ import { syncPanelSkin, syncPreviewCanvasHostTheme } from './host-skin.js';
 import { buildDynamicDefaultSample, replaceActorInSampleText, generateAiPreviewSample } from './preview-sample.js';
 import { renderVisualStylesSub } from './ui-visual-styles.js';
 import { bindQuickPopoverTrigger, closeQuickPopover } from './ui-quick-pop.js';
+import { installQuickLook } from './ui-wb-quicklook.js';
 import { renderRemotePaletteBrowser } from './ui-remote-browsers.js';
 import { renderRulesPromptSub, renderRulesUnifiedSub } from './ui-rules.js';
 import { renderTtsSettingsCard } from './ui-tts.js';
@@ -99,7 +89,7 @@ import {
     resetWorkbenchLayout,
 } from './ui-workbench-shell.js';
 
-const APP_VERSION = 'v2.33.9';
+const APP_VERSION = 'v2.33.10';
 
 const TOOL_DRAFT_KEYS = Object.freeze({
     'ai-style': 'tool:ai-style:main',
@@ -260,6 +250,7 @@ export function initUI({ rerenderAll }) {
     });
     mountWandMenu();
     mountDrawerEntry();
+    installQuickLook();
     bindAvatarQueueHooks({
         onAvatarApplied: (task, ref) => {
             // 套系编辑器发起的生图：生成完成后写回套系条目，兑现「完成后自动同步到套系」
@@ -373,6 +364,21 @@ export function initUI({ rerenderAll }) {
         getWallpaperDrafts: () => computeWallpaperDrafts(),
         onWallpaperBubbleClick: (info) => handleWallpaperBubbleClick(info),
     });
+    // 启动闭包按需化：工作台 11 视图改为动态 import，首屏渲染后空闲预热，
+    // 打开工作台时不再有冷加载卡顿，也不阻塞宿主聊天气泡首屏
+    setTimeout(prefetchWorkbenchViews, 300);
+}
+
+const WORKBENCH_VIEW_FILES = [
+    './ui-wb-visual-view.js', './ui-wb-styles-view.js', './ui-wb-palettes-view.js',
+    './ui-wb-chars-view.js', './ui-wb-mood-view.js', './ui-wb-rules-view.js',
+    './ui-wb-models-view.js', './ui-wb-image-view.js', './ui-wb-tts-view.js',
+    './ui-wb-prompts-view.js', './ui-wb-settings-view.js',
+];
+let viewPrefetch = null;
+function prefetchWorkbenchViews() {
+    if (!viewPrefetch) viewPrefetch = Promise.allSettled(WORKBENCH_VIEW_FILES.map((f) => import(f)));
+    return viewPrefetch;
 }
 
 /* ==========================================================================
@@ -628,8 +634,9 @@ function wbSetPreviewChar(target) {
 }
 
 function registerWorkbenchAppMounts() {
-    registerAppMount('visual', (host, deps) => {
-        host.innerHTML = '';
+    registerAppMount('visual', async (host, deps) => {
+
+        const { renderWorkbenchVisualView } = await import('./ui-wb-visual-view.js');        host.innerHTML = '';
         const rerender = wbRerender(deps);
         renderWorkbenchVisualView(host, {
             mode: getEffectiveThemeMode(),
@@ -670,8 +677,9 @@ function registerWorkbenchAppMounts() {
         });
     });
 
-    registerAppMount('styles', (host, deps) => {
-        host.innerHTML = '';
+    registerAppMount('styles', async (host, deps) => {
+
+        const { renderWorkbenchStylesView } = await import('./ui-wb-styles-view.js');        host.innerHTML = '';
         const rerender = wbRerender(deps);
         renderWorkbenchStylesView(host, {
             mode: getEffectiveThemeMode(),
@@ -689,8 +697,9 @@ function registerWorkbenchAppMounts() {
         });
     });
 
-    registerAppMount('palettes', (host) => {
-        host.innerHTML = '';
+    registerAppMount('palettes', async (host) => {
+
+        const { renderWorkbenchPalettesView } = await import('./ui-wb-palettes-view.js');        host.innerHTML = '';
         renderWorkbenchPalettesView(host, {
             mode: getEffectiveThemeMode(),
             previewFocusPaletteId,
@@ -704,11 +713,18 @@ function registerWorkbenchAppMounts() {
         });
     });
 
-    registerAppMount('chars', (host, deps) => {
-        host.innerHTML = '';
+    registerAppMount('chars', async (host, deps) => {
+
+        const { renderWorkbenchCharsView } = await import('./ui-wb-chars-view.js');        host.innerHTML = '';
         const rerender = wbRerender(deps);
+        // P4b 窗口直达：组件卡点角色 → 同窗口选中并聚焦预览（focus 由窗口管理器消费一次）
+        const focus = deps && deps.focus && typeof deps.focus === 'object' ? deps.focus : null;
+        if (focus && focus.kind === 'char' && focus.name) {
+            try { wbSetPreviewChar(focus.name); } catch { /* ignore */ }
+        }
         const props = {
             mode: getEffectiveThemeMode(),
+            focus,
             initialKind: deps && deps.profileId === 'users' ? 'users' : '',
             openInNewWindow: (kind) => { try { openWorkbench({ appId: 'chars', profileId: kind === 'users' ? 'users' : '' }); } catch { /* ignore */ } },
             previewFocusChar,
@@ -718,6 +734,7 @@ function registerWorkbenchAppMounts() {
             renderModalContent: rerender,
             onOpenQueueTab: () => openQueueDrawer({ notify }),
             onOpenSetsTab: (nm) => { try { openGalleryAlbum(nm || ''); } catch { /* ignore */ } },
+            openAlbum: (nm) => { try { openGalleryAlbum(nm || ''); } catch { /* ignore */ } },
             onOpenAvatarStation: (target) => {
                 try { openAvatarStationTool({ ...target, ensureOv: target.ensureOv }); } catch (err) { console.warn('[stbs workbench] 头像工位打开失败', err); }
             },
@@ -726,15 +743,18 @@ function registerWorkbenchAppMounts() {
         enhanceBubbleSelects(host);
     });
 
-    registerAppMount('mood', (host) => {
-        host.innerHTML = '';
+    registerAppMount('mood', async (host) => {
+
+        const { renderWorkbenchMoodView } = await import('./ui-wb-mood-view.js');        host.innerHTML = '';
         renderWorkbenchMoodView(host, { mode: getEffectiveThemeMode(), notify, onRerenderAll });
     });
 
-    registerAppMount('rules', (host) => {
-        host.innerHTML = '';
+    registerAppMount('rules', async (host, deps) => {
+
+        const { renderWorkbenchRulesView } = await import('./ui-wb-rules-view.js');        host.innerHTML = '';
         renderWorkbenchRulesView(host, {
             mode: getEffectiveThemeMode(),
+            focus: deps && deps.focus && typeof deps.focus === 'object' ? deps.focus : null,
             notify,
             onRerenderAll,
             triggerRuleReparse,
@@ -765,8 +785,9 @@ function registerWorkbenchAppMounts() {
         });
     });
 
-    registerAppMount('models', (host, deps) => {
-        host.innerHTML = '';
+    registerAppMount('models', async (host, deps) => {
+
+        const { renderWorkbenchModelsView } = await import('./ui-wb-models-view.js');        host.innerHTML = '';
         renderWorkbenchModelsView(host, {
             profileId: deps?.profileId || '',
             notify,
@@ -776,8 +797,9 @@ function registerWorkbenchAppMounts() {
         });
     });
 
-    registerAppMount('image', (host, deps) => {
-        host.innerHTML = '';
+    registerAppMount('image', async (host, deps) => {
+
+        const { renderWorkbenchImageView } = await import('./ui-wb-image-view.js');        host.innerHTML = '';
         renderWorkbenchImageView(host, {
             profileId: deps?.profileId || '',
             notify,
@@ -787,18 +809,21 @@ function registerWorkbenchAppMounts() {
         });
     });
 
-    registerAppMount('tts', (host) => {
-        host.innerHTML = '';
+    registerAppMount('tts', async (host) => {
+
+        const { renderWorkbenchTtsView } = await import('./ui-wb-tts-view.js');        host.innerHTML = '';
         renderWorkbenchTtsView(host, { notify, onRerenderAll });
     });
 
-    registerAppMount('prompts', (host) => {
-        host.innerHTML = '';
+    registerAppMount('prompts', async (host) => {
+
+        const { renderWorkbenchPromptsView } = await import('./ui-wb-prompts-view.js');        host.innerHTML = '';
         renderWorkbenchPromptsView(host, { notify });
     });
 
-    registerAppMount('settings', (host, deps) => {
-        host.innerHTML = '';
+    registerAppMount('settings', async (host, deps) => {
+
+        const { renderWorkbenchSettingsView } = await import('./ui-wb-settings-view.js');        host.innerHTML = '';
         const rerender = wbRerender(deps);
         renderWorkbenchSettingsView(host, {
             appVersion: APP_VERSION,

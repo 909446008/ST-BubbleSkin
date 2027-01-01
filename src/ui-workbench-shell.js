@@ -8,7 +8,10 @@
  */
 
 import { APP_REGISTRY, getAppMeta, getAppMount } from './app-registry.js';
-import { getWorkspace, loadWorkspace, updateWorkspace, flushWorkspace, resetLayout } from './workspace-store.js';
+import {
+    getWorkspace, loadWorkspace, updateWorkspace, flushWorkspace, resetLayout,
+    SHELL_MIN_WIDTH, SHELL_MIN_HEIGHT, SHELL_DEFAULT_RECT, THREE_ZONE_MIN_WIDTH,
+} from './workspace-store.js';
 import { on as onBus, emit as emitBus } from './view-bus.js';
 import { getSettings } from './settings.js';
 import { getAvatarQueueSnapshot, subscribeAvatarQueue } from './avatar-queue.js';
@@ -19,7 +22,9 @@ import { createWindowManager } from './ui-window-manager.js';
 import { makeInstanceKey } from './instance-key.js';
 import { createWallpaperPreview } from './ui-wallpaper-preview.js';
 import { WORKBENCH_ROOT_ID, bindWorkbenchOverlayHost, releaseWorkbenchOverlayHost } from './ui-overlay-host.js';
-import { FF_BREAKPOINTS } from './form-factor.js';
+import { FF_BREAKPOINTS, classifyWidth } from './form-factor.js';
+import { createDesktopWidgets, THREE_ZONE_LEFT_RESERVE, THREE_ZONE_RIGHT_RESERVE } from './ui-desktop-widgets.js';
+import { openContextMenu } from './ui-wb-ctxmenu.js';
 
 export const WORKBENCH_MIN_WIDTH = FF_BREAKPOINTS.desktop;
 
@@ -66,6 +71,22 @@ const LEGACY_NAV_MAP = {
 };
 const LEGACY_AI_MAP = { model: 'models', image: 'image', tts: 'tts', prompts: 'prompts' };
 
+/** P3：布局预设显示名 */
+const LAYOUT_PRESET_LABELS = Object.freeze({
+    tile: '平铺窗口',
+    split: '左右对照',
+    three: '三栏并排',
+    preview: '预览优先',
+});
+
+/** P3：LifeLink 侧事件白名单（DOM CustomEvent('stll:event', { detail: { type } })）→ 组件轻脉冲目标 */
+const STLL_PULSE_MAP = Object.freeze({
+    'ride:arrived': ['status'],
+    'food:delivered': ['status'],
+    'friend:accepted': ['attention'],
+    'friend:rejected': ['attention'],
+});
+
 let runtime = null;
 let state = null;
 let busOff = null;
@@ -85,7 +106,8 @@ export function initWorkbench(actions = {}) {
 
 export function isWorkbenchEligible() {
     if (typeof window === 'undefined') return false;
-    return (Number(window.innerWidth) || 0) >= WORKBENCH_MIN_WIDTH;
+    // P4c：窗口化下限放开到 360×440，窄屏也可进工作台（按画布宽切平板 / 手机壳档）
+    return true;
 }
 
 export function isWorkbenchOpen() {
@@ -139,16 +161,24 @@ function buildRoot(dockOrder) {
     root.setAttribute('aria-label', 'BubbleSkin 工作台');
     root.innerHTML = `
         <div class="stbs-wb-wallpaper" id="stbs-wb-wallpaper" aria-hidden="true"></div>
+        <div class="stbs-wb-phone-home" id="stbs-wb-phone-home" hidden></div>
         <div class="stbs-wb-menubar" id="stbs-wb-menubar" role="menubar">
             <div class="stbs-wb-mb-left">
+                <button type="button" class="stbs-wb-phone-back" id="stbs-wb-phone-back" hidden aria-label="返回主屏">‹ 返回</button>
                 <span class="stbs-wb-logo" aria-hidden="true">B</span>
                 <span class="stbs-wb-focus-name" id="stbs-wb-focus-name">桌面</span>
                 <div class="stbs-wb-menu-wrap">
                     <button type="button" class="stbs-wb-mb-btn stbs-wb-menu-btn" id="stbs-wb-window-menu-btn" aria-haspopup="true" aria-expanded="false">窗口</button>
                     <div class="stbs-wb-menu" id="stbs-wb-window-menu" role="menu" hidden></div>
                 </div>
+                <div class="stbs-wb-menu-wrap" id="stbs-wb-widgets-wrap">
+                    <button type="button" class="stbs-wb-mb-btn" id="stbs-wb-widgets-btn" aria-haspopup="true" aria-expanded="false" title="桌面组件库">组件</button>
+                    <div class="stbs-wb-menu stbs-wb-widget-lib" id="stbs-wb-widget-lib" role="menu" hidden></div>
+                </div>
             </div>
             <div class="stbs-wb-mb-right">
+                <button type="button" class="stbs-wb-mb-btn" id="stbs-wb-windowed-btn" title="窗口化（画布可拖可缩）" aria-pressed="false">窗口化</button>
+                <span class="stbs-wb-mb-sep" aria-hidden="true"></span>
                 <button type="button" class="stbs-wb-mb-btn stbs-wb-queue" id="stbs-wb-queue-btn" title="头像生成队列"><span class="stbs-wb-queue-dot" aria-hidden="true"></span><span>队列</span><span class="stbs-wb-queue-count" id="stbs-wb-queue-count"></span></button>
                 <span class="stbs-wb-mb-sep" aria-hidden="true"></span>
                 <div class="stbs-wb-seg" id="stbs-wb-theme-seg" role="group" aria-label="外观模式">
@@ -158,9 +188,12 @@ function buildRoot(dockOrder) {
                 </div>
                 <button type="button" class="stbs-wb-mb-btn" id="stbs-wb-skin-btn" title="面板皮肤">皮肤</button>
                 <button type="button" class="stbs-wb-mb-btn" id="stbs-wb-fab-btn" title="悬浮入口">悬浮</button>
+                <button type="button" class="stbs-wb-mb-btn" id="stbs-wb-exit-btn" title="退出工作台">退出</button>
                 <button type="button" class="stbs-wb-master" id="stbs-wb-master-btn" title="气泡渲染总开关">已开启</button>
             </div>
         </div>
+        <div class="stbs-wb-widgets" id="stbs-wb-widgets" aria-label="桌面组件"></div>
+        <div class="stbs-wb-wp-combo" id="stbs-wb-wp-combo" aria-label="当前生效组合" hidden></div>
         <div class="stbs-wb-windows" id="stbs-wb-windows"></div>
         <div class="stbs-wb-snap" id="stbs-wb-snap" hidden></div>
         <div class="stbs-wb-dock" id="stbs-wb-dock" role="toolbar" aria-label="应用">
@@ -168,6 +201,14 @@ function buildRoot(dockOrder) {
             ${renderDeskButton()}
         </div>
         <div class="stbs-wb-toasts" id="stbs-wb-toasts" aria-live="polite"></div>
+        <div class="stbs-wb-shell-rz is-n" data-shell-rz="n" aria-hidden="true"></div>
+        <div class="stbs-wb-shell-rz is-s" data-shell-rz="s" aria-hidden="true"></div>
+        <div class="stbs-wb-shell-rz is-e" data-shell-rz="e" aria-hidden="true"></div>
+        <div class="stbs-wb-shell-rz is-w" data-shell-rz="w" aria-hidden="true"></div>
+        <div class="stbs-wb-shell-rz is-ne" data-shell-rz="ne" aria-hidden="true"></div>
+        <div class="stbs-wb-shell-rz is-nw" data-shell-rz="nw" aria-hidden="true"></div>
+        <div class="stbs-wb-shell-rz is-se" data-shell-rz="se" aria-hidden="true"></div>
+        <div class="stbs-wb-shell-rz is-sw" data-shell-rz="sw" aria-hidden="true"></div>
     `;
     return root;
 }
@@ -203,8 +244,20 @@ export function openWorkbench(options = {}) {
         ovTimer: null,
         ovPointer: null,
         ovBlockClick: false,
+        overviewTimer: null,
+        widgets: null,
+        widgetsTimer: null,
+        lastQueuePulseAt: 0,
+        onStllEvent: null,
+        onWinResize: null,
+        shell: { mode: 'full', ...SHELL_DEFAULT_RECT },
+        shellTier: '',
+        phoneHome: false,
+        lastWgSig: '',
     };
     state = s;
+    s.shell = clampShell({ ...(ws.shell || {}), mode: ws.shell && ws.shell.mode === 'windowed' ? 'windowed' : 'full' });
+    applyShellGeometry(s, s.shell);
 
     s.wallpaper = createWallpaperPreview({
         host: root.querySelector('#stbs-wb-wallpaper'),
@@ -235,8 +288,22 @@ export function openWorkbench(options = {}) {
                 }
             } catch { /* ignore */ }
         },
+        getReserve: () => computeThreeZoneReserve(),
+        canFloat: () => getShellTier(state) === 'desktop',
         onChange: () => handleStateChange(),
     });
+
+    // P4b 桌面组件层（D26）：默认左栏列、可拖可缩；三区 ≥1440 自动显示
+    s.widgets = createDesktopWidgets({
+        root,
+        layerEl: root.querySelector('#stbs-wb-widgets'),
+        comboEl: root.querySelector('#stbs-wb-wp-combo'),
+        libEl: root.querySelector('#stbs-wb-widget-lib'),
+        libBtn: root.querySelector('#stbs-wb-widgets-btn'),
+        openApp: (appId, opts) => openApp(appId, opts),
+        notify: (msg, type) => notifyWorkbench(msg, type),
+    });
+    s.widgets.mount();
 
     s.wm.registerCloseHook((info) => {
         try { runtime?.onHostWindowClosing?.(info); } catch (err) { console.error('[stbs workbench] 宿主关闭回调异常', err); }
@@ -251,16 +318,55 @@ export function openWorkbench(options = {}) {
     busOff = onBus('config:changed', () => handleConfigChanged());
     // 焦点变化只在「壁纸场景真的变了」（角色 / 心情 / 规则 / 图库等）时重绘，且气泡重建已禁入场动画
     const offFocus = onBus('focus:changed', () => handleFocusChanged());
-    const offDraft = onBus('draft:changed', () => {
+    const offDraft = onBus('draft:changed', (payload) => {
         try { s.wallpaper?.requestRedraw('draft'); } catch { /* ignore */ }
+        // P3 组件轻脉冲：草稿未应用 → 需关注卡轻闪 1.56 秒（零写回）；卡片按条件挂载，360ms 后再补闪一次
+        if (payload && payload.active && state === s) {
+            try { s.widgets?.pulse?.(['attention']); } catch { /* ignore */ }
+            setTimeout(() => {
+                if (state === s) { try { s.widgets?.pulse?.(['attention']); } catch { /* ignore */ } }
+            }, 360);
+        }
+        scheduleWidgetsRefresh();
     });
     const prevOffFocus = s.busOffFocus;
     s.busOffFocus = () => { try { offFocus?.(); } catch { /* ignore */ } try { offDraft?.(); } catch { /* ignore */ } try { prevOffFocus?.(); } catch { /* ignore */ } };
-    queueUnsub = subscribeAvatarQueue((snap) => updateQueueBadge(snap));
+    s.lastQueuePulseAt = Number(getAvatarQueueSnapshot()?.lastBatchFinishedAt) || 0;
+    queueUnsub = subscribeAvatarQueue((snap) => {
+        updateQueueBadge(snap);
+        scheduleWidgetsRefresh();
+        // P3 组件轻脉冲：头像队列批次完成 → 状态摘要 / 角色列表轻闪；有失败再闪需关注卡（零写回）
+        const fin = Number(snap?.lastBatchFinishedAt) || 0;
+        if (fin && fin !== s.lastQueuePulseAt) {
+            s.lastQueuePulseAt = fin;
+            const ids = ['status', 'chars'];
+            if (snap.batchHasError) {
+                ids.push('attention');
+                // 需关注卡按条件挂载：360ms 后再补闪一次，确保卡片已上屏
+                setTimeout(() => { if (state === s) { try { s.widgets?.pulse?.(['attention']); } catch { /* ignore */ } } }, 360);
+            }
+            try { if (state === s) s.widgets?.pulse?.(ids); } catch { /* ignore */ }
+        }
+    });
     updateQueueBadge(getAvatarQueueSnapshot());
+
+    // P3：LifeLink 侧事件白名单订阅（到达 / 送达 → 状态摘要；好友申请结果 → 需关注）
+    s.onStllEvent = (ev) => {
+        const type = String(ev?.detail?.type || '');
+        const ids = STLL_PULSE_MAP[type];
+        if (ids && state === s) { try { s.widgets?.pulse?.(ids); } catch { /* ignore */ } }
+    };
+    window.addEventListener('stll:event', s.onStllEvent);
+
+    s.onWinResize = () => scheduleViewportReorder(s);
+    window.addEventListener('resize', s.onWinResize);
 
     syncThemeClass(getEffMode() === 'light');
     s.wm.restoreFromWorkspace(ws);
+    paintPhoneHome(s);
+    applyShellTier(s);
+    // 新开工作台即手机档：先停主屏（恢复的窗口不自动顶到前台）
+    if (s.shellTier === 'phone') setPhoneHome(s, true);
     updateHeader();
     updateQueueBadge(getAvatarQueueSnapshot());
 
@@ -285,6 +391,13 @@ export function closeWorkbench() {
     if (queueUnsub) { try { queueUnsub(); } catch { /* ignore */ } queueUnsub = null; }
     if (s.toastTimer) { clearTimeout(s.toastTimer); s.toastTimer = null; }
     if (s.ovTimer) { clearTimeout(s.ovTimer); s.ovTimer = null; }
+    if (s.widgetsTimer) { clearTimeout(s.widgetsTimer); s.widgetsTimer = null; }
+    try { if (s.onWinResize) window.removeEventListener('resize', s.onWinResize); } catch { /* ignore */ }
+    s.onWinResize = null;
+    try { if (s.onStllEvent) window.removeEventListener('stll:event', s.onStllEvent); } catch { /* ignore */ }
+    s.onStllEvent = null;
+    try { s.widgets?.destroy(); } catch { /* ignore */ }
+    s.widgets = null;
     s.overview = false; s.ovItems = []; s.ovPointer = null;
     try { s.wallpaper?.destroy(); } catch { /* ignore */ }
     try { s.wm?.destroy(); } catch { /* ignore */ }
@@ -303,7 +416,56 @@ function bindShellEvents(s) {
 
     root.querySelector('#stbs-wb-window-menu-btn')?.addEventListener('click', (e) => {
         e.stopPropagation();
+        try { state?.widgets?.closeLibrary?.(); } catch { /* ignore */ }
         toggleWindowMenu();
+    });
+
+    root.querySelector('#stbs-wb-widgets-btn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleWindowMenu(false);
+        try { state?.widgets?.toggleLibrary(); } catch { /* ignore */ }
+    });
+
+    root.querySelector('#stbs-wb-widgets-wrap')?.addEventListener('click', (e) => e.stopPropagation());
+
+    root.querySelector('#stbs-wb-windowed-btn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleShellWindowed();
+    });
+
+    root.querySelector('#stbs-wb-exit-btn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeWorkbench();
+    });
+
+    root.querySelector('#stbs-wb-phone-back')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (state) setPhoneHome(state, true);
+    });
+
+    root.querySelector('#stbs-wb-phone-home')?.addEventListener('click', (e) => {
+        const btn = e.target.closest?.('[data-ph-app]');
+        if (!btn || !state) return;
+        handleDockClick(btn.dataset.phApp);
+    });
+
+    // 窗口化后：菜单栏空处拖动画布
+    root.querySelector('#stbs-wb-menubar')?.addEventListener('pointerdown', (e) => {
+        if (state?.shell?.mode !== 'windowed') return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (e.target.closest?.('button, input, select, textarea, .stbs-wb-menu, .stbs-wb-seg, .stbs-wb-menu-wrap')) return;
+        beginShellDrag(e);
+    });
+
+    // 窗口化后：8 向缩放画布
+    root.querySelectorAll('[data-shell-rz]').forEach((handle) => {
+        handle.addEventListener('pointerdown', (e) => {
+            if (state?.shell?.mode !== 'windowed') return;
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            beginShellResize(handle.dataset.shellRz || 'se', e);
+        });
     });
 
     s.menuEl?.addEventListener('click', (e) => {
@@ -322,8 +484,8 @@ function bindShellEvents(s) {
         }
         if (act === 'overview') {
             toggleOverview();
-        } else if (act === 'tile') {
-            if (!state?.wm.tile()) notifyWorkbench('当前没有可平铺的窗口');
+        } else if (act === 'tile' || act.startsWith('preset:')) {
+            applyWorkbenchLayoutPreset(act === 'tile' ? 'tile' : act.slice(7));
         } else if (act === 'minimize-all') {
             if (state?.overview) exitOverview();
             if (!state?.wm.minimizeAll()) notifyWorkbench('当前没有打开的窗口');
@@ -334,6 +496,9 @@ function bindShellEvents(s) {
 
     root.addEventListener('pointerdown', (e) => {
         if (state?.openMenu && !e.target.closest?.('.stbs-wb-menu-wrap')) toggleWindowMenu(false);
+        if (state?.widgets?.isLibraryOpen?.() && !e.target.closest?.('#stbs-wb-widgets-wrap')) {
+            try { state.widgets.closeLibrary(); } catch { /* ignore */ }
+        }
     }, true);
 
     s.dockEl?.addEventListener('click', (e) => {
@@ -341,6 +506,15 @@ function bindShellEvents(s) {
         if (!btn) return;
         if (btn.id === 'stbs-wb-desk-btn') { toggleOverview(); return; }
         handleDockClick(btn.dataset.app);
+    });
+
+    // P3 右键菜单：Dock 图标 → 列出该 App 的实例 + 新建窗口
+    s.dockEl?.addEventListener('contextmenu', (e) => {
+        const btn = e.target.closest?.('.stbs-wb-dock-btn');
+        if (!btn || !state) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openDockContextMenu(btn.dataset.app, e.clientX, e.clientY);
     });
 
     bindOverviewEvents(s);
@@ -397,7 +571,12 @@ function updateHeader() {
     const focusedKey = s.wm.getFocusedKey();
     const rec = focusedKey ? s.wm.getRecord(focusedKey) : null;
     const nameEl = root.querySelector('#stbs-wb-focus-name');
-    if (nameEl) nameEl.textContent = rec ? rec.title : '桌面';
+    const phoneHomeNow = s.shellTier === 'phone' && Boolean(s.phoneHome);
+    if (nameEl) nameEl.textContent = phoneHomeNow ? '应用' : (rec ? rec.title : '桌面');
+    const backBtn = root.querySelector('#stbs-wb-phone-back');
+    if (backBtn) backBtn.hidden = !(s.shellTier === 'phone' && !phoneHomeNow);
+    const homeEl = root.querySelector('#stbs-wb-phone-home');
+    if (homeEl) homeEl.hidden = !phoneHomeNow;
     try {
         const openCount = (s.wm.listWindows?.() || []).filter((r) => !r.minimized).length;
         root.classList.toggle('has-windows', openCount > 0);
@@ -429,6 +608,14 @@ function updateHeader() {
         masterBtn.classList.toggle('is-off', !sset.enabled);
         masterBtn.textContent = sset.enabled ? '已开启' : '已停用';
         masterBtn.title = sset.enabled ? '气泡渲染已开启（点击停用）' : '气泡渲染已停用（点击开启）';
+    }
+    const wbtn = root.querySelector('#stbs-wb-windowed-btn');
+    if (wbtn) {
+        const win = s.shell?.mode === 'windowed';
+        wbtn.textContent = win ? '满屏' : '窗口化';
+        wbtn.title = win ? '铺满屏幕' : '窗口化（画布可拖可缩）';
+        wbtn.classList.toggle('is-on', win);
+        wbtn.setAttribute('aria-pressed', win ? 'true' : 'false');
     }
     renderDockStates();
 }
@@ -492,7 +679,11 @@ function renderWindowMenu() {
         <div class="stbs-wb-menu-list">${items}</div>
         <div class="stbs-wb-menu-sep"></div>
         <button type="button" class="stbs-wb-menu-item" role="menuitem" data-menu-act="overview"><span class="stbs-wb-menu-item-name">${state.overview ? '恢复窗口' : '总览桌面'}</span></button>
+        <div class="stbs-wb-menu-title">布局预设</div>
         <button type="button" class="stbs-wb-menu-item" role="menuitem" data-menu-act="tile"><span class="stbs-wb-menu-item-name">平铺窗口</span></button>
+        <button type="button" class="stbs-wb-menu-item" role="menuitem" data-menu-act="preset:split"><span class="stbs-wb-menu-item-name">左右对照</span></button>
+        <button type="button" class="stbs-wb-menu-item" role="menuitem" data-menu-act="preset:three"><span class="stbs-wb-menu-item-name">三栏并排</span></button>
+        <button type="button" class="stbs-wb-menu-item" role="menuitem" data-menu-act="preset:preview"><span class="stbs-wb-menu-item-name">预览优先</span></button>
         <button type="button" class="stbs-wb-menu-item" role="menuitem" data-menu-act="minimize-all"><span class="stbs-wb-menu-item-name">全部收起</span></button>
         <div class="stbs-wb-menu-sep"></div>
         <button type="button" class="stbs-wb-menu-item is-danger" role="menuitem" data-menu-act="exit"><span class="stbs-wb-menu-item-name">退出工作台</span></button>
@@ -553,6 +744,7 @@ function handleFocusChanged() {
         scenarioSig = sig;
         state.wallpaper?.requestRedraw('scenario');
     }
+    scheduleWidgetsRefresh();
 }
 
 function computeWallpaperSig() {
@@ -585,6 +777,7 @@ function handleConfigChanged() {
         s.wallpaper?.requestRedraw('config');
     }
     updateHeader();
+    scheduleWidgetsRefresh();
 }
 
 function handleKeydown(e) {
@@ -607,6 +800,11 @@ function handleKeydown(e) {
     let toolClosed = false;
     try { toolClosed = Boolean(runtime?.escapeTopToolWindow?.()); } catch { toolClosed = false; }
     if (toolClosed) {
+        e.stopPropagation();
+        return;
+    }
+    if (s.shellTier === 'phone' && !s.phoneHome) {
+        setPhoneHome(s, true);
         e.stopPropagation();
         return;
     }
@@ -660,13 +858,15 @@ function collectOverviewItems() {
 export function enterOverview() {
     if (!isWorkbenchOpen()) return false;
     const s = state;
+    if (s.shellTier && s.shellTier !== 'desktop') return false;
     if (s.overview) return true;
     if (s.ovTimer) { clearTimeout(s.ovTimer); s.ovTimer = null; }
     s.root.classList.remove('is-ov-leaving');
     const items = collectOverviewItems();
     // 没有窗口时点桌面不做任何事，也不再弹「当前没有打开的窗口」提示
     if (items.length === 0) return false;
-    const wa = s.wm.getWorkArea();
+    // 画布宽（含三区预留）：滑出要滑到整块画布外，三区与组件、预览完整露出
+    const canvasW = Math.round(s.root.clientWidth || s.root.getBoundingClientRect().width || 0) || (s.wm.getWorkArea().width + s.wm.getWorkArea().left);
     // 桌面上点一下：所有窗口滑到最近的水平边缘外，把整个桌面与壁纸预览露出来
     s.overview = true;
     s.ovItems = items;
@@ -675,8 +875,8 @@ export function enterOverview() {
     void s.root.offsetWidth;
     items.forEach((it) => {
         const centerX = it.x + it.w / 2;
-        const goLeft = centerX < wa.left + wa.width / 2;
-        const targetX = goLeft ? -(it.w + 36) : (wa.width + 36);
+        const goLeft = centerX < canvasW / 2;
+        const targetX = goLeft ? -(it.w + 36) : (canvasW + 36);
         it.el.style.transform = `translate3d(${Math.round(targetX)}px, ${Math.round(it.y)}px, 0)`;
     });
     renderDockStates();
@@ -770,20 +970,300 @@ function bindOverviewEvents(s) {
 
     root.addEventListener('pointercancel', () => { if (state === s) s.ovPointer = null; }, true);
     root.addEventListener('click', (e) => {
-        if (state === s && s.ovBlockClick) {
-            e.stopPropagation();
-            e.preventDefault();
-        }
+        if (state !== s || !s.ovBlockClick) return;
+        // 总览滑出期间只吞「点空白」误触；点 Dock / 桌面图标必须恢复并打开对应窗口
+        if (e.target.closest?.('.stbs-wb-dock-btn, .stbs-wb-desk-btn, .stbs-wb-menubar')) return;
+        e.stopPropagation();
+        e.preventDefault();
     }, true);
+}
+
+/* ---------------- P4b：窗口化画布 / 三区预留 / 组件刷新 ---------------- */
+
+function viewportSize() {
+    return {
+        w: Math.round((typeof window !== 'undefined' && window.innerWidth) || 1440),
+        h: Math.round((typeof window !== 'undefined' && window.innerHeight) || 900),
+    };
+}
+
+function clampShell(rect) {
+    const vp = viewportSize();
+    const r = rect && typeof rect === 'object' ? rect : {};
+    const minW = Math.min(SHELL_MIN_WIDTH, vp.w);
+    const minH = Math.min(SHELL_MIN_HEIGHT, vp.h);
+    const w = Math.min(Math.max(Number.isFinite(Number(r.w)) ? Number(r.w) : SHELL_DEFAULT_RECT.w, minW), Math.max(minW, vp.w));
+    const h = Math.min(Math.max(Number.isFinite(Number(r.h)) ? Number(r.h) : SHELL_DEFAULT_RECT.h, minH), Math.max(minH, vp.h));
+    const x = Math.min(Math.max(Number.isFinite(Number(r.x)) ? Number(r.x) : SHELL_DEFAULT_RECT.x, -(w - 120)), Math.max(0, vp.w - 120));
+    const y = Math.min(Math.max(Number.isFinite(Number(r.y)) ? Number(r.y) : SHELL_DEFAULT_RECT.y, 0), Math.max(0, vp.h - 48));
+    return { mode: r.mode === 'windowed' ? 'windowed' : 'full', x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+}
+
+function applyShellGeometry(s, shell) {
+    if (!s || !s.root) return;
+    const root = s.root;
+    if (!shell || shell.mode !== 'windowed') {
+        root.classList.remove('is-windowed');
+        for (const k of ['left', 'top', 'width', 'height', 'right', 'bottom']) root.style.removeProperty(k);
+        return;
+    }
+    root.classList.add('is-windowed');
+    root.style.left = `${Math.round(shell.x)}px`;
+    root.style.top = `${Math.round(shell.y)}px`;
+    root.style.width = `${Math.round(shell.w)}px`;
+    root.style.height = `${Math.round(shell.h)}px`;
+    root.style.right = 'auto';
+    root.style.bottom = 'auto';
+}
+
+function persistShell() {
+    if (!isWorkbenchOpen()) return;
+    try { updateWorkspace({ shell: { ...state.shell } }); } catch { /* ignore */ }
+    emitBus('workspace:changed', {});
+}
+
+/* ---------------- P4c：三档壳（桌面 / 平板 / 手机） ---------------- */
+
+function getCanvasWidth(s = state) {
+    if (!s || !s.root) return 0;
+    if (s.shell?.mode === 'windowed') {
+        const w = Number(s.root.clientWidth) || Math.round(s.root.getBoundingClientRect?.().width || 0);
+        if (w > 0) return w;
+    }
+    return Math.round(Number(window.innerWidth) || 0);
+}
+
+/** 画布实际宽度 → desktop ≥1080 / tablet 760–1079 / phone <760（D27 版型轴） */
+export function getShellTier(s = state) {
+    return classifyWidth(getCanvasWidth(s));
+}
+
+function liveFocusedRecord(s) {
+    try {
+        const fk = s.wm.getFocusedKey?.();
+        const rec = fk ? s.wm.getRecord?.(fk) : null;
+        return rec && !rec.minimized ? rec : null;
+    } catch { return null; }
+}
+
+function setPhoneHome(s, on) {
+    if (!isWorkbenchOpen() || state !== s) return false;
+    s.phoneHome = Boolean(on);
+    s.root.classList.toggle('is-phone-home', s.phoneHome);
+    if (s.phoneHome) {
+        try { if (s.widgets?.isLibraryOpen?.()) s.widgets.closeLibrary(); } catch { /* ignore */ }
+        try { toggleWindowMenu(false); } catch { /* ignore */ }
+    }
+    updateHeader();
+    renderDockStates();
+    return true;
+}
+
+function paintPhoneHome(s) {
+    const host = s.root?.querySelector('#stbs-wb-phone-home');
+    if (!host) return;
+    const order = getWorkspace().dockOrder;
+    host.innerHTML = `
+        <div class="stbs-wb-ph-head"><b>BubbleSkin</b><span>配置工作台</span></div>
+        <div class="stbs-wb-ph-grid">
+            ${order.map((id) => {
+                const meta = getAppMeta(id);
+                if (!meta) return '';
+                return `<button type="button" class="stbs-wb-ph-app" data-ph-app="${escapeHtml(meta.id)}">
+                    <span class="stbs-wb-ph-ico" aria-hidden="true">${DOCK_ICONS[meta.id] || ''}</span>
+                    <span class="stbs-wb-ph-name">${escapeHtml(meta.title)}</span>
+                </button>`;
+            }).join('')}
+        </div>
+    `;
+}
+
+function applyShellTier(s = state) {
+    if (!s || !s.root || state !== s) return 'desktop';
+    const tier = getShellTier(s);
+    const prev = s.shellTier || '';
+    if (prev !== tier) {
+        s.shellTier = tier;
+        s.root.dataset.shellTier = tier;
+        s.root.classList.toggle('is-shell-desktop', tier === 'desktop');
+        s.root.classList.toggle('is-shell-tablet', tier === 'tablet');
+        s.root.classList.toggle('is-shell-phone', tier === 'phone');
+        if (tier !== 'desktop' && s.overview) {
+            try { exitOverview(); } catch { /* ignore */ }
+        }
+        if (tier === 'phone') {
+            // 进入手机档：有已打开（非最小化）的聚焦窗口就进该 App，否则停在主屏
+            s.phoneHome = !liveFocusedRecord(s);
+        } else {
+            s.phoneHome = false;
+        }
+        if (tier === 'desktop') {
+            try { s.wm.reflow(); } catch { /* ignore */ }
+        }
+        try { s.widgets?.refresh?.(); } catch { /* ignore */ }
+    }
+    if (tier === 'phone' && !s.phoneHome && !liveFocusedRecord(s)) s.phoneHome = true;
+    s.root.classList.toggle('is-phone-home', tier === 'phone' && Boolean(s.phoneHome));
+    const home = s.root.querySelector('#stbs-wb-phone-home');
+    if (home) home.hidden = !(tier === 'phone' && s.phoneHome);
+    const back = s.root.querySelector('#stbs-wb-phone-back');
+    if (back) back.hidden = !(tier === 'phone' && !s.phoneHome);
+    renderDockStates();
+    return tier;
+}
+
+function computeThreeZoneReserve() {
+    if (!isWorkbenchOpen()) return { left: 0, right: 0 };
+    if (state.shellTier && state.shellTier !== 'desktop') return { left: 0, right: 0 };
+    const w = Number(state.root.clientWidth) || 0;
+    if (w < THREE_ZONE_MIN_WIDTH) return { left: 0, right: 0 };
+    return { left: THREE_ZONE_LEFT_RESERVE, right: THREE_ZONE_RIGHT_RESERVE };
+}
+
+function toggleShellWindowed() {
+    if (!isWorkbenchOpen()) return false;
+    const s = state;
+    if (s.overview) exitOverview();
+    if (s.shell.mode === 'windowed') {
+        s.shell = { ...s.shell, mode: 'full' };
+    } else {
+        s.shell = clampShell({ ...(s.shell || SHELL_DEFAULT_RECT), mode: 'windowed' });
+    }
+    applyShellGeometry(s, s.shell);
+    applyShellTier(s);
+    persistShell();
+    try { if (getShellTier(s) === 'desktop') s.wm.reflow(); } catch { /* ignore */ }
+    try { s.widgets?.refresh(); } catch { /* ignore */ }
+    updateHeader();
+    notifyWorkbench(s.shell.mode === 'windowed' ? '已窗口化：拖动菜单栏移动，拖边缘缩放' : '已铺满屏幕');
+    return s.shell.mode === 'windowed';
+}
+
+function beginShellDrag(downEvent) {
+    const s = state;
+    if (!s || s.shell.mode !== 'windowed') return;
+    const startX = Number(downEvent.clientX) || 0;
+    const startY = Number(downEvent.clientY) || 0;
+    const orig = { ...s.shell };
+    let moved = false;
+    const onMove = (ev) => {
+        const dx = (Number(ev.clientX) || 0) - startX;
+        const dy = (Number(ev.clientY) || 0) - startY;
+        if (!moved && Math.hypot(dx, dy) < 3) return;
+        moved = true;
+        const vp = viewportSize();
+        s.shell.x = Math.round(Math.min(Math.max(orig.x + dx, -(orig.w - 120)), Math.max(0, vp.w - 120)));
+        s.shell.y = Math.round(Math.min(Math.max(orig.y + dy, 0), Math.max(0, vp.h - 48)));
+        applyShellGeometry(s, s.shell);
+    };
+    const finish = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        if (moved) persistShell();
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+}
+
+function beginShellResize(dir, downEvent) {
+    const s = state;
+    if (!s || s.shell.mode !== 'windowed') return;
+    const startX = Number(downEvent.clientX) || 0;
+    const startY = Number(downEvent.clientY) || 0;
+    const orig = { ...s.shell };
+    let moved = false;
+    const onMove = (ev) => {
+        const dx = (Number(ev.clientX) || 0) - startX;
+        const dy = (Number(ev.clientY) || 0) - startY;
+        if (!moved && Math.hypot(dx, dy) < 2) return;
+        moved = true;
+        const vp = viewportSize();
+        const minW = Math.min(SHELL_MIN_WIDTH, vp.w);
+        const minH = Math.min(SHELL_MIN_HEIGHT, vp.h);
+        let x = orig.x;
+        let y = orig.y;
+        let w = orig.w;
+        let h = orig.h;
+        if (dir.includes('e')) w = Math.min(Math.max(orig.w + dx, minW), Math.max(minW, vp.w - orig.x));
+        if (dir.includes('w')) {
+            const right = orig.x + orig.w;
+            w = Math.min(Math.max(orig.w - dx, minW), right);
+            x = right - w;
+        }
+        if (dir.includes('s')) h = Math.min(Math.max(orig.h + dy, minH), Math.max(minH, vp.h - orig.y));
+        if (dir.includes('n')) {
+            const bottom = orig.y + orig.h;
+            h = Math.min(Math.max(orig.h - dy, minH), bottom);
+            y = bottom - h;
+        }
+        s.shell = { mode: 'windowed', x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+        applyShellGeometry(s, s.shell);
+        applyShellTier(s);
+        try { s.widgets?.clampAll?.(); } catch { /* ignore */ }
+    };
+    const finish = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        if (!moved) return;
+        s.shell = clampShell(s.shell);
+        applyShellGeometry(s, s.shell);
+        applyShellTier(s);
+        persistShell();
+        try { if (getShellTier(s) === 'desktop') s.wm.reflow(); } catch { /* ignore */ }
+        try { s.widgets?.refresh(); } catch { /* ignore */ }
+        updateHeader();
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+}
+
+function scheduleViewportReorder(s) {
+    if (!s || state !== s) return;
+    if (s.resizeTimer) clearTimeout(s.resizeTimer);
+    s.resizeTimer = setTimeout(() => {
+        s.resizeTimer = null;
+        if (state !== s) return;
+        if (s.shell.mode === 'windowed') {
+            const next = clampShell(s.shell);
+            const changed = next.x !== s.shell.x || next.y !== s.shell.y || next.w !== s.shell.w || next.h !== s.shell.h;
+            s.shell = next;
+            applyShellGeometry(s, s.shell);
+            if (changed) persistShell();
+        }
+        applyShellTier(s);
+        try { if (getShellTier(s) === 'desktop') s.wm.reflow(); } catch { /* ignore */ }
+        try { s.widgets?.refresh(); } catch { /* ignore */ }
+    }, 160);
+}
+
+function scheduleWidgetsRefresh() {
+    if (!isWorkbenchOpen()) return;
+    const s = state;
+    if (s.widgetsTimer) return;
+    s.widgetsTimer = setTimeout(() => {
+        if (state === s) s.widgetsTimer = null;
+        try { if (state === s) state.widgets?.refresh(); } catch { /* ignore */ }
+    }, 240);
 }
 
 /* ---------------- 窗口挂载依赖 ---------------- */
 
 function createWindowDeps(rec) {
+    // P4b 窗口直达：focus 只在挂载 / 刷新时消费一次
+    let focus = null;
+    if (rec.focus && typeof rec.focus === 'object') {
+        focus = rec.focus;
+        rec.focus = null;
+    }
     return {
         appId: rec.appId,
         instanceKey: rec.key,
         profileId: rec.profileId,
+        focus,
         notify: (msg, type) => notifyWorkbench(msg, type),
         refresh: () => { if (isWorkbenchOpen()) state.wm.refresh(rec.key); },
         requestWallpaperRedraw: () => requestWorkbenchWallpaper(),
@@ -802,6 +1282,7 @@ function createWindowDeps(rec) {
 export function openApp(appId, opts = {}) {
     if (!isWorkbenchOpen()) return null;
     if (state.overview) exitOverview();
+    try { if (state.widgets?.isLibraryOpen?.()) state.widgets.closeLibrary(); } catch { /* ignore */ }
     const meta = getAppMeta(appId);
     if (!meta) return null;
     const profileId = typeof opts.profileId === 'string' ? opts.profileId : '';
@@ -813,7 +1294,76 @@ export function openApp(appId, opts = {}) {
             if (saved) geom = saved;
         } catch { /* ignore */ }
     }
-    return state.wm.openApp(appId, { ...opts, profileId, geom });
+    const key = state.wm.openApp(appId, { ...opts, profileId, geom });
+    if (key && state.shellTier === 'phone' && state.phoneHome) setPhoneHome(state, false);
+    return key;
+}
+
+/** P3：应用布局预设并记入 workspace.layoutPreset */
+export function applyWorkbenchLayoutPreset(name) {
+    if (!isWorkbenchOpen()) return false;
+    const preset = String(name || '');
+    if (!LAYOUT_PRESET_LABELS[preset]) return false;
+    if (state.overview) exitOverview();
+    let ok = false;
+    try { ok = Boolean(state.wm.applyLayoutPreset?.(preset)); } catch { ok = false; }
+    if (!ok) { notifyWorkbench('当前没有可排列的窗口'); return false; }
+    try { updateWorkspace({ layoutPreset: preset }); } catch { /* ignore */ }
+    persistWorkspace();
+    updateHeader();
+    notifyWorkbench(`布局：${LAYOUT_PRESET_LABELS[preset]}`);
+    return true;
+}
+
+/** P3：Dock 右键菜单（实例列表 / 新建窗口） */
+function openDockContextMenu(appId, x, y) {
+    if (!isWorkbenchOpen()) return null;
+    const meta = getAppMeta(appId);
+    if (!meta) return null;
+    const s = state;
+    const multi = appId === 'models' || appId === 'image';
+    const wins = (s.wm.listWindows?.() || []).filter((r) => r.appId === appId);
+    const items = [{ label: meta.title || appId, disabled: true }];
+    if (wins.length === 0) {
+        items.push({ label: '暂无已开实例', disabled: true });
+    } else {
+        wins.slice().reverse().forEach((rec) => {
+            const focused = s.wm.getFocusedKey?.() === rec.key;
+            items.push({
+                label: rec.title + (rec.subtitle ? ' · ' + rec.subtitle : ''),
+                hint: focused ? '当前' : (rec.minimized ? '已收起' : ''),
+                checked: focused,
+                onClick: () => {
+                    const cur = state?.wm.getRecord?.(rec.key);
+                    if (!cur) return;
+                    if (cur.minimized) state.wm.restore(rec.key);
+                    else state.wm.focus(rec.key);
+                    if (state.shellTier === 'phone' && state.phoneHome) setPhoneHome(state, false);
+                },
+            });
+        });
+    }
+    items.push({ sep: true });
+    if (multi) {
+        items.push({ label: '新建窗口', hint: '另开一个方案实例', onClick: () => openNewInstance(appId) });
+    } else if (wins.length === 0) {
+        items.push({ label: '打开窗口', onClick: () => handleDockClick(appId) });
+    }
+    return openContextMenu({ x, y, title: meta.title || appId, items });
+}
+
+/** P3：新建窗口——多开型 App（模型 / 生图）优先挑一个尚未开窗的方案实例 */
+function openNewInstance(appId) {
+    if (!isWorkbenchOpen()) return null;
+    const s = state;
+    if (appId === 'models' || appId === 'image') {
+        const list = appId === 'models' ? getAiProfiles() : getImageProfiles();
+        const opened = new Set((s.wm.listWindows?.() || []).filter((r) => r.appId === appId).map((r) => r.profileId || ''));
+        const pick = list.find((p) => p && p.id && !opened.has(p.id)) || list[0];
+        const pid = pick?.id || '';
+        if (pid) return openApp(appId, { profileId: pid });
+    }
+    return openApp(appId, {});
 }
 
 export function handleDockClick(appId) {
@@ -821,8 +1371,9 @@ export function handleDockClick(appId) {
     if (state.overview) exitOverview();
     const rec = state.wm.findByApp(appId);
     if (rec) {
-        if (rec.minimized) { state.wm.restore(rec.key); return rec.key; }
-        state.wm.focus(rec.key);
+        if (rec.minimized) state.wm.restore(rec.key);
+        else state.wm.focus(rec.key);
+        if (state.shellTier === 'phone' && state.phoneHome) setPhoneHome(state, false);
         return rec.key;
     }
     return openApp(appId);
@@ -906,6 +1457,12 @@ export function resetWorkbenchLayout() {
     if (!isWorkbenchOpen()) return true;
     if (state.overview) exitOverview();
     state.wm.closeAll();
+    state.shell = clampShell({ mode: 'full', ...SHELL_DEFAULT_RECT });
+    state.phoneHome = false;
+    applyShellGeometry(state, state.shell);
+    applyShellTier(state);
+    try { state.wm.reflow(); } catch { /* ignore */ }
+    try { state.widgets?.resetDefaults(); } catch { /* ignore */ }
     renderDock();
     persistWorkspace();
     updateHeader();
@@ -920,7 +1477,13 @@ export function getWorkbenchSnapshot() {
         focused: st.focused,
         overview: Boolean(state.overview),
         workArea: st.workArea,
+        canvas: st.canvas || null,
         windows: st.windows,
+        shell: { ...state.shell },
+        shellTier: state.shellTier || 'desktop',
+        phoneHome: Boolean(state.phoneHome),
+        threeZone: Boolean(state.root.classList.contains('is-three-zone')),
+        widgets: state.widgets ? state.widgets.getState() : null,
         wallpaper: state.wallpaper ? state.wallpaper.getStats() : null,
         dockOrder: state.root.querySelectorAll('.stbs-wb-dock-btn').length
             ? Array.from(state.root.querySelectorAll('.stbs-wb-dock-btn')).map((b) => b.dataset.app)
@@ -932,6 +1495,7 @@ export function getWorkbenchSnapshot() {
 const workbenchApi = {
     closeWorkbench,
     openApp,
+    applyLayoutPreset: applyWorkbenchLayoutPreset,
     navigateWorkbench,
     requestWorkbenchWallpaper,
     refreshWorkbenchDomains,

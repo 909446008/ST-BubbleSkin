@@ -14,7 +14,7 @@ import { getMoodBuckets, resolveMoodBucket, resolveCharacterVisual } from './pal
 import { getAiProfiles, requestAiCompletion } from './ai-client.js';
 import { getImageProfiles } from './image-profiles.js';
 import { generateAvatarImage } from './image-gen.js';
-import { isIdbRef, resolveIdbAvatarUrl } from './avatar-store.js';
+import { isIdbRef, resolveIdbAvatarUrl, listAllStoredAvatars } from './avatar-store.js';
 import { getChatCharacterInfo, getActiveChatIdStrict } from './external-memory.js';
 import { resolveGender, setSessionGender, getCurrentChatKey } from './gender.js';
 import { resolveAvatarImageUrl } from './aliases.js';
@@ -210,6 +210,15 @@ export function createBubbleSkinBridge() {
             if (isIdbRef(ref)) return resolveIdbAvatarUrl(ref, onLoaded);
             return ref;
         },
+        /** 只读列举图库条目（仅传 ref，不复制 blob），供朋友圈 / QQ 空间选图复用 */
+        listGalleryItems: async () => {
+            try {
+                const all = await listAllStoredAvatars();
+                return all.slice(0, 80).map((x) => ({
+                    id: x.key, ref: x.ref, label: x.key, size: x.size || 0, type: x.type || 'image/webp', cloudOnly: Boolean(x.cloudOnly),
+                }));
+            } catch { return []; }
+        },
         isIdbRef,
         getMoodBuckets: () => getMoodBuckets().map((b) => ({ id: b.id, name: b.name, accentHex: b.accentHex, keywords: [...(b.keywords || [])] })),
         resolveMoodBucket: (word) => resolveMoodBucket(word),
@@ -243,6 +252,12 @@ export function createBubbleSkinBridge() {
             return () => listeners.delete(fn);
         },
     });
+}
+
+export function getLifeLinkBridge() {
+    if (typeof window === 'undefined') return null;
+    const b = window.STLifeLinkBridge;
+    return b && b.ready && b.capabilities?.includes?.('linkConfig') ? b : null;
 }
 
 export function installBubbleSkinBridge() {

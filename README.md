@@ -2,10 +2,10 @@
 
 面向 SillyTavern 与 Luker 的对话气泡扩展。模型按约定输出对白与心声标记，样式、配色、头像和情绪色标由前端渲染，原始聊天记录保持不变。
 
-![示例对话效果](docs/screenshots/example-bubbles.png)
+![示例对话效果](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/example-bubbles.png)
 *示例对话效果*
 
-[![日间 · 对话气泡](docs/screenshots/chapter-day-preview.png)](docs/screenshots/chapter-day.png)
+[![日间 · 对话气泡](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/chapter-day-preview.png)](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/chapter-day.png)
 *日间 · 左右交替的对话气泡（点图看完整章节）*
 
 ## 快速安装
@@ -40,16 +40,16 @@ https://github.com/909446008/ST-BubbleSkin
 <details>
 <summary>展开规则、解析与提示词配置</summary>
 
-![规则 · 格式提示词](docs/screenshots/panel-rules-prompt.png)
+![规则 · 格式提示词](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-rules-prompt.png)
 *规则 · 格式提示词*
 
-![规则 · 对白规则](docs/screenshots/panel-rules-dlg.png)
+![规则 · 对白规则](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-rules-dlg.png)
 *规则 · 对白规则*
 
-![规则 · 心声规则](docs/screenshots/panel-rules-tht.png)
+![规则 · 心声规则](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-rules-tht.png)
 *规则 · 心声规则*
 
-![规则 · 多行与测试](docs/screenshots/panel-rules-block.png)
+![规则 · 多行与测试](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-rules-block.png)
 *规则 · 多行与测试*
 
 - **多行块**：默认启用 `[[BUBBLE|type=…|name=…|mood=…]] … [[END]]`，另附一组默认停用的 `<<BUBBLE|…>> … <<END>>`。开始行与结束行可改成任意正则；块内类型按每条规则的对白类型词 / 心声类型词识别，首词同步到标准格式提示词与默认样例。块被压成一行也能解析，误写的旁白块会剥掉。
@@ -61,7 +61,7 @@ https://github.com/909446008/ST-BubbleSkin
 - **恢复标准规则**：误删默认块规则时点 **恢复标准规则**，只补回内置那条，不动自建规则。
 - **解析测试**：在 **规则 → 多行与测试** 点 **在预览区编辑测试**，贴入文本即可查看解析结果。
 
-![规则 · 提示词缝合](docs/screenshots/panel-rules-stitch.png)
+![规则 · 提示词缝合](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-rules-stitch.png)
 *规则 · 提示词缝合*
 
 </details>
@@ -73,16 +73,16 @@ https://github.com/909446008/ST-BubbleSkin
 <details>
 <summary>展开外观配置、排版与交互</summary>
 
-![外观 · 通用](docs/screenshots/panel-visual-base.png)
+![外观 · 通用](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-visual-base.png)
 *外观 · 通用*
 
-![外观 · 动效](docs/screenshots/panel-visual-motion.png)
+![外观 · 动效](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-visual-motion.png)
 *外观 · 动效*
 
-![外观 · 样式](docs/screenshots/panel-visual-styles.png)
+![外观 · 样式](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-visual-styles.png)
 *外观 · 样式*
 
-![外观 · 配色](docs/screenshots/panel-visual-palettes.png)
+![外观 · 配色](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-visual-palettes.png)
 *外观 · 配色*
 
 - **样式**：14 款内置样式（圆润气泡、直角卡片、玻璃拟态、双线描边、渐变斜切、邮票齿边、信笺折角、霓虹细框、云锦卷轴、书简诗笺、侧署竖排、骑边铭牌、素线引语、古卷印笺），每张卡带缩略气泡，单款可停用。**新建样式** 可编辑圆角、底面、边框、阴影、左侧强调色条与附加 CSS。样式库支持导入社区精选 8 款与导出自建样式。
@@ -104,13 +104,13 @@ https://github.com/909446008/ST-BubbleSkin
 <details>
 <summary>展开角色方案、用户映射与同步</summary>
 
-![角色 · 角色列表](docs/screenshots/panel-chars-list.png)
+![角色 · 角色列表](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-chars-list.png)
 *角色 · 角色列表*
 
-![角色 · 角色卡 · 头像页](docs/screenshots/panel-chars-avatar.png)
+![角色 · 角色卡 · 头像页](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-chars-avatar.png)
 *角色 · 角色卡 · 头像页*
 
-![角色 · 用户映射](docs/screenshots/panel-chars-users.png)
+![角色 · 用户映射](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-chars-users.png)
 *角色 · 用户映射*
 
 - **角色列表**：范围可切 当前对话 / 全局人物 / 全部，输入名字直接加（允许重名）。出场未建档的角色先以临时卡列出，动一下即建档。顶部开关为 会话性别、AI 判性别、自动别名、AI 判别名，右侧为 全员随机 与 **重置随机**。
@@ -132,10 +132,10 @@ https://github.com/909446008/ST-BubbleSkin
 <details>
 <summary>展开情绪色标与自定义映射</summary>
 
-![角色 · 心情色标](docs/screenshots/panel-chars-mood.png)
+![角色 · 心情色标](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-chars-mood.png)
 *角色 · 心情色标*
 
-![角色 · 编辑情绪](docs/screenshots/panel-mood-editor.png)
+![角色 · 编辑情绪](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-mood-editor.png)
 *角色 · 编辑情绪*
 
 - **展示**：在 **角色 → 心情色标** 切换 图标与文字 / 仅文字 / 仅图标，以及 物象 / 表情 两套图标；AI 分桶可选表情符号或 5 套 Iconify 合集之一。「全局统一形态」让所有情绪用同一形态，或切「按情绪独立」逐个改。
@@ -155,7 +155,7 @@ https://github.com/909446008/ST-BubbleSkin
 <details>
 <summary>展开头像工坊、队列与生图渠道</summary>
 
-![AI 助手 · 生图](docs/screenshots/panel-ai-image.png)
+![AI 助手 · 生图](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-ai-image.png)
 *① 生图引擎配置　② 实时预览*
 
 - **头像库**：生成的图压成 256×256（单张约 15–30KB）存进 IndexedDB，配置里只留 `idb://` 索引。点头像看 256 原图、下载、锁定。头像库弹窗可按角色分组筛选，显示张数与体积；**清理未引用 (n)** 不动加锁与在用的图。单角色历史保留上限默认 20 张，填 0 不限，超出后轮换最老的未加锁闲置图。
@@ -292,13 +292,13 @@ remotePort = 35122
 <details>
 <summary>展开模型、路由与工具</summary>
 
-![AI 助手 · 模型](docs/screenshots/panel-ai-model.png)
+![AI 助手 · 模型](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-ai-model.png)
 *① 语言模型方案　② 功能模型分配　③ 实时预览*
 
-![AI 助手 · 提示词](docs/screenshots/panel-ai-prompts.png)
+![AI 助手 · 提示词](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-ai-prompts.png)
 *① 功能提示词　② 实时预览*
 
-![AI 助手 · 格式](docs/screenshots/panel-ai-format.png)
+![AI 助手 · 格式](https://raw.githubusercontent.com/909446008/ST-BubbleSkin/docs/docs/screenshots/panel-ai-format.png)
 *① 生成格式　② 实时预览*
 
 - **模型方案**：可加多套，接口类型选「自定义接口（OpenAI 兼容）」或「当前聊天接口」。自定义的填地址与密钥，点 **获取模型** 拉列表，也可手打模型名；**测试连接** 显示毫秒耗时。可设默认、删除（至少留一套）。
