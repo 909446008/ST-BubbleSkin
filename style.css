@@ -7253,7 +7253,7 @@ button.wbv-item { appearance: none; -webkit-appearance: none; width: 100%; font:
     cursor: grab; opacity: 0.9;
 }
 #stbs-fab.stbs-fab-mode-phone::after {
-    content: ''; position: absolute; inset: -5px; border-radius: inherit;
+    content: ''; position: absolute; inset: -6px; border-radius: inherit;
 }
 #stbs-fab.stbs-fab-mode-phone.stbs-fab-busy {
     width: 52px; height: 52px; font-size: 15px; opacity: 1;

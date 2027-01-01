@@ -28,7 +28,7 @@ import { getTtsConfig, speakNow, enqueueSpeak, stopSpeak } from './src/tts.js';
 import { mountCommandPalette } from './src/ui-command-palette.js';
 
 const MODULE_TAG = '[ST-BubbleSkin]';
-const ASSET_VERSION = '2.33.10';
+const ASSET_VERSION = '2.33.11';
 let hostThemeObserver = null;
 let hostMediaQuery = null;
 let hostMediaListener = null;

@@ -147,6 +147,8 @@ export function mountFab({ onOpenSettings, onOpenQueue, onSyncVisibility }) {
     let startY = 0;
     let startLeft = 0;
     let startTop = 0;
+    let lastPointerOpenAt = 0;
+    let lastDragEndAt = 0;
 
     fab.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -190,6 +192,7 @@ export function mountFab({ onOpenSettings, onOpenQueue, onSyncVisibility }) {
         fab.classList.remove('stbs-fab-dragging');
         try { fab.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
         if (moved) {
+            lastDragEndAt = Date.now();
             const rect = fab.getBoundingClientRect();
             const side = (rect.left + rect.width / 2) < window.innerWidth / 2 ? 'left' : 'right';
             const topPercent = Math.round((rect.top / Math.max(1, window.innerHeight)) * 100);
@@ -199,6 +202,7 @@ export function mountFab({ onOpenSettings, onOpenQueue, onSyncVisibility }) {
             saveSettings();
             applyFabPosition(fab);
         } else {
+            lastPointerOpenAt = Date.now();
             clearFabDoneDot();
             onOpenSettings?.();
         }
@@ -207,6 +211,13 @@ export function mountFab({ onOpenSettings, onOpenQueue, onSyncVisibility }) {
 
     fab.addEventListener('pointerup', endDrag);
     fab.addEventListener('pointercancel', endDrag);
+    // 手机 WebView 偶发 pointerup 丢失 / 被取消：click 兜底，去重避免重复打开
+    fab.addEventListener('click', () => {
+        if (Date.now() - lastPointerOpenAt < 450 || Date.now() - lastDragEndAt < 450) return;
+        lastPointerOpenAt = Date.now();
+        clearFabDoneDot();
+        onOpenSettings?.();
+    });
     let lastFabMode = getFabFormFactor();
     window.addEventListener('resize', () => {
         const mode = getFabFormFactor();
