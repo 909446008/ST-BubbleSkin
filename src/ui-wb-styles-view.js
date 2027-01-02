@@ -78,6 +78,8 @@ export function renderWorkbenchStylesView(host, props = {}) {
         downloadJson = () => {},
         notify = () => {},
     } = props;
+    // 视图内自行跟踪预览聚焦，避免切换后按钮文案仍读挂载时的旧 props
+    let focusStyleId = previewFocusStyleId;
 
     host.innerHTML = '';
     host.classList.add('has-wbv');
@@ -195,7 +197,7 @@ export function renderWorkbenchStylesView(host, props = {}) {
                     `,
                 sub: `${escapeHtml(st.badge || '')}${st.desc ? ' · ' + escapeHtml(st.desc) : ''}`,
                 acts: `
-                    <button type="button" class="wbch-primary" data-act="focus">${previewFocusStyleId === st.id ? '取消预览聚焦' : '用于预览'}</button>
+                    <button type="button" class="wbch-primary" data-act="focus">${focusStyleId === st.id ? '取消预览聚焦' : '用于预览'}</button>
                     ${wbMoreHtml([
                         { act: 'ai', label: 'AI 生成样式' },
                         { act: 'hub', label: '在线样式库' },
@@ -218,7 +220,7 @@ export function renderWorkbenchStylesView(host, props = {}) {
             <div class="wbch-sec">
                 <div class="wbch-sec-t">操作</div>
                 <div class="wbv-actions">
-                    <button type="button" class="stbs-btn stbs-btn-sm" data-act="focus">${previewFocusStyleId === st.id ? '取消预览聚焦' : '在预览中只看此样式'}</button>
+                    <button type="button" class="stbs-btn stbs-btn-sm" data-act="focus">${focusStyleId === st.id ? '取消预览聚焦' : '在预览中只看此样式'}</button>
                     ${st.isCustom ? '<button type="button" class="stbs-btn stbs-btn-sm" data-act="edit">编辑</button>' : ''}
                     ${st.isCustom ? '<button type="button" class="stbs-btn stbs-btn-sm wbv-danger" data-act="del">删除</button>' : ''}
                 </div>
@@ -256,6 +258,7 @@ export function renderWorkbenchStylesView(host, props = {}) {
                     view.editorOpen = false; view.editorId = '';
                     setManualStyleDraft(null);
                     view.selId = saved.id;
+                    focusStyleId = saved.id;
                     setPreviewFocusStyleId(saved.id);
                     onRerenderAll(); paint();
                     notify(`已保存样式：${saved.name}`, 'success');
@@ -279,21 +282,14 @@ export function renderWorkbenchStylesView(host, props = {}) {
                 saveSettings(); onRerenderAll(); paint();
             },
             focus: () => {
-                const next = previewFocusStyleId === st.id ? '' : st.id;
+                const next = focusStyleId === st.id ? '' : st.id;
+                focusStyleId = next;
                 view.selId = st.id;
                 setPreviewFocusStyleId(next);
                 renderLiveCanvas();
                 paint();
             },
             edit: () => { view.editorOpen = true; view.editorId = st.id; paint(); },
-            del: (e, el) => {
-                bindSoftConfirm(el, () => {
-                    deleteCustomStyleRecipe(st.id);
-                    view.selId = '';
-                    onRerenderAll(); paint();
-                    notify('已删除样式');
-                });
-            },
             ai: () => { view.moreOpen = false; if (typeof openInlineAiStyle === 'function') openInlineAiStyle(); },
             hub: () => { view.moreOpen = false; view.hubOpen = !view.hubOpen; paint(); },
             export: () => {
@@ -307,6 +303,17 @@ export function renderWorkbenchStylesView(host, props = {}) {
         mainEl.querySelectorAll('[data-act]').forEach((el) => {
             const act = el.dataset.act;
             if (act === 'more') return;
+            if (act === 'del') {
+                // 软确认必须绑定一次（渲染时），不能每次点击都重新 bindSoftConfirm
+                bindSoftConfirm(el, () => {
+                    deleteCustomStyleRecipe(st.id);
+                    view.selId = '';
+                    if (focusStyleId === st.id) { focusStyleId = ''; setPreviewFocusStyleId(''); }
+                    onRerenderAll(); paint();
+                    notify('已删除样式');
+                });
+                return;
+            }
             const fn = handlers[act];
             if (fn) el.onclick = (e) => fn(e, el);
         });

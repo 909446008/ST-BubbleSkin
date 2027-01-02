@@ -28,6 +28,8 @@ export function renderWorkbenchPalettesView(host, props = {}) {
         downloadJson = () => {},
         notify = () => {},
     } = props;
+    // 视图内自行跟踪预览聚焦，避免切换后按钮文案仍读挂载时的旧 props
+    let focusPalId = previewFocusPaletteId;
 
     host.innerHTML = '';
     host.classList.add('has-wbv');
@@ -83,7 +85,7 @@ export function renderWorkbenchPalettesView(host, props = {}) {
                     <i style="background:${escapeHtml(c.bg || '#444')}"></i>
                 </span>
                 <span class="wbv-item-txt">
-                    <b class="wbv-item-name">${escapeHtml(p.name)}${p.isBuiltin ? '' : '<em class="wbch-tag">自建</em>'}${previewFocusPaletteId === p.id ? '<em class="wbch-tag wbch-tag-user">预览</em>' : ''}</b>
+                    <b class="wbv-item-name">${escapeHtml(p.name)}${p.isBuiltin ? '' : '<em class="wbch-tag">自建</em>'}${focusPalId === p.id ? '<em class="wbch-tag wbch-tag-user">预览</em>' : ''}</b>
                     <small class="wbv-item-sub">${p.isBuiltin ? '内置' : '自定义'}${p.enabled ? '' : ' · 已停用'}</small>
                 </span>
                 ${wbSwHtml(Boolean(p.enabled), 'data-sw', p.enabled ? '已启用，点击停用' : '已停用，点击启用')}
@@ -113,7 +115,7 @@ export function renderWorkbenchPalettesView(host, props = {}) {
             return;
         }
         const c = p[mode] || p.dark || {};
-        const focusOn = previewFocusPaletteId === p.id;
+        const focusOn = focusPalId === p.id;
         const warnHtml = view.warn.length
             ? `<div class="wbv-card" style="border-color:var(--wb-accent-line);"><div class="wbv-card-t">导入提示</div><div class="wbv-note">${view.warn.map(escapeHtml).join('<br>')}</div></div>`
             : '';
@@ -193,20 +195,11 @@ export function renderWorkbenchPalettesView(host, props = {}) {
             },
             focus: () => {
                 const next = focusOn ? '' : p.id;
+                focusPalId = next;
                 setPreviewFocusPaletteId(next);
                 onRerenderAll(); paint();
             },
             edit: () => { view.editing = !view.editing; paint(); },
-            del: (e, el) => {
-                bindSoftConfirm(el, () => {
-                    const cur = getSettings();
-                    cur.customPalettes = (cur.customPalettes || []).filter((x) => x.id !== p.id);
-                    if (previewFocusPaletteId === p.id) setPreviewFocusPaletteId('');
-                    saveSettings(); onRerenderAll();
-                    view.selId = '';
-                    paint(); notify('已删除配色');
-                });
-            },
             ai: () => { view.moreOpen = false; if (typeof openAiPalette === 'function') openAiPalette(); },
             hub: () => { view.moreOpen = false; view.hubOpen = !view.hubOpen; paint(); },
             export: () => { view.moreOpen = false; downloadJson('BubbleSkin-palettes.json', exportPalettePackJson()); notify('已导出配色'); },
@@ -223,6 +216,18 @@ export function renderWorkbenchPalettesView(host, props = {}) {
         mainEl.querySelectorAll('[data-act]').forEach((el) => {
             const act = el.dataset.act;
             if (act === 'more') return;
+            if (act === 'del') {
+                // 软确认只绑定一次
+                bindSoftConfirm(el, () => {
+                    const cur = getSettings();
+                    cur.customPalettes = (cur.customPalettes || []).filter((x) => x.id !== p.id);
+                    if (focusPalId === p.id) { focusPalId = ''; setPreviewFocusPaletteId(''); }
+                    saveSettings(); onRerenderAll();
+                    view.selId = '';
+                    paint(); notify('已删除配色');
+                });
+                return;
+            }
             const fn = handlers[act];
             if (fn) el.onclick = (e) => fn(e, el);
         });

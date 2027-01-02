@@ -39,25 +39,26 @@ export function renderWorkbenchPromptsView(host, props = {}) {
         <section class="wbv-main" id="wbv-pr-main"></section>
     `;
     host.appendChild(root);
-    const shell = createWbListInspectorShell({
-        root, host, view, paint: () => paint(), roKey: '__wbvPrRO',
-        resetOnNarrow: () => { view.narrowMain = false; },
-    });
-    shell.mount();
     const scopeEl = root.querySelector('#wbv-pr-scope');
+    const listEl = root.querySelector('#wbv-pr-list');
+    const mainEl = root.querySelector('#wbv-pr-main');
+    // 双装提示词桥接方法挂在 STLifeLinkBridge 上（BubbleSkin 自身 bridge 不代理提示词接口）
+    const bridge = () => (typeof window !== 'undefined' ? (window.STLifeLinkBridge || window.STBubbleSkinBridge) : null);
+    const hasLl = () => Boolean(bridge()?.ready && typeof bridge().getLinkPromptEntries === 'function');
     if (scopeEl && !hasLl()) scopeEl.style.display = 'none';
     scopeEl?.querySelectorAll('[data-scope]').forEach((b) => {
         b.onclick = () => {
             view.scope = b.dataset.scope;
             view.moreOpen = false; view.narrowMain = false;
+            scopeEl.querySelectorAll('[data-scope]').forEach((x) => x.classList.toggle('is-active', x === b));
             paint();
         };
     });
-    const listEl = root.querySelector('#wbv-pr-list');
-    const mainEl = root.querySelector('#wbv-pr-main');
-
-    const bridge = () => (typeof window !== 'undefined' ? window.STBubbleSkinBridge : null);
-    const hasLl = () => Boolean(bridge()?.ready && typeof bridge().getLinkPromptEntries === 'function');
+    const shell = createWbListInspectorShell({
+        root, host, view, paint: () => paint(), roKey: '__wbvPrRO',
+        resetOnNarrow: () => { view.narrowMain = false; },
+    });
+    shell.mount();
     function tasks() {
         if (view.scope === 'll' && hasLl()) {
             const list = bridge().listLinkPromptTasks?.() || [];
@@ -193,11 +194,10 @@ export function renderWorkbenchPromptsView(host, props = {}) {
                 const tmp = entries[idx - 1]; entries[idx - 1] = entries[idx]; entries[idx] = tmp;
                 persist(); paintMain();
             });
-            card.querySelector('[data-del]')?.addEventListener('click', (e) => {
-                bindSoftConfirm(e.currentTarget, () => {
-                    entries.splice(idx, 1);
-                    persist(); paintMain();
-                });
+            const delBtn = card.querySelector('[data-del]');
+            if (delBtn) bindSoftConfirm(delBtn, () => {
+                entries.splice(idx, 1);
+                persist(); paintMain();
             });
             listBox.appendChild(card);
         });

@@ -645,7 +645,9 @@ function bindHostEvents() {
         hostMediaQuery.addEventListener('change', hostMediaListener);
     }
     hostThemeObserver = new MutationObserver(checkHostThemeChange);
-    hostThemeObserver.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+    // 只观察根节点主题属性，避免酒馆聊天气泡与动画的高频 class/style 变更触发观察器
+    hostThemeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] });
+    hostThemeObserver.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-theme'] });
 }
 
 let activeTtsBtn = null;

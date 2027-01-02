@@ -370,14 +370,13 @@ export function renderWorkbenchMoodView(host, props = {}) {
                     saveSettings(); onRerenderAll(); paintMain();
                 },
             });
-            row.querySelector('[data-del]').onclick = (e) => {
-                bindSoftConfirm(e.currentTarget, () => {
-                    const cur = getSettings();
-                    delete cur.moodOverrides[word];
-                    if (cur.moodWordIcons) delete cur.moodWordIcons[nk];
-                    saveSettings(); onRerenderAll(); paint();
-                });
-            };
+            const mapDelBtn = row.querySelector('[data-del]');
+            if (mapDelBtn) bindSoftConfirm(mapDelBtn, () => {
+                const cur = getSettings();
+                delete cur.moodOverrides[word];
+                if (cur.moodWordIcons) delete cur.moodWordIcons[nk];
+                saveSettings(); onRerenderAll(); paint();
+            });
             mapList.appendChild(row);
         });
 

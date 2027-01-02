@@ -203,7 +203,7 @@ export function renderWorkbenchRulesView(host, props = {}) {
                     <span data-cp-slot></span>
                     <button type="button" class="wbch-primary" data-act="ai-format">${view.aiOpen ? '收起 AI 定制' : 'AI 定制'}</button>
                     ${wbMoreHtml([
-                        { act: 'restore', label: '恢复默认提示词', hidden: !isCustomFormatPrompt() },
+                        { act: 'restore', label: '恢复默认提示词' },
                         { act: 'inj-world', label: '注入世界书' },
                         { act: 'inj-note', label: '注入作者注释' },
                         { act: 'inj-preset', label: '复制到预设' },
@@ -483,14 +483,13 @@ export function renderWorkbenchRulesView(host, props = {}) {
                 paint();
             };
             card.querySelector('[data-edit]').onclick = () => { view.editKey = editing ? '' : key; paint(); };
-            card.querySelector('[data-del]').onclick = (e) => {
-                bindSoftConfirm(e.currentTarget, () => {
-                    const curRg = getSettings().ruleGroups;
-                    curRg[dataKey(kind)] = (curRg[dataKey(kind)] || []).filter((x) => x.id !== r.id);
-                    triggerRuleReparse();
-                    paint();
-                });
-            };
+            const ruleDelBtn = card.querySelector('[data-del]');
+            if (ruleDelBtn) bindSoftConfirm(ruleDelBtn, () => {
+                const curRg = getSettings().ruleGroups;
+                curRg[dataKey(kind)] = (curRg[dataKey(kind)] || []).filter((x) => x.id !== r.id);
+                triggerRuleReparse();
+                paint();
+            });
             if (editing) {
                 const slotEl = card.querySelector('[data-edit-slot]');
                 slotEl.innerHTML = editFormHtml(r, kind);
